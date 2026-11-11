@@ -166,7 +166,7 @@ async function submitTaskForm(event){
  try{
   const simple=form.dataset.simple==='true';
   const data=simple?compactTaskPayload():{domain_pack_ref:form.domain_pack_ref.value,goal:form.goal.value,...(form.domain_pack_ref.value==='knowledge-answer@1.0.0'?{}:{change_id:form.change_id.value}),project_id:form.project_id.value,...(selectedTaskAgent()?{agent_id:selectedTaskAgent().id,agent_revision:selectedTaskAgent().revision}:{}),...(taskJourney.sourceRun?.run_id?{source_run_id:taskJourney.sourceRun.run_id}:{}),...taskDraftCleanupFields(),mcp_consent:form.mcp_consent.checked,runtime:form.planner.value,runtime_revision:state.runtimeConfig.settings.revision,scenario:form.scenario.value,grant:form.grant.checked,consent:form.consent.checked,budget:{max_steps:Number(form.max_steps.value),max_wall_seconds:Number(form.max_wall_seconds.value)},start:event.submitter?.value!=='save'};
-  const attempt=simple?taskJourney.submission:null;freezeTaskForm(true);
+  const attempt=simple?taskJourney.submission:null;freezeTaskForm(true);renderTaskDraftStatus();if(simple)updateCompactTask();
   const created=await api(simple?'/api/tasks':'/api/runs',data,15000,true,{workspace:scope.workspace,payload:JSON.stringify(data)});
   if(!taskSubmissionScopeMatches(scope)||simple&&taskJourney.submission!==attempt)return;
   if(simple)validateTaskSubmissionReceipt(created,attempt);else if(!taskSubmissionIdentifier(created?.run?.run_id))throw taskSubmissionReceiptError();

@@ -90,7 +90,7 @@ async function saveTaskName(){
   if(current.revision!==packet.receipt.revision){record.needsReview=true;record.message='本次名称已保存，之后名称又有变化。请核对当前名称。';}
   else if(stamp===record.stamp){
    record.revision=current.revision;
-   if(clearTaskNameDraft(record)){closeTaskName();toast('任务名称已保存');document.getElementById('task-name-open')?.focus({preventScroll:true});void refresh();return;}
+   if(clearTaskNameDraft(record)){closeTaskName({restore:true});toast('任务名称已保存');void refresh();return;}
    record.cleanupOnly=true;record.message='任务名称已保存。可清理本页恢复副本后关闭，或继续编辑名称。';
   }
   else{record.revision=current.revision;record.message='名称已保存；后续输入仍未保存，可继续修改。';}

@@ -3,18 +3,20 @@ function skillSaveCurrent(editor){return skillEditor===editor&&$('#skill-editor-
 function skillSaveErrorMessage(error,review=false){if(['TypeError','SyntaxError','TimeoutError'].includes(error.name))return review?'暂时无法读取核对结果，请稍后重试。':'未能确认保存结果，内容已保留，请核对或重试原保存。';return error.message;}
 function skillSaveComparison(record){
  const local=skillEditor.files,saved=record.package.files,paths=[...new Set([...Object.keys(local),...Object.keys(saved)])].sort();
- return `<details><summary>查看 v${record.version} 文件与本页的差异</summary><p>核对时的文件对比；完整已保存内容可导出查看。</p><ul tabindex="0" aria-label="文件差异">${paths.map(path=>{const a=local[path],b=saved[path];return `<li><span class="mono">${esc(path)}</span> · ${!a?'仅已保存版本有':!b?'仅本页有':a.encoding===b.encoding&&a.content===b.content?'与本页相同':'内容不同'}</li>`;}).join('')}</ul><a class="text-button" href="${skillExportUrl(record,record.version)}" download>导出已保存 v${record.version}</a></details>`;
+ return `<details data-skill-comparison="${record.version}"><summary id="skill-comparison-${record.version}">查看 v${record.version} 文件与本页的差异</summary><p>核对时的文件对比；完整已保存内容可导出查看。</p><ul tabindex="0" aria-label="文件差异">${paths.map(path=>{const a=local[path],b=saved[path];return `<li><span class="mono">${esc(path)}</span> · ${!a?'仅已保存版本有':!b?'仅本页有':a.encoding===b.encoding&&a.content===b.content?'与本页相同':'内容不同'}</li>`;}).join('')}</ul><a class="text-button" href="${skillExportUrl(record,record.version)}" download>导出已保存 v${record.version}</a></details>`;
 }
 function renderSkillSaveRecovery(){
  const target=$('#skill-save-recovery'),editor=skillEditor;if(!target||!editor)return;
  const issue=editor.saveRecovery;target.hidden=!issue;if(!issue){target.innerHTML='';return;}
  const receipt=issue.receipt,latest=issue.latest,pending=editor.saving||editor.reviewing||!!editor.resourceUpload,disabled=pending?'disabled':'';
  const actions=['review','retry','keep','copy','use','reset'],active=document.activeElement;
+ const body=$('#skill-editor-form>.dialog-body'),reading=target.skillOwner===editor?{top:body.scrollTop,focus:target.contains(active)?active.id:null,details:[...target.querySelectorAll('[data-skill-comparison]')].map(d=>({version:d.dataset.skillComparison,open:d.open,top:d.querySelector('ul').scrollTop}))}:null;target.skillOwner=editor;
  const focused=target.contains?.(active)&&actions.find(action=>active?.hasAttribute?.('data-skill-save-'+action));
  if(focused)editor.recoveryFocus=focused;
  target.innerHTML=`<p><strong>${receipt?'已找到保存回执 · v'+receipt.save_receipt.version:'保存结果需要核对'}</strong></p><p>${esc(issue.message)} 本页文件与输入保留。</p>${receipt?skillSaveComparison(receipt):''}${latest?`<p><strong>当前技能包 · v${latest.version} · ${latest.archived?'已归档':skillStatus[latest.status]}</strong></p>${!receipt||latest.version!==receipt.version?skillSaveComparison(latest):''}`:''}<div class="toolbar">${latest&&!latest.archived&&latest.name===$('#skill-folder').value?`<button type="button" class="button secondary" data-skill-save-keep ${disabled}>按所示版本保存本页文件</button>`:''}${receipt||latest?`<button type="button" class="text-button" data-skill-save-copy ${disabled}>将本页文件另存为新包</button><button type="button" class="text-button" data-skill-save-use ${disabled}>加载所示已保存版本</button>`:''}${editor.saveAttempt&&!receipt&&!editor.saveAttempt.rejected?`<button type="button" class="text-button" data-skill-save-retry ${disabled}>重试原保存，保留本页文件</button>`:''}${!receipt&&!latest&&issue.rejected?`<button type="button" class="text-button" data-skill-save-reset ${disabled}>保留文件，重新准备保存</button>`:''}<button type="button" class="text-button" data-skill-save-review ${disabled} ${editor.reviewing?'aria-busy="true"':''}>${editor.reviewing?'正在核对…':'核对保存结果或当前版本'}</button></div>`;
  if(focused&&pending)target.focus({preventScroll:true});
  else if(!pending&&editor.recoveryFocus){if(focused||document.activeElement===target)target.querySelector('[data-skill-save-'+editor.recoveryFocus+']')?.focus({preventScroll:true});editor.recoveryFocus=null;}
+ if(reading){for(const saved of reading.details){const detail=target.querySelector('[data-skill-comparison="'+saved.version+'"]');if(detail){detail.open=saved.open;detail.querySelector('ul').scrollTop=saved.top;}}if(reading.focus)document.getElementById(reading.focus)?.focus({preventScroll:true});body.scrollTop=reading.top;}
 }
 async function saveSkillEditor(retryOriginal=false){
  let editor=skillEditor;if(!editor||editor.saving||editor.reviewing)return;
@@ -38,10 +40,10 @@ async function saveSkillEditor(retryOriginal=false){
     message:changed?'原保存已确认，本页后续更改仍保留。':'此次保存已完成，技能包随后发生了变化，请核对当前版本。'};
    renderSkillSaveRecovery();return;
   }
-  rememberSkillFilePosition();const path=editor.path,positions=editor.filePositions,query=editor.fileQuery;
+  const view=captureSkillEditorView();
   editor.saving=false;const opened=await openSkillEditor(packet.id,'edit',packet.version,callback,packet);
   if(!opened)return;editor=opened;editor.saving=true;
-  editor.filePositions=positions;editor.fileQuery=query;editor.path=null;showSkillFile(editor.files[path]?path:'SKILL.md');
+  restoreSkillEditorView(view);
   $('#skill-validation-result').textContent='已保存 v'+packet.version+' 草稿。检查完成后，可发布此版本。'+(packet.warnings||[]).join('；');setSkillFeedback(packet,'save');
   try{await loadSkills();}catch(error){if(skillSaveCurrent(editor))toast('草稿已保存，目录刷新失败：'+error.message);}
   if(skillSaveCurrent(editor)&&state.view==='skills')render();

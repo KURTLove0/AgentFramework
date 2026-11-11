@@ -28,18 +28,18 @@ function readAssetDraft(scope=assetDraftScope()){
  try{if(raw.length>500000)throw Error();const cached=assetDraftMemory.get(key);if(cached?.raw===raw&&cached.record&&validAssetDraft(cached.record,key))return cached.record;const record=JSON.parse(raw);if(!validAssetDraft(record,key))throw Error();assetDraftMemory.set(key,{raw,record,persisted:true});return record;}
  catch{return {invalid:true,scope,stamp:raw,at:0};}
 }
-function assetDraftStatus(message){const target=$('#asset-draft-status');if(target){if(target.textContent!==message)target.textContent=message;target.hidden=!message;}}
+function assetDraftStatus(message,failed=false){const target=$('#asset-draft-status');if(target){if(target.textContent!==message)target.textContent=message;target.hidden=!message;}const alert=$('#asset-draft-alert');if(alert){alert.hidden=!failed;const text=failed?message:'';if(alert.textContent!==text)alert.textContent=text;updateAssetEditorLayout();}}
 function cancelAssetDraftTimer(){if(assetDraftTimer!==null){clearTimeout(assetDraftTimer);assetDraftTimer=null;}}
 function persistAssetDraft(){
  cancelAssetDraftTimer();const u=assetDialogState;if(!assetSaveCurrent())return true;
  const scope={tenant:u.tenant,principal:u.principal,workspace:u.workspace},key=assetDraftKey(scope);if(!key)return false;
- if(!assetHasUnsavedChanges()){if(!readAssetDraft(scope)){assetDraftStatus('当前没有未保存的资料编辑。');return true;}const cleared=clearAssetDraft(scope);assetDraftStatus(cleared?'当前没有未保存的资料编辑。':'浏览器未能清理已撤销编辑的恢复副本，请稍后核对。');return cleared;}
+ if(!assetHasUnsavedChanges()){if(!readAssetDraft(scope)){assetDraftStatus('当前没有未保存的资料编辑。');return true;}const cleared=clearAssetDraft(scope);assetDraftStatus(cleared?'当前没有未保存的资料编辑。':'浏览器未能清理已撤销编辑的恢复副本，请稍后核对。',!cleared);return cleared;}
  try{
   const record={v:1,scope,stamp:crypto.randomUUID(),at:Date.now(),fields:assetDraftFieldNames.map(name=>$('#asset-'+name).value),base:u.base?structuredClone(u.base):null,attempt:u.saveAttempt?structuredClone(u.saveAttempt):null,advanced:$('#asset-advanced').open};
   const raw=JSON.stringify(record);if(raw.length>500000||!validAssetDraft(record,key))throw Error('Invalid recovery copy');assetDraftMemory.set(key,{raw,record,persisted:false});
   try{sessionStorage.setItem(key,raw);assetDraftMemory.set(key,{raw,record,persisted:true});assetDraftStatus(u.saveAttempt?'原保存编号与本页编辑已保留在当前标签页，刷新后可继续核对。':'编辑已保留在当前标签页，刷新后可继续。');return true;}
-  catch{assetDraftStatus('浏览器未能保留恢复副本；输入仍在本页，刷新后可能丢失。请先保存或复制内容。');return false;}
- }catch{assetDraftStatus('未能准备恢复副本；输入仍在本页，请先保存或复制内容。');return false;}
+  catch{assetDraftStatus('浏览器未能保留恢复副本；输入仍在本页，刷新后可能丢失。请先保存或复制内容。',true);return false;}
+ }catch{assetDraftStatus('未能准备恢复副本；输入仍在本页，请先保存或复制内容。',true);return false;}
 }
 function queueAssetDraft(){
  cancelAssetDraftTimer();const session=assetDialogState.session;assetDraftTimer=setTimeout(()=>{assetDraftTimer=null;if(assetSaveCurrent(session))persistAssetDraft();},200);
@@ -68,7 +68,7 @@ function resumeAssetDraft(){
  assetDraftFieldNames.forEach((name,index)=>$('#asset-'+name).value=record.fields[index]);$('#asset-advanced').open=Boolean(record.advanced);u.initial='';
  $('#asset-title').textContent=record.attempt?'继续核对资料保存':u.base?'继续编辑资料修订':'继续编辑资料';$('#asset-advanced summary small').textContent='使用保留的来源与有效期';if(typeof refreshFormControls==='function')refreshFormControls();
  u.saveAttempt=record.attempt?{...structuredClone(record.attempt),uncertain:true,rejected:false}:null;u.recovery=u.saveAttempt?{message:'已恢复原保存编号与本页后续编辑，请先核对或明确重试原保存；未自动提交。'}:null;
- renderAssetSaveRecovery();assetDraftStatus(record.attempt?'已恢复待核对的原保存和后续输入，尚未发送任何保存请求。':'已恢复未保存的资料编辑，尚未提交。');$('#asset-name').focus({preventScroll:true});
+ setAssetEditorPane('settings');updateAssetEditorLayout();renderAssetSaveRecovery();assetDraftStatus(record.attempt?'已恢复待核对的原保存和后续输入，尚未发送任何保存请求。':'已恢复未保存的资料编辑，尚未提交。');$('#asset-name').focus({preventScroll:true});
 }
 async function discardAssetDraft(){
  if($('#asset-dialog').open){toast('请在编辑窗口中处理当前输入。');return;}

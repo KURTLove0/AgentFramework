@@ -20,13 +20,25 @@ function taskArchiveNotice(detail){
  const archive=taskArchiveValue(detail),record=taskArchiveOperation();
  const text=(record&&(record.needsReview||record.observedRevision===archive.revision)?record.message:'')||(archive.archived?'此任务已归档，结果与对话仍保留。发送新消息会移回任务列表。':'');
  if(!text&&!record?.pending)return '';
- return `<section class="notice task-archive-notice" aria-label="任务归档状态"><div role="status">${esc(record?.pending?(record.needsReview?'正在核对任务归档状态…':'正在更新任务归档状态…'):text)}</div>${record?.needsReview?`<button id="task-archive-review" type="button" class="button secondary" data-task-archive-review ${record.pending?'aria-disabled="true" aria-busy="true"':''}>${record.pending?'正在核对…':'核对当前状态'}</button>`:''}</section>`;
+ if(record?.dismissed&&!record.pending&&!record.needsReview&&!archive.archived)return '';
+ const confirmed=record?.observedRevision===archive.revision;
+ const title=record?.pending?(record.needsReview?'正在核对归档状态…':'正在更新归档状态…'):record?.needsReview?'归档状态待核对':confirmed?'归档状态已确认':'任务已归档';
+ // The archived reminder explains the effect of sending a new message, so it stays visible.
+ const actions=record?.needsReview?`<button id="task-archive-review" type="button" class="button secondary" data-task-archive-review ${record.pending?'aria-disabled="true" aria-busy="true"':''}>${record.pending?'正在核对…':'核对当前状态'}</button>`:confirmed&&!record.pending&&!archive.archived?taskFeedbackDismissButton('archive','收起归档完成提示'):'';
+ return taskFeedbackNotice({kind:'archive',tone:record?.pending?'pending':record?.needsReview?'review':confirmed?'success':'info',title,message:record?.pending?'':text,actions});
+}
+function dismissTaskArchiveNotice(){
+ const record=taskArchiveOperation(),archive=taskArchiveValue();
+ if(!record||record.pending||record.needsReview||archive.archived||record.observedRevision!==archive.revision)return;
+ const restore=document.activeElement?.id==='task-archive-dismiss';record.dismissed=true;redrawTaskArchive(record);
+ if(restore)restoreTaskFeedbackFocus('task-archive-action');
 }
 function taskArchiveCurrent(record){return taskArchiveKey()===record.key&&state.routeVersion===record.route&&taskArchiveOperations.get(record.key)===record;}
 function redrawTaskArchive(record){if(taskArchiveCurrent(record)){state.fingerprint='';render();}}
 function restoreTaskArchiveFocus(record){
  if(!record.restoreFocus||!taskArchiveCurrent(record)||document.activeElement!==document.body||document.querySelector('dialog[open]'))return;
- (document.getElementById(record.needsReview?'task-archive-review':'task-archive-action')||document.getElementById('content'))?.focus({preventScroll:true});
+ const target=document.getElementById(record.needsReview?'task-archive-review':'task-archive-action')||document.getElementById('content'),menu=target?.closest('.task-actions-menu');
+ (menu&&!menu.open?menu.querySelector('summary'):target)?.focus({preventScroll:true});
 }
 function adoptTaskArchive(record,packet){
  if(packet?.task_id!==record.identity||taskArchiveIdentity(packet.detail)!==record.identity)throw Error('返回的任务不匹配');
@@ -55,4 +67,4 @@ async function reviewTaskArchive(){
  }catch(error){record.message='核对暂未完成：'+error.message+'。可稍后重试核对。';record.needsReview=true;}
  finally{record.pending=false;redrawTaskArchive(record);restoreTaskArchiveFocus(record);}
 }
-document.addEventListener('click',event=>{if(event.target.closest('[data-task-archive]'))void changeTaskArchive();if(event.target.closest('[data-task-archive-review]'))void reviewTaskArchive();});
+document.addEventListener('click',event=>{if(event.target.closest('[data-task-archive]'))void changeTaskArchive();if(event.target.closest('[data-task-archive-review]'))void reviewTaskArchive();if(event.target.closest('[data-task-archive-dismiss]'))dismissTaskArchiveNotice();});

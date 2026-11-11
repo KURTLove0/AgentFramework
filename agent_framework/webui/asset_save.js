@@ -2,19 +2,20 @@
 function assetSaveCurrent(session=assetDialogState.session){const u=assetDialogState;return u.session===session&&$('#asset-dialog').open&&u.workspace===state.workspaceId&&u.tenant===state.meta?.tenant&&u.principal===state.meta?.principal;}
 function assetPayload(){
  const base=assetDialogState.base,kind=$('#asset-kind').value,start=new Date($('#asset-start').value).getTime()/1000,end=new Date($('#asset-end').value).getTime()/1000;
- if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start){$('#asset-end').focus();throw Error('失效时间必须晚于生效时间。');}
+ if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start)throw Object.assign(Error('失效时间必须晚于生效时间。'),{fieldId:'asset-end'});
  const content=kind==='PREFERENCE'?JSON.parse($('#asset-content').value):{...(base?.content||{}),text:$('#asset-content').value};
  const payload={kind,title:$('#asset-name').value,content,source_uri:$('#asset-source').value,source_version:$('#asset-source-version').value,visibility:$('#asset-visibility').value,effective_at:start,effective_until:end};
  if(base)Object.assign(payload,{id:base.id,supersedes:base.ref,space_ref:base.space_ref,critical:base.critical,standard_ref:base.standard_ref,conflict_key:base.conflict_key});
  return payload;
 }
-function assetSaveError(error){const invalid=error instanceof SyntaxError;$('#asset-error').textContent=invalid?'偏好格式有误，请填写有效的 JSON 对象。':error.message;$('#asset-error').hidden=false;if(invalid){showStructuredFieldError($('#asset-content'),'偏好格式有误，请填写有效的 JSON 对象。');$('#asset-content').focus();}else $('#asset-error').focus();}
+function assetSaveError(error){const invalid=error instanceof SyntaxError,message=invalid?'偏好格式有误，请填写有效的 JSON 对象。':error.message,field=invalid?$('#asset-content'):error.fieldId?document.getElementById(error.fieldId):null;$('#asset-error').textContent=message;$('#asset-error').hidden=false;if(field){revealAssetField(field);showStructuredFieldError(field,message);field.focus();}else $('#asset-error').focus();}
 function assetSaveComparison(record){
  let payload;try{payload=assetPayload();}catch{return '<p>本页内容仍在编辑，请修正格式后再比较；原输入保留。</p>';}
  const same=JSON.stringify(payload.content)===JSON.stringify(record.content)&&payload.title===record.title;
  return `<p>已存标题：${esc(record.title)} · v${record.version} · ${esc(assetStatuses[record.status]||record.status)}</p><p>${same?'标题与正文和本页相同。':'标题或正文与本页不同，本页修改继续保留。'}</p>`;
 }
 function renderAssetSaveRecovery(){
+ if(typeof updateAssetEditorLayout==='function')updateAssetEditorLayout();
  if($('#asset-keep-draft'))$('#asset-keep-draft').disabled=assetDialogState.saving||assetDialogState.reviewing;
  const u=assetDialogState,target=$('#asset-save-recovery'),issue=u.recovery;if(!target)return;target.hidden=!issue;if(!u.saving&&!u.reviewing)$('#asset-save').disabled=Boolean(issue?.receipt||issue?.latest);if(!issue){target.innerHTML='';return;}
  const busy=u.saving||u.reviewing,disabled=busy?'disabled':'',receipt=issue.receipt,latest=issue.latest;
@@ -52,7 +53,7 @@ async function saveAssetDraft(retryOriginal=false){
    if(definite&&error.status!==409&&!wasUnknown){u.saveAttempt=null;u.recovery=null;}
    else{u.saveAttempt.uncertain=wasUnknown||!definite;u.saveAttempt.rejected=definite&&!u.saveAttempt.uncertain;u.recovery={message:['TypeError','TimeoutError','SyntaxError'].includes(error.name)?'未能确认原保存，请核对或重试原保存。':error.message,rejected:u.saveAttempt.rejected};}
   }
-  assetSaveError(error instanceof SyntaxError&&!submitted?error:Error(u.recovery?.message||error.message));
+  assetSaveError(error instanceof SyntaxError&&!submitted?error:Object.assign(Error(u.recovery?.message||error.message),{fieldId:!submitted?error.fieldId:undefined}));
  }finally{release();if(u.session===session){u.saving=false;$('#asset-form').removeAttribute('aria-busy');$('#asset-save').disabled=false;$('#asset-save').textContent='保存草稿';if(assetSaveCurrent(session)){renderAssetSaveRecovery();if(typeof persistAssetDraft==='function')persistAssetDraft();}}}
 }
 async function reviewAssetSave(){
@@ -80,7 +81,7 @@ async function chooseAssetSave(choice){
  if(choice==='keep'){
   if(!issue.latest||record.kind!==$('#asset-kind').value)return;u.base=structuredClone(record);$('#asset-form').dataset.ref=record.ref;$('#asset-kind').disabled=true;
  }else if(choice==='copy'){u.base=null;$('#asset-form').dataset.ref='';$('#asset-kind').disabled=false;}else return;
- u.saveAttempt=null;u.recovery=null;u.initial='';renderAssetSaveRecovery();if(typeof persistAssetDraft==='function')persistAssetDraft();$('#asset-error').hidden=true;$('#asset-name').focus();toast(choice==='keep'?'已保留本页内容；再次保存将创建所示版本的后续草稿。':'已保留本页内容；再次保存将新建资料。');
+ u.saveAttempt=null;u.recovery=null;u.initial='';setAssetEditorPane('settings');renderAssetSaveRecovery();if(typeof persistAssetDraft==='function')persistAssetDraft();$('#asset-error').hidden=true;$('#asset-name').focus();toast(choice==='keep'?'已保留本页内容；再次保存将创建所示版本的后续草稿。':'已保留本页内容；再次保存将新建资料。');
 }
 $('#asset-form').addEventListener('submit',async event=>{event.preventDefault();await saveAssetDraft();});
 document.addEventListener('click',async event=>{const button=event.target.closest('[data-asset-save-review],[data-asset-save-retry],[data-asset-save-keep],[data-asset-save-copy],[data-asset-save-use],[data-asset-save-reset]');if(!button)return;event.preventDefault();event.stopPropagation();if(button.disabled)return;if(button.hasAttribute('data-asset-save-review'))return reviewAssetSave();if(button.hasAttribute('data-asset-save-retry'))return saveAssetDraft(true);for(const choice of ['keep','copy','use','reset'])if(button.hasAttribute('data-asset-save-'+choice))return chooseAssetSave(choice);});

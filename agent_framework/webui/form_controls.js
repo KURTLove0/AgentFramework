@@ -107,7 +107,10 @@ function createFormPicker(select){
  popup.addEventListener('keydown',e=>{
   if(e.isComposing)return;
   const listFocus=e.target===p.search||e.target===p.list;
-  if(listFocus&&['ArrowDown','ArrowUp','Home','End'].includes(e.key)){e.preventDefault();movePicker(p,['ArrowDown','End'].includes(e.key)?1:-1,['Home','End'].includes(e.key));}
+  // Home/End and modified arrows belong to text editing in searchable pickers.
+  // The non-editable listbox retains its first/last-option shortcuts.
+  const optionNavigation=listFocus&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey&&(['ArrowDown','ArrowUp'].includes(e.key)||(e.target===p.list&&['Home','End'].includes(e.key)));
+  if(optionNavigation){e.preventDefault();movePicker(p,['ArrowDown','End'].includes(e.key)?1:-1,['Home','End'].includes(e.key));}
   if(listFocus&&(e.key==='Enter'||(e.target===p.list&&e.key===' '))){e.preventDefault();choosePicker(p,p.index);}
   if(e.target===p.list&&e.key.length===1&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&e.key!==' '){
    e.preventDefault();const now=Date.now();p.typeahead=now-(p.typedAt||0)>700?e.key:(p.typeahead||'')+e.key;p.typedAt=now;
@@ -134,7 +137,9 @@ function enhanceFieldMeter(field){
  field.dataset.meterEnhanced='true';const meter=document.createElement('span');meter.className='field-meter';meter.id=field.id+'-meter';meter.dataset.fieldMeter=field.id;meter.setAttribute('aria-label','输入长度');field.after(meter);
  field.setAttribute('aria-describedby',[field.getAttribute('aria-describedby'),meter.id].filter(Boolean).join(' '));
  let automaticHeight=null,manualHeight=null;
- const update=()=>{const text=field.value.length+' / '+field.maxLength;if(meter.textContent!==text)meter.textContent=text;meter.classList.toggle('near-limit',field.value.length>field.maxLength*.9);if(field.tagName==='TEXTAREA'&&field.getClientRects().length){const height=field.style.height;if(!height||height==='auto')manualHeight=null;else if(automaticHeight!==null&&height!==automaticHeight)manualHeight=height;if(manualHeight)return;const top=field.scrollTop,left=field.scrollLeft;field.style.height='auto';automaticHeight=Math.min(240,Math.max(96,field.scrollHeight+2))+'px';field.style.height=automaticHeight;field.scrollTop=top;field.scrollLeft=left;}};
+ // Measuring with auto height can briefly clamp ancestor scroll positions.
+ // Restore them after sizing so counters and tab reveals do not move reading.
+ const update=()=>{const text=field.value.length+' / '+field.maxLength;if(meter.textContent!==text)meter.textContent=text;meter.classList.toggle('near-limit',field.value.length>field.maxLength*.9);if(field.tagName==='TEXTAREA'&&field.getClientRects().length){const height=field.style.height;if(!height||height==='auto')manualHeight=null;else if(automaticHeight!==null&&height!==automaticHeight)manualHeight=height;if(manualHeight)return;const top=field.scrollTop,left=field.scrollLeft,ancestors=[];for(let node=field.parentElement;node;node=node.parentElement)if(node.scrollTop||node.scrollLeft)ancestors.push([node,node.scrollTop,node.scrollLeft]);field.style.height='auto';automaticHeight=Math.min(240,Math.max(96,field.scrollHeight+2))+'px';field.style.height=automaticHeight;field.scrollTop=top;field.scrollLeft=left;for(const [node,y,x]of ancestors){node.scrollTop=y;node.scrollLeft=x;}}};
  field.addEventListener('input',update);field.addEventListener('compositionend',update);field.form?.addEventListener('reset',()=>queueMicrotask(()=>{automaticHeight=null;manualHeight=null;if(field.tagName==='TEXTAREA')field.style.height='';update();}));field._updateMeter=update;update();
 }
 function setFieldInlineError(field,message){
@@ -167,15 +172,18 @@ window.visualViewport?.addEventListener('scroll',()=>{if(pickerOpen)positionPick
 document.addEventListener('compositionend',e=>{if(e.target.dataset?.inlineErrorOriginal!==undefined&&e.target.validity.valid&&e.target.value.trim())clearFieldInlineError(e.target);});
 
 // Action disclosures use the same dismissal and keyboard behavior as pickers.
-function actionDisclosures(){return [...document.querySelectorAll('.resource-create-menu,.flow-tools-more')].filter(menu=>menu.querySelector(':scope>summary')?.checkVisibility());}
+const actionDisclosureSelector='.resource-create-menu,.flow-tools-more,.task-actions-menu';
+function actionDisclosures(){return [...document.querySelectorAll(actionDisclosureSelector)].filter(menu=>menu.querySelector(':scope>summary')?.checkVisibility());}
 function actionDisclosureItems(menu){return [...menu.querySelectorAll('button,a[href]')].filter(item=>!item.matches(':disabled')&&item.checkVisibility());}
-document.addEventListener('toggle',e=>{if(!e.target.matches?.('.resource-create-menu,.flow-tools-more'))return;const menu=e.target,summary=menu.querySelector(':scope>summary');summary?.setAttribute('aria-expanded',String(menu.open));if(menu.open&&summary?.checkVisibility()){closeFormPicker();for(const other of actionDisclosures())if(other!==menu)other.open=false;}},true);
+document.addEventListener('toggle',e=>{if(!e.target.matches?.(actionDisclosureSelector))return;const menu=e.target,summary=menu.querySelector(':scope>summary');summary?.setAttribute('aria-expanded',String(menu.open));if(menu.open&&summary?.checkVisibility()){closeFormPicker();for(const other of actionDisclosures())if(other!==menu)other.open=false;}},true);
 document.addEventListener('pointerdown',e=>{for(const menu of actionDisclosures())if(menu.open&&!menu.contains(e.target))menu.open=false;},true);
 document.addEventListener('focusin',e=>{for(const menu of actionDisclosures())if(menu.open&&!menu.contains(e.target))menu.open=false;});
-document.addEventListener('click',e=>{const item=e.target.closest('button,a[href]'),menu=item?.closest('.resource-create-menu,.flow-tools-more');if(menu&&actionDisclosures().includes(menu)&&!item.matches(':disabled')){menu.open=false;menu.querySelector(':scope>summary')?.focus({preventScroll:true});}});
+// Task writes keep their pending control focused; modal return snapshots can
+// reopen the disclosure after focus moves into a dialog.
+document.addEventListener('click',e=>{const item=e.target.closest('button,a[href]'),menu=item?.closest(actionDisclosureSelector);if(menu&&!menu.matches('.task-actions-menu')&&actionDisclosures().includes(menu)&&!item.matches(':disabled')){menu.open=false;menu.querySelector(':scope>summary')?.focus({preventScroll:true});}});
 document.addEventListener('keydown',e=>{
  if(e.isComposing)return;
- const menu=e.target.closest('.resource-create-menu,.flow-tools-more');if(!menu||!actionDisclosures().includes(menu))return;
+ const menu=e.target.closest(actionDisclosureSelector);if(!menu||!actionDisclosures().includes(menu))return;
  const summary=menu.querySelector(':scope>summary');
  if(e.key==='Escape'&&menu.open){e.preventDefault();e.stopImmediatePropagation();menu.open=false;summary.focus({preventScroll:true});return;}
  if(!['ArrowDown','ArrowUp','Home','End'].includes(e.key))return;

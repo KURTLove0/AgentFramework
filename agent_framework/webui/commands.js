@@ -1,10 +1,15 @@
 'use strict';
 
 const commandSources={runs:'任务运行',agents:'智能体',flows:'工作流定义',flowRuns:'流程运行',skills:'技能',library:'知识与资料'};
+const commandKinds={all:'全部',tasks:'任务',agents:'智能体',workflows:'工作流',skills:'技能',library:'资料',commands:'命令'};
+function commandItemKind(item){
+ const prefix=item.key.split(':')[0];
+ return ({run:'tasks',runs:'tasks',agent:'agents',flow:'workflows','flow-run':'workflows','flow-runs':'workflows',skill:'skills',asset:'library',command:'commands'})[prefix];
+}
 function commandScope(){return {workspace:state.workspaceId,tenant:state.meta?.tenant,principal:state.meta?.principal};}
 function commandScopeMatches(scope){const now=commandScope();return scope&&Object.keys(now).every(key=>scope[key]===now[key]);}
 function commandCurrent(session){return state.commandSession===session&&$('#command-dialog').open&&commandScopeMatches(session.scope)&&session.route===location.hash&&session.routeVersion===state.routeVersion;}
-function commandRemember(session){if(session&&commandScopeMatches(session.scope))state.commandHistory={scope:session.scope,query:$('#command-input').value,selectedKey:state.commandSelectedKey,page:state.commandPage||0};}
+function commandRemember(session){if(session&&commandScopeMatches(session.scope))state.commandHistory={scope:session.scope,query:$('#command-input').value,kind:session.kind,selectedKey:state.commandSelectedKey,page:state.commandPage||0};}
 function commandFocusTarget(candidate){
  const target=candidate?.isConnected?candidate:candidate?.id?document.getElementById(candidate.id):null;
  return target&&!target.disabled&&(target.tabIndex>=0||target.hasAttribute?.('tabindex')||target.isContentEditable)&&!target.closest?.('[inert],dialog:not([open])')&&target.getClientRects?.().length?target:$('[data-action="command"]');
@@ -27,7 +32,7 @@ function closeCommandSearch(activated=false){
 function startCommandSearch(){
  if($('#command-dialog').open||$$('dialog[open]').length)return;
  const scope=commandScope(),history=commandScopeMatches(state.commandHistory?.scope)?state.commandHistory:null;
- const session={scope,route:location.hash,routeVersion:state.routeVersion,query:(history?.query||'').trim(),opener:document.activeElement,sources:{},generation:0,resumeKey:history?.selectedKey||null,revealSelection:true};
+ const session={scope,route:location.hash,routeVersion:state.routeVersion,query:(history?.query||'').trim(),kind:history?.query?.trim()&&Object.hasOwn(commandKinds,history.kind)?history.kind:'all',opener:document.activeElement,sources:{},generation:0,resumeKey:history?.selectedKey||null,revealSelection:true};
  state.commandSession=session;state.commandPage=history?.page||0;state.commandIndex=0;state.commandSelectedKey=history?.selectedKey||null;
  $('#command-input').value=history?.query||'';$('#command-dialog').showModal();$('#command-input').focus();
  for(const key of Object.keys(commandSources))session.sources[key]={pending:true,data:null,error:'',generation:0,query:session.query};
@@ -54,11 +59,22 @@ function retryCommandSource(key){const session=state.commandSession,source=sessi
 function scheduleCommandSearch(){
  const session=state.commandSession;if(!session||!commandCurrent(session))return;
  clearTimeout(session.timer);session.query=$('#command-input').value.trim();session.generation++;session.resumeKey=null;session.revealSelection=true;
+ if(!session.query)session.kind='all';
  state.commandIndex=0;state.commandPage=0;state.commandSelectedKey=null;
  for(const key of ['runs','library','flowRuns']){const source=session.sources[key];source.generation++;source.data=null;source.error='';source.retrying=false;source.pending=true;source.query=session.query;}
  commandRemember(session);renderCommands();
  const generation=session.generation;
  session.timer=setTimeout(()=>{if(commandCurrent(session)&&generation===session.generation)Promise.all(['runs','library','flowRuns'].map(key=>readCommandSource(session,key)));},260);
+}
+function setCommandKind(kind){
+ const session=state.commandSession;if(!session||!commandCurrent(session)||!Object.hasOwn(commandKinds,kind))return;
+ session.kind=session.query?kind:'all';session.resumeKey=null;session.revealSelection=true;
+ state.commandPage=0;state.commandIndex=0;state.commandSelectedKey=null;
+ renderCommands();$('#command-results').scrollTop=0;
+}
+function clearCommandQuery(){
+ if(!state.commandSession||!commandCurrent(state.commandSession))return;
+ $('#command-input').value='';$('#command-input').focus({preventScroll:true});scheduleCommandSearch();
 }
 function openLibraryAsset(ref,tab){state.libraryTab=tab;state.libraryFocusRef=ref;state.libraryQuery='';state.librarySearch='';state.libraryStatus='';if(typeof prepareLibraryNavigation==='function')prepareLibraryNavigation();navigate('library');}
 function openCommandWorkflow(identity){if(typeof resetFlowDirectory==='function')resetFlowDirectory();state.flowSection='definitions';state.commandFlowTarget={id:identity,scope:commandScope()};state.flows=null;navigate('workflows');}
@@ -106,7 +122,7 @@ function renderCommands(){
  // A composition or programmatic input change must never activate old results.
  if(query!==session.query){state.commandItems=[];$('#command-results').innerHTML='';$('#command-input').removeAttribute('aria-activedescendant');return;}
  const actions=commandActions().filter(i=>(i.title+' '+i.sub+' '+i.group).toLowerCase().includes(query.toLowerCase())),resources=commandResourceItems(query);
- const all=query?[...resources,...actions]:[...actions,...resources.filter(item=>item.group==='运行').slice(0,5)],size=query?12:20;
+ const matches=[...resources,...actions],all=query?matches.filter(item=>session.kind==='all'||commandItemKind(item)===session.kind):[...actions,...resources.filter(item=>item.group==='运行').slice(0,5)],size=query?12:20;
  if(session.resumeKey&&all.some(item=>item.key===session.resumeKey)){state.commandSelectedKey=session.resumeKey;session.resumeKey=null;session.revealSelection=true;}
  const selected=all.findIndex(item=>item.key===state.commandSelectedKey);
  if(selected>=0)state.commandPage=Math.floor(selected/size);
@@ -114,16 +130,28 @@ function renderCommands(){
  state.commandItems=all.slice(state.commandPage*size,(state.commandPage+1)*size);
  state.commandIndex=Math.max(0,state.commandItems.findIndex(item=>item.key===state.commandSelectedKey));state.commandSelectedKey=state.commandItems[state.commandIndex]?.key||null;
  const pending=Object.keys(commandSources).filter(key=>session.sources[key].pending),failed=Object.keys(commandSources).filter(key=>session.sources[key].error),focus=document.activeElement?.id;
- $('#command-summary').textContent=pending.length?'正在读取：'+pending.map(key=>commandSources[key]).join('、')+'。已读结果可先打开。':failed.length?'部分资源读取失败，当前只显示已读结果。':'已读取当前空间的搜索结果。';
+ const resultSummary=query?`${commandKinds[session.kind]} · ${all.length} 条已读匹配。`:'';
+ $('#command-summary').textContent=resultSummary+(pending.length?'正在读取：'+pending.map(key=>commandSources[key]).join('、')+'。已读结果可先打开。':failed.length?'部分资源读取失败，可在下方重试。':query?'':'已读取当前空间的搜索结果。');
+ $('#command-clear').hidden=!$('#command-input').value;
+ $('#command-filters').hidden=!query;
+ for(const button of $$('#command-filters [data-command-kind]')){
+  const kind=button.dataset.commandKind,count=kind==='all'?matches.length:matches.filter(item=>commandItemKind(item)===kind).length;
+  button.setAttribute('aria-pressed',String(kind===session.kind));button.setAttribute('aria-label',commandKinds[kind]+'，'+count+' 条已读匹配');button.querySelector('small').textContent=count;
+ }
  $('#command-errors').innerHTML=Object.keys(commandSources).filter(key=>session.sources[key].error||session.sources[key].retrying).map(key=>{const source=session.sources[key];return `<div class="command-read-error"><p ${source.error?'role="alert"':''}><strong>${esc(commandSources[key])}</strong> · ${esc(source.error||'正在重新读取…')}</p><button type="button" class="button secondary" id="command-retry-${key}" data-command-retry="${key}" aria-disabled="${source.pending}" aria-busy="${source.pending}">${source.pending?'正在读取…':'重试'+esc(commandSources[key])}</button></div>`;}).join('');
  $('#command-results').setAttribute('aria-busy',String(pending.length>0));
  let previousGroup='';const markup=state.commandItems.map((item,n)=>{const heading=item.group!==previousGroup?`<div class="command-group-label" role="presentation">${esc(item.group)}</div>`:'';previousGroup=item.group;return heading+`<button class="command-option ${n===state.commandIndex?'selected':''}" role="option" tabindex="-1" aria-selected="${n===state.commandIndex}" id="cmd-${n}" data-command="${n}">${icon(item.icon)}<span class="command-option-copy" title="${esc(item.title+'\n'+item.sub)}"><strong class="command-option-title">${esc(item.title)}</strong><small>${esc(item.sub)}</small></span></button>`;}).join('');
- $('#command-results').innerHTML=state.commandItems.length?markup:`<div class="empty">${pending.length?'正在查找匹配结果…':failed.length?'搜索尚未完成，可重试上方失败的资源。':'没有匹配的命令或资源。试试名称、标识，或缩短关键词。'}</div>`;
+ $('#command-results').innerHTML=markup;$('#command-results').hidden=!state.commandItems.length;
+ $('#command-empty').hidden=!!state.commandItems.length;
+ $('#command-empty-title').textContent=pending.length?'正在查找匹配结果':failed.length?'搜索尚未完成':session.kind==='all'?'没有找到匹配结果':'没有匹配的'+commandKinds[session.kind];
+ $('#command-empty-help').textContent=pending.length?'可以继续输入或切换类型，结果会自动更新。':failed.length?'部分资源暂时无法读取，请重试上方的失败项目。':session.kind!=='all'?'试试其他类型，或查看全部匹配结果。':'试试名称、标识，或缩短关键词。';
+ $('#command-reset-kind').hidden=session.kind==='all';$('#command-empty-clear').hidden=!query;
  $('#command-input').setAttribute('aria-controls','command-results');if(state.commandItems.length)$('#command-input').setAttribute('aria-activedescendant','cmd-'+state.commandIndex);else $('#command-input').removeAttribute('aria-activedescendant');
  $('#command-page').textContent=all.length?'显示 '+(state.commandPage*size+1)+'–'+Math.min((state.commandPage+1)*size,all.length)+' / '+all.length+' 条已读匹配':'';
  $('#command-prev').disabled=state.commandPage===0;$('#command-next').disabled=(state.commandPage+1)*size>=all.length;
  $('#command-pagination').hidden=all.length<=size;
  if(focus?.startsWith('command-retry-'))(document.getElementById(focus)||$('#command-input')).focus({preventScroll:true});
+ if(['command-reset-kind','command-empty-clear'].includes(focus)&&$('#command-empty').hidden)$('#command-input').focus({preventScroll:true});
  commandRemember(session);revealCommandSelection();
 }
 function moveCommandSelection(delta){
@@ -137,6 +165,10 @@ function runCommand(n){
  const item=state.commandItems[n];if(item){closeCommandSearch(true);item.fn(session.opener);}
 }
 $('#command-errors').addEventListener('click',event=>{const button=event.target.closest('[data-command-retry]');if(button)retryCommandSource(button.dataset.commandRetry);});
+$('#command-filters').addEventListener('click',event=>{const button=event.target.closest('[data-command-kind]');if(button)setCommandKind(button.dataset.commandKind);});
+$('#command-clear').addEventListener('click',clearCommandQuery);
+$('#command-empty-clear').addEventListener('click',clearCommandQuery);
+$('#command-reset-kind').addEventListener('click',()=>{setCommandKind('all');$('#command-input').focus({preventScroll:true});});
 $('#command-prev').addEventListener('click',()=>changeCommandPage(-1));$('#command-next').addEventListener('click',()=>changeCommandPage(1));
 $('#command-dialog').addEventListener('close',()=>{if(!$('#command-dialog').open)closeCommandSearch();});
 window.addEventListener('hashchange',()=>{if(state.commandSession&&!commandCurrent(state.commandSession))closeCommandSearch(true);if(state.commandFlowTarget&&location.hash!=='#/workflows')state.commandFlowTarget=null;});

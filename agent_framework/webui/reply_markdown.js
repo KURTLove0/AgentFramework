@@ -17,7 +17,7 @@ function replyMarkdownEngine(){
  md.renderer.rules.th_open=(tokens,i,options,env,self)=>{tokens[i].attrSet('scope','col');return self.renderToken(tokens,i,options);};
  const code=(tokens,i,_options,env)=>{
   const token=tokens[i],info=token.info.trim().split(/\s+/)[0],language=/^[a-zA-Z0-9+#._-]{1,32}$/.test(info)?info:'代码';
-  return '<section class="reply-code-block" data-reply-block="code-'+(env.codeIndex=(env.codeIndex||0)+1)+'"><div class="reply-code-header"><span class="reply-code-language">'+escape(language)+'</span><button type="button" class="text-button" data-reply-copy-code aria-label="复制此代码块">复制代码</button></div><pre tabindex="0" aria-label="'+escape(language)+'代码，可横向滚动"><code>'+escape(token.content)+'</code></pre><p class="reply-copy-status" role="status" hidden></p><button type="button" class="text-button reply-select-code" data-reply-select-code hidden>全选代码</button></section>\n';
+  return '<section class="reply-code-block" data-reply-block="code-'+(env.codeIndex=(env.codeIndex||0)+1)+'"><div class="reply-code-header"><span class="reply-code-language">'+escape(language)+'</span><div class="reply-code-actions"><button type="button" class="text-button" data-reply-wrap-code aria-pressed="false" aria-label="自动换行此代码块">自动换行</button><button type="button" class="text-button" data-reply-copy-code aria-label="复制此代码块">复制代码</button></div></div><pre tabindex="0" aria-label="'+escape(language)+'代码，可滚动阅读"><code>'+escape(token.content)+'</code></pre><p class="reply-copy-status" role="status" hidden></p><button type="button" class="text-button reply-select-code" data-reply-select-code hidden>全选代码</button></section>\n';
  };
  md.renderer.rules.fence=code;md.renderer.rules.code_block=code;
  replyMarkdownParser=md;return md;
@@ -27,13 +27,26 @@ function renderReplyMarkdown(text){
  // A failed local script load must not hide the actual reply.
  return md?md.render(source,{}):'<pre class="reply-plain-fallback">'+esc(source)+'</pre>';
 }
+function setReplyCodeWrap(block,wrapped){
+ if(!block?.matches('.reply-code-block'))return;
+ block.dataset.wrapped=String(wrapped);
+ block.querySelector('[data-reply-wrap-code]')?.setAttribute('aria-pressed',String(wrapped));
+}
+function toggleReplyCodeWrap(button){
+ const block=button?.closest('.reply-code-block'),pre=block?.querySelector('pre');if(!pre||!button.isConnected)return;
+ const wrapped=block.dataset.wrapped!=='true';
+ // Retain horizontal reading position when temporarily wrapping a long line.
+ if(wrapped)block.dataset.unwrappedLeft=String(pre.scrollLeft);
+ setReplyCodeWrap(block,wrapped);
+ pre.scrollLeft=wrapped?0:Number(block.dataset.unwrappedLeft)||0;
+}
 function captureReplyReading(root){
  if(!root?.querySelectorAll)return [];
  return [...root.querySelectorAll('[data-reply-block]')].map(block=>{
   const scroll=block.matches('.reply-code-block')?block.querySelector('pre'):block,active=document.activeElement;
   const code=block.querySelector('code'),selection=typeof document.getSelection==='function'?document.getSelection():null;
   const selected=code?.firstChild&&selection?.rangeCount&&selection.anchorOffset!==selection.focusOffset&&selection.anchorNode===code.firstChild&&selection.focusNode===code.firstChild?[selection.anchorOffset,selection.focusOffset]:null;
-  return {key:block.dataset.replyBlock,left:scroll.scrollLeft,top:scroll.scrollTop,text:selected?code.textContent:null,selected,focus:active===block?'region':active===scroll?'code':block.contains(active)&&active?.hasAttribute('data-reply-copy-code')?'copy':block.contains(active)&&active?.hasAttribute('data-reply-select-code')?'select':null};
+  return {key:block.dataset.replyBlock,left:scroll.scrollLeft,top:scroll.scrollTop,wrapped:block.dataset.wrapped==='true',unwrappedLeft:Number(block.dataset.unwrappedLeft)||0,text:selected?code.textContent:null,selected,focus:active===block?'region':active===scroll?'code':block.contains(active)&&active?.hasAttribute('data-reply-wrap-code')?'wrap':block.contains(active)&&active?.hasAttribute('data-reply-copy-code')?'copy':block.contains(active)&&active?.hasAttribute('data-reply-select-code')?'select':null};
  });
 }
 function restoreReplyReading(root,snapshot){
@@ -43,7 +56,8 @@ function restoreReplyReading(root,snapshot){
   if(block.matches('.reply-code-block')){const r=replyCodeCopyState(block);if(r){r.block=block;paintReplyCodeCopy(r);}}
   const prior=previous.get(block.dataset.replyBlock);if(!prior)continue;
   const scroll=block.matches('.reply-code-block')?block.querySelector('pre'):block;
-  if(prior.focus){const target=prior.focus==='region'?block:prior.focus==='code'?scroll:block.querySelector(prior.focus==='select'?'[data-reply-select-code]':'[data-reply-copy-code]');if(!target?.hidden)target?.focus({preventScroll:true});}
+  if(block.matches('.reply-code-block')){setReplyCodeWrap(block,!!prior.wrapped);block.dataset.unwrappedLeft=String(prior.unwrappedLeft||0);}
+  if(prior.focus){const target=prior.focus==='region'?block:prior.focus==='code'?scroll:block.querySelector(prior.focus==='select'?'[data-reply-select-code]':prior.focus==='wrap'?'[data-reply-wrap-code]':'[data-reply-copy-code]');if(!target?.hidden)target?.focus({preventScroll:true});}
   const code=block.querySelector('code');
   if(prior.focus&&prior.selected&&code?.firstChild&&code.textContent===prior.text)document.getSelection()?.setBaseAndExtent(code.firstChild,prior.selected[0],code.firstChild,prior.selected[1]);
   scroll.scrollLeft=prior.left;scroll.scrollTop=prior.top;
@@ -140,6 +154,6 @@ function copySelectedReplyCode(event){
  const start=Math.min(selection.anchorOffset,selection.focusOffset),end=Math.max(selection.anchorOffset,selection.focusOffset);
  try{event.clipboardData.setData('text/plain',node.textContent.slice(start,end));event.preventDefault();}catch{/* Keep the browser's native copy if clipboard event data is unavailable. */}
 }
-document.addEventListener('click',event=>{const button=event.target.closest('[data-reply-copy-code]');if(button){event.preventDefault();void copyReplyCode(button);}const select=event.target.closest('[data-reply-select-code]');if(select){event.preventDefault();selectReplyCode(select);}});
+document.addEventListener('click',event=>{const wrap=event.target.closest('[data-reply-wrap-code]');if(wrap){event.preventDefault();toggleReplyCodeWrap(wrap);}const button=event.target.closest('[data-reply-copy-code]');if(button){event.preventDefault();void copyReplyCode(button);}const select=event.target.closest('[data-reply-select-code]');if(select){event.preventDefault();selectReplyCode(select);}});
 document.addEventListener('copy',copySelectedReplyCode);
 if(typeof window!=='undefined'){window.addEventListener('hashchange',resetReplyCodeCopies);window.addEventListener('pagehide',resetReplyCodeCopies);}

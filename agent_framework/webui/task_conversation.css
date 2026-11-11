@@ -18,9 +18,6 @@
 #task-name-default-summary {cursor:pointer;font-weight:600;line-height:1.8}
 #task-name-dialog :is(.task-name-preview,summary):focus-visible {outline:2px solid var(--control-focus);outline-offset:2px}
 #task-name-dialog [aria-disabled="true"] {cursor:progress;opacity:.7}
-.task-favorite-notice{flex-direction:column;align-items:flex-start}
-.task-favorite-notice p{margin:0;width:100%;overflow-wrap:anywhere}
-.task-favorite-notice button{max-width:100%;white-space:normal}
 :is(#task-favorite-action,#task-favorite-review,#task-archive-action,#task-archive-review)[aria-disabled="true"]{cursor:progress;opacity:.7}
 @media(min-width:901px){
  .task-thread-panel:has([data-task-favorite-review],[data-task-favorite-clear],[data-task-archive-review]){height:auto;max-height:none}

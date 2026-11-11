@@ -1,6 +1,35 @@
 'use strict';
 let flowChatEditor=null;
 const flowChatRequestMemory=new Map();
+let flowChatPane='conversation';
+function flowChatEnsureLayout(){
+ if($('#flow-chat-reading'))return;
+ const dialog=$('#flow-chat-dialog'),column=$('.flow-chat-column',dialog),bar=$('.flow-chat-agent-bar',dialog),form=$('#flow-chat-form');column.id='flow-chat-conversation';
+ const settings=document.createElement('details');settings.id='flow-chat-settings';settings.innerHTML='<summary id="flow-chat-settings-toggle">设计智能体</summary>';column.insertBefore(settings,bar);settings.append(bar);
+ const reading=document.createElement('div');reading.id='flow-chat-reading';reading.tabIndex=0;reading.setAttribute('role','region');reading.setAttribute('aria-label','设计对话与请求状态');column.insertBefore(reading,form);reading.append($('#flow-chat-recovery'),$('#flow-chat-storage'),$('#flow-chat-history'));
+ form.insertAdjacentHTML('beforebegin','<div class="flow-chat-latest-bar"><button type="button" id="flow-chat-latest" class="button secondary" hidden>查看最新回复</button></div>');
+ $('.flow-chat-workspace',dialog).insertAdjacentHTML('beforebegin','<div id="flow-chat-panes" role="tablist" aria-label="设计对话与流程提案" hidden><button type="button" class="button secondary" id="flow-chat-pane-conversation" role="tab" data-flow-chat-pane="conversation" aria-controls="flow-chat-conversation">设计对话</button><button type="button" class="button secondary" id="flow-chat-pane-proposal" role="tab" data-flow-chat-pane="proposal" aria-controls="flow-chat-proposal">流程提案</button></div>');
+ $('#flow-chat-latest').addEventListener('click',()=>{reading.focus({preventScroll:true});reading.scrollTop=reading.scrollHeight;$('#flow-chat-latest').hidden=true;});
+ reading.addEventListener('scroll',()=>{if(reading.scrollHeight-reading.clientHeight-reading.scrollTop<32)$('#flow-chat-latest').hidden=true;});
+ dialog.addEventListener('click',event=>{const tab=event.target.closest('[data-flow-chat-pane]');if(tab)flowChatSetPane(tab.dataset.flowChatPane);});
+ dialog.addEventListener('keydown',event=>{const tab=event.target.closest('[data-flow-chat-pane]');if(!tab||event.isComposing||!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();const pane=event.key==='Home'?'conversation':event.key==='End'?'proposal':flowChatPane==='conversation'?'proposal':'conversation';flowChatSetPane(pane);$('#flow-chat-pane-'+flowChatPane).focus({preventScroll:true});});
+ if(typeof ResizeObserver==='function'){const observer=new ResizeObserver(()=>{if(dialog.open)flowChatUpdateLayout();});observer.observe(dialog);observer.observe($('.flow-chat-head',dialog));}
+}
+function flowChatUpdateLayout(){
+ const dialog=$('#flow-chat-dialog');if(!$('#flow-chat-reading'))return;
+ const compact=Math.min(window.innerWidth-32,1280)<66*(parseFloat(getComputedStyle(document.documentElement).fontSize)||16),proposal=Boolean(state.flowChat?.proposal);if(!proposal)flowChatPane='conversation';dialog.dataset.compact=String(compact);
+ $('#flow-chat-panes').hidden=!compact||!proposal;$('#flow-chat-conversation').hidden=compact&&flowChatPane!=='conversation';$('#flow-chat-proposal').hidden=!proposal||compact&&flowChatPane!=='proposal';
+ for(const pane of ['conversation','proposal']){const panel=$('#flow-chat-'+pane);if(compact&&proposal){panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby','flow-chat-pane-'+pane);}else{panel.removeAttribute('role');panel.removeAttribute('aria-labelledby');}}
+ for(const tab of $$('[data-flow-chat-pane]',dialog)){const selected=tab.dataset.flowChatPane===flowChatPane;tab.setAttribute('aria-selected',String(selected));tab.tabIndex=selected?0:-1;}
+ $('#flow-chat-pane-proposal').textContent='流程提案'+(proposal?' · '+state.flowChat.proposal.nodes.length+' 节点':'');
+ const agent=(state.agents||[]).find(a=>a.id===$('#flow-chat-agent').value);$('#flow-chat-settings-toggle').textContent='设计智能体'+(agent?' · '+agent.name:'');
+ const active=document.activeElement;if(compact&&active?.closest('#flow-chat-conversation[hidden],#flow-chat-proposal[hidden]'))$('#flow-chat-pane-'+flowChatPane).focus({preventScroll:true});
+}
+function flowChatSetPane(pane){flowChatPane=pane==='proposal'?'proposal':'conversation';flowChatUpdateLayout();}
+function flowChatFocusComposer(){
+ const selection=window.getSelection(),reading=$('#flow-chat-reading'),selected=selection&&!selection.isCollapsed&&reading.contains(selection.anchorNode);
+ if(flowChatPane==='conversation'&&!selected&&($('#flow-chat-form').contains(document.activeElement)||document.activeElement===document.body))$('#flow-chat-message').focus({preventScroll:true});
+}
 function flowChatScope(){return {tenant:state.meta?.tenant,principal:state.meta?.principal,workspace:state.workspaceId};}
 function flowChatRequestKey(scope=flowChatScope()){return 'workflow-design:v1:'+JSON.stringify([scope.tenant,scope.principal,scope.workspace]);}
 function flowChatCurrent(e){return e===flowChatEditor&&$('#flow-chat-dialog').open&&e.route===state.routeVersion&&flowChatRequestKey(e.scope)===flowChatRequestKey();}
@@ -35,10 +64,13 @@ function clearFlowChatRequest(e){
 }
 function flowChatRequestNotice(){
  if(!readFlowChatRequest())return '';
- return '<section class="flow-save-recovery" role="status"><strong>有一条设计请求待核对</strong><p>原需求保留在当前标签页。打开后核对处理状态，再继续设计。</p><button type="button" class="button secondary" data-flow-chat>继续核对设计请求</button></section>';
+ return '<section class="flow-save-recovery" role="status"><strong>有一条设计请求待核对</strong><p>原需求保留在当前标签页。打开后核对处理状态，再继续设计。</p><button type="button" class="button secondary" id="flow-chat-recover" data-flow-chat>继续核对设计请求</button></section>';
 }
 function renderFlowChatRequest(){
  const e=flowChatEditor;if(!e||!flowChatCurrent(e))return;
+ flowChatUpdateLayout();
+ const region=$('#flow-chat-reading'),history=$('#flow-chat-history'),historyTop=history.getBoundingClientRect().top,keepHistory=Boolean(state.flowChat)&&historyTop<region.getBoundingClientRect().top+1,follow=region.scrollHeight-region.scrollTop-region.clientHeight<32;
+ const restoreHistory=()=>{if(keepHistory){if(follow)region.scrollTop=region.scrollHeight;else region.scrollTop+=history.getBoundingClientRect().top-historyTop;}};
  const pending=Boolean(e.record),a=(state.agents||[]).find(a=>a.id===$('#flow-chat-agent').value);
  if(pending&&!state.flowChat&&!e.opening)$('#flow-chat-history').innerHTML='<p class="field-help">核对后可查看设计结果。你也可以在下方记录后续需求。</p>';
  $('#flow-chat-send').disabled=e.busy||e.opening||Boolean(e.openError)||pending||e.invalid||!a||a.archived;
@@ -47,16 +79,17 @@ function renderFlowChatRequest(){
  $('#flow-chat-consent').disabled=pending||e.busy;
  $('#flow-chat-history').setAttribute('aria-busy',String(e.busy||e.opening));
  const help=$('#flow-chat-storage');help.textContent=e.storageError||(pending?'原请求保留在当前标签页，可关闭后继续核对。下方需求可修改，重试仍使用原内容。':'');help.hidden=!help.textContent;
- const box=$('#flow-chat-recovery');box.hidden=!(pending||e.openError||e.invalid);
- if(box.hidden){box.innerHTML='';return;}
- const action=(id,label,primary=false)=>`<button type="button" class="button ${primary?'primary':'secondary'}" data-flow-chat-action="${id}" ${e.busy||e.opening?'disabled':''}>${label}</button>`;
- if(e.invalid){box.innerHTML='<h3>恢复记录无法读取</h3><p>请从已有设计对话核对历史。无法读取的记录不会自动重发。</p>'+action('discard-invalid','清除此恢复入口');return;}
- if(!pending){box.innerHTML='<h3>设计对话暂时无法读取</h3><p role="status">'+esc(e.openError)+'</p>'+action('reload','重新读取对话');return;}
+ const box=$('#flow-chat-recovery'),key=e.record?.stamp||e.identity||'new',reading=box.flowChatOwner===e&&box.flowChatKey===key?{open:Boolean($('details',box)?.open),focus:box.contains(document.activeElement)?document.activeElement.id:null,top:region.scrollTop}:null;box.flowChatOwner=e;box.flowChatKey=key;box.hidden=!(pending||e.openError||e.invalid);
+ if(box.hidden){box.innerHTML='';restoreHistory();return;}
+ const paint=markup=>{box.innerHTML=markup;const summary=$('details>summary',box);if(summary)summary.id='flow-chat-original';if(reading){if(summary&&reading.open)summary.parentElement.open=true;if(reading.focus)document.getElementById(reading.focus)?.focus({preventScroll:true});region.scrollTop=reading.top;}restoreHistory();};
+ const action=(id,label,primary=false)=>`<button type="button" id="flow-chat-action-${id}" class="button ${primary?'primary':'secondary'}" data-flow-chat-action="${id}" ${e.busy||e.opening?'disabled':''}>${label}</button>`;
+ if(e.invalid){paint('<h3>恢复记录无法读取</h3><p>请从已有设计对话核对历史。无法读取的记录不会自动重发。</p>'+action('discard-invalid','清除此恢复入口'));return;}
+ if(!pending){paint('<h3>设计对话暂时无法读取</h3><p role="status">'+esc(e.openError)+'</p>'+action('reload','重新读取对话'));return;}
  const p=e.record.payload,receipt=e.receipt,status=receipt?.state;
  const message=e.issue||({RUNNING:'原请求仍在处理。稍后核对即可，无需再次发送。',INTERRUPTED:'原处理已中断。重试可能再次调用模型，但只保存一份确认结果。',ERROR:'本次设计未保存结果。可以重试原内容，或重新准备设计。',COMPLETE:'已找到设计结果。查看后可继续修改需求。',MISSING:'尚未查到原请求。可使用同一编号和原内容重试。'}[status]||'发送结果尚未确认，请先核对原请求。');
- box.innerHTML=`<h3>${status==='COMPLETE'?'设计结果已保存':'核对设计请求'}</h3><p role="status">${esc(message)}</p><details><summary>原需求 · 智能体 v${p.agent_revision}</summary><p class="flow-chat-original">${esc(p.message)}</p><p class="field-help">${p.id?'继续对话 v'+p.revision:'新设计对话'} · ${p.consent?'已允许模型处理':'离线设计'}</p></details>${status==='COMPLETE'?`<p>本次保存 v${receipt.response.revision}${receipt.current.revision>receipt.response.revision?'；对话已有后续更新，将查看 v'+receipt.current.revision:''}。</p>`:''}<div class="toolbar">${action('review','核对原请求')}${status==='COMPLETE'?action('result','查看设计结果',true):['ERROR','INTERRUPTED','MISSING'].includes(status)?action('retry','使用原内容重试'):''}${status==='ERROR'?action('prepare','重新准备设计'):''}</div>`;
+ paint(`<h3>${status==='COMPLETE'?'设计结果已保存':'核对设计请求'}</h3><p role="status">${esc(message)}</p><details><summary>原需求 · 智能体 v${p.agent_revision}</summary><p class="flow-chat-original">${esc(p.message)}</p><p class="field-help">${p.id?'继续对话 v'+p.revision:'新设计对话'} · ${p.consent?'已允许模型处理':'离线设计'}</p></details>${status==='COMPLETE'?`<p>本次保存 v${receipt.response.revision}${receipt.current.revision>receipt.response.revision?'；对话已有后续更新，将查看 v'+receipt.current.revision:''}。</p>`:''}<div class="toolbar">${action('review','核对原请求')}${status==='COMPLETE'?action('result','查看设计结果',true):['ERROR','INTERRUPTED','MISSING'].includes(status)?action('retry','使用原内容重试'):''}${status==='ERROR'?action('prepare','重新准备设计'):''}</div>`);
 }
-function flowChatRequestFocus(){const box=$('#flow-chat-recovery');if(!box.hidden)box.focus({preventScroll:true});}
+function flowChatRequestFocus(){const box=$('#flow-chat-recovery');if(!box.hidden){flowChatSetPane('conversation');box.focus({preventScroll:true});box.scrollIntoView({block:'nearest',behavior:'instant'});}}
 function flowChatRequestCall(e,path,body){return api(path,body,body===undefined?15000:190000,true,{workspace:e.scope.workspace,payload:body===undefined?undefined:JSON.stringify(body)});}
 function closeFlowChat(){persistFlowChatRequest();if($('#flow-chat-dialog').open)$('#flow-chat-dialog').close();}
 function flowChatSelectAgent(identity){
@@ -65,12 +98,13 @@ function flowChatSelectAgent(identity){
 }
 async function openFlowChat(identity=null){
  persistFlowChatRequest();
+ flowChatEnsureLayout();const returnId=document.activeElement?.id;
  const scope=flowChatScope(),record=readFlowChatRequest(scope);
  if(!identity&&!record&&!(state.agents||[]).some(a=>!a.archived)){toast('请先在 Agent 模块配置一个可用 Agent');return;}
- const e=flowChatEditor={scope,route:state.routeVersion,identity:record&&!record.invalid?record.payload.id||null:identity,record:record&&!record.invalid?record:null,invalid:Boolean(record?.invalid),busy:false,opening:false,openError:'',issue:'',storageError:''};
+ const e=flowChatEditor={scope,route:state.routeVersion,returnId,identity:record&&!record.invalid?record.payload.id||null:identity,record:record&&!record.invalid?record:null,invalid:Boolean(record?.invalid),busy:false,opening:false,openError:'',issue:'',storageError:''};
  state.flowChatView=crypto.randomUUID();state.flowChat=null;state.flowChatLoading=false;
  $('#flow-chat-form').reset();$('#flow-chat-agent').innerHTML=(state.agents||[]).filter(a=>!a.archived).map(a=>`<option value="${esc(a.id)}">${esc(a.name)} · ${runtimeLabel(a.runtime)}</option>`).join('');
- $('#flow-chat-error').hidden=true;$('#flow-chat-proposal').innerHTML='';$('#flow-chat-history').innerHTML=flowChatIntroduction();$('#flow-chat-dialog').showModal();
+ $('#flow-chat-error').hidden=true;$('#flow-chat-proposal').innerHTML='';$('#flow-chat-history').innerHTML=flowChatIntroduction();$('#flow-chat-latest').hidden=true;flowChatSetPane('conversation');$('#flow-chat-settings').open=!identity&&!record&&$('#flow-chat-dialog').dataset.compact==='false';$('#flow-chat-reading').scrollTop=0;$('#flow-chat-dialog').showModal();
  if(e.record){flowChatSelectAgent(e.record.payload.agent_id);$('#flow-chat-message').value=e.record.local;$('#flow-chat-consent').checked=e.record.payload.consent;persistFlowChatRequest(e);}
  updateFlowChatRuntime();renderFlowChatRequest();
  if(e.identity)await loadFlowChatHistory(e);
@@ -101,7 +135,7 @@ async function postFlowChatRequest(e,retry=false){
   if(chat.agent_id!==original.agent_id||chat.revision!==(original.revision||0)+1||(original.id&&chat.id!==original.id))throw Error('设计结果与原请求不匹配，请核对原请求');
   if(retry){e.busy=false;await reviewFlowChatRequest();return;}
   const later=$('#flow-chat-message').value;
-  if(clearFlowChatRequest(e)){flowChatSelectAgent(chat.agent_id);showFlowChat(chat);$('#flow-chat-message').value=later.trim()===original.message?'':later;$('#flow-chat-message').focus();}
+  if(clearFlowChatRequest(e)){flowChatSelectAgent(chat.agent_id);showFlowChat(chat);$('#flow-chat-message').value=later.trim()===original.message?'':later;flowChatFocusComposer();}
  }catch(error){if(flowChatCurrent(e)){e.issue='发送结果尚未确认：'+(error.message||'连接暂时不可用')+'。请核对原请求。';persistFlowChatRequest(e);}}
  finally{e.busy=false;if(flowChatCurrent(e)){renderFlowChatRequest();if(e.record)flowChatRequestFocus();}}
 }
@@ -125,7 +159,7 @@ function acceptFlowChatResult(){
  const e=flowChatEditor;if(!flowChatCurrent(e)||e.busy||e.receipt?.state!=='COMPLETE')return;
  const chat=e.receipt.current,p=e.record.payload,later=$('#flow-chat-message').value;
  if(state.flowChat?.id===chat.id&&state.flowChat.revision>chat.revision){e.issue='对话已有后续更新，请再次核对。';renderFlowChatRequest();return;}
- if(clearFlowChatRequest(e)){e.openError='';flowChatSelectAgent(chat.agent_id);showFlowChat(chat);$('#flow-chat-message').value=later.trim()===p.message?'':later;updateFlowChatRuntime();renderFlowChatRequest();$('#flow-chat-message').focus();}else renderFlowChatRequest();
+ if(clearFlowChatRequest(e)){e.openError='';flowChatSelectAgent(chat.agent_id);showFlowChat(chat);$('#flow-chat-message').value=later.trim()===p.message?'':later;updateFlowChatRuntime();renderFlowChatRequest();flowChatSetPane('conversation');$('#flow-chat-message').focus();}else renderFlowChatRequest();
 }
 async function prepareFlowChatAgain(){
  const e=flowChatEditor;if(!flowChatCurrent(e)||e.busy||e.receipt?.state!=='ERROR')return;
@@ -137,7 +171,7 @@ async function prepareFlowChatAgain(){
   const p=e.record.payload,chat=p.id?await flowChatRequestCall(e,'/api/workflow-chat/'+encodeURIComponent(p.id)):null;if(!flowChatCurrent(e))return;
   if(chat&&chat.id!==p.id)throw Error('返回的设计对话不匹配');
   if(!clearFlowChatRequest(e))return;
-  state.agents=catalog.agents;state.flowChat=chat;e.openError='';e.identity=chat?.id||null;$('#flow-chat-consent').checked=false;
+  state.agents=catalog.agents;if(!chat)state.flowChat=null;e.openError='';e.identity=chat?.id||null;$('#flow-chat-consent').checked=false;
   $('#flow-chat-agent').innerHTML=catalog.agents.filter(a=>!a.archived).map(a=>`<option value="${esc(a.id)}">${esc(a.name)} · ${runtimeLabel(a.runtime)}</option>`).join('');
   if(chat){flowChatSelectAgent(chat.agent_id);showFlowChat(chat);}else if(catalog.agents.some(a=>a.id===p.agent_id&&!a.archived))flowChatSelectAgent(p.agent_id);
  }catch(error){if(flowChatCurrent(e))e.issue='重新准备暂未完成：'+error.message;}
@@ -152,5 +186,8 @@ document.addEventListener('click',event=>{
 $('#flow-chat-message').addEventListener('input',()=>{persistFlowChatRequest();if(flowChatEditor?.storageError)renderFlowChatRequest();});
 document.addEventListener('click',event=>{if(event.target.closest('#flow-chat-dialog [data-close]'))persistFlowChatRequest();},true);
 $('#flow-chat-dialog').addEventListener('cancel',()=>persistFlowChatRequest());
-$('#flow-chat-dialog').addEventListener('close',()=>{if(state.view==='workflows')render();});
+$('#flow-chat-dialog').addEventListener('close',()=>{
+ const e=flowChatEditor;if(state.view==='workflows')render();
+ queueMicrotask(()=>{if(!e||e!==flowChatEditor||e.route!==state.routeVersion||flowChatRequestKey(e.scope)!==flowChatRequestKey()||$('dialog[open]'))return;const active=document.activeElement;if(active!==document.body&&active?.id!==e.returnId&&!$('#flow-chat-dialog').contains(active))return;const target=e.returnId&&document.getElementById(e.returnId);if(target?.checkVisibility()){target.focus({preventScroll:true});target.scrollIntoView({block:'nearest',behavior:'instant'});}});
+});
 window.addEventListener('pagehide',()=>persistFlowChatRequest());

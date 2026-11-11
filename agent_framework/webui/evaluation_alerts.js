@@ -1,5 +1,5 @@
 'use strict';
-const evaluationAlertWrites=new Set();
+const evaluationAlertWrites=new Set(),evaluationAlertOperations=new Map();
 let evaluationAlertNavigationObserver=null,evaluationAlertNavigationNode=null;
 function syncEvaluationAlertNavigation(){
  const navigation=$('#evaluation-alert-navigation');if(navigation===evaluationAlertNavigationNode)return;
@@ -37,7 +37,7 @@ async function loadEvaluationAlerts({reusePending=true,interactive=false}={}){
    const url='/api/agent-alerts?status='+list.status+(list.agent?'&agent_id='+encodeURIComponent(list.agent):'')+(cursor?'&cursor='+encodeURIComponent(cursor):'');
    const data=await api(url,undefined,15000,true,{workspace:list.scope.workspace,payload:undefined});
    if(!current())return false;list.data=data;
-   const feedback=state.evaluationAlertFeedback;if(feedback?.refreshFailed&&evaluationAlertScopeCurrent(feedback.scope))state.evaluationAlertFeedback={scope:feedback.scope,message:'已确认提醒，原评测与执行记录已保留。'};
+   for(const f of evaluationAlertOperations.values())if(f.phase==='confirmed'&&evaluationAlertScopeCurrent(f.scope))f.listError='';
    return true;
   }catch(error){if(current())list.error=error.message;return false;}
   finally{if(current())list.pending=false;}
@@ -65,12 +65,19 @@ function captureEvaluationAlertDetails(list){
  for(const detail of inbox.querySelectorAll('details[data-alert-detail]')){if(detail.open)list.expanded.add(detail.dataset.alertDetail);else list.expanded.delete(detail.dataset.alertDetail);}
 }
 function evaluationAlertCard(a,list){
- const pending=evaluationAlertWrites.has(JSON.stringify([list.scope,a.id])),message=String(a.message||''),flat=message.replace(/\s+/g,' ').trim(),chars=Array.from(flat),preview=chars.slice(0,160).join('')+(chars.length>160?'…':''),shortened=preview!==message;
- return '<article class="operations-item evaluation-alert-row '+(a.acknowledged_at==null?'operations-warning':'')+'" data-alert-id="'+esc(a.id)+'"><div><div class="evaluation-alert-heading"><strong>'+esc(a.agent_name)+' · '+esc(a.score)+' 分</strong><span class="field-help">产生于 '+time(a.created_at,true)+(a.acknowledged_at==null?'':' · 确认于 '+time(a.acknowledged_at,true))+'</span></div><p class="evaluation-alert-message'+(shortened?' is-shortened':'')+'">'+esc(preview)+'</p><details class="evaluation-alert-reasons" data-alert-detail="'+esc(a.id)+'" '+(list.expanded.has(a.id)?'open':'')+' data-key="'+esc(evaluationAlertControlId(a.id,'reasons'))+'"><summary id="'+esc(evaluationAlertControlId(a.id,'reasons'))+'">'+(shortened?'完整提醒与原因':'提醒原因')+' · '+a.reasons.length+' 项</summary>'+(shortened?'<p class="evaluation-alert-original">'+esc(message)+'</p>':'')+'<ul>'+a.reasons.map(reason=>'<li>'+esc(reason)+'</li>').join('')+'</ul></details><div class="evaluation-alert-links"><a id="'+evaluationAlertControlId(a.id,'run')+'" class="text-button" href="#/workbench/'+encodeURIComponent(a.run_id)+'">查看运行与证据 '+icon('arrow')+'</a><button id="'+evaluationAlertControlId(a.id)+'" type="button" class="text-button" data-view-evaluation="'+esc(a.evaluation_id)+'">查看此提醒的评测记录</button></div></div><div class="operations-item-end">'+(a.acknowledged_at==null?'<button id="acknowledge-'+esc(a.id)+'" type="button" class="button secondary" data-acknowledge-alert="'+esc(a.id)+'" '+(pending?'aria-disabled="true" aria-busy="true"':'')+'>'+(pending?'正在确认…':'确认已阅')+'</button>':'<span class="pill">已确认</span>')+'</div></article>';
+ const operation=evaluationAlertOperation(a.id),pending=evaluationAlertWrites.has(JSON.stringify([list.scope,a.id]))||operation?.reading,message=String(a.message||''),flat=message.replace(/\s+/g,' ').trim(),chars=Array.from(flat),preview=chars.slice(0,160).join('')+(chars.length>160?'…':'');
+ return '<article class="operations-item evaluation-alert-row '+(a.acknowledged_at==null?'operations-warning':'')+'" data-alert-id="'+esc(a.id)+'"><div><div class="evaluation-alert-heading"><strong>'+esc(a.agent_name)+'</strong><span class="pill warn">'+esc(a.score)+' 分 / 阈值 '+esc(a.threshold)+'</span></div><p class="field-help">产生于 '+time(a.created_at,true)+(a.acknowledged_at==null?'':' · 确认于 '+time(a.acknowledged_at,true))+'</p><p class="evaluation-alert-message">'+esc(preview)+'</p><details class="evaluation-alert-reasons" data-alert-detail="'+esc(a.id)+'" '+(list.expanded.has(a.id)?'open':'')+' data-key="'+esc(evaluationAlertControlId(a.id,'reasons'))+'"><summary id="'+esc(evaluationAlertControlId(a.id,'reasons'))+'">完整提醒与原因 · '+a.reasons.length+' 项</summary><p class="evaluation-reading" id="'+evaluationAlertControlId(a.id,'agent')+'" tabindex="0" role="region" aria-label="完整智能体名称">'+esc(a.agent_name)+'</p><p class="evaluation-alert-original evaluation-reading" id="'+evaluationAlertControlId(a.id,'message')+'" tabindex="0" role="region" aria-label="完整提醒">'+esc(message)+'</p><div class="evaluation-reading" id="'+evaluationAlertControlId(a.id,'reading')+'" tabindex="0" role="region" aria-label="完整提醒原因"><ul>'+a.reasons.map(reason=>'<li>'+esc(reason)+'</li>').join('')+'</ul></div></details><div class="evaluation-alert-links"><a id="'+evaluationAlertControlId(a.id,'run')+'" class="text-button" href="#/workbench/'+encodeURIComponent(a.run_id)+'">查看运行与证据 '+icon('arrow')+'</a><button id="'+evaluationAlertControlId(a.id)+'" type="button" class="text-button" data-view-evaluation="'+esc(a.evaluation_id)+'">查看此提醒的评测记录</button>'+(a.acknowledged_at==null?'<button id="acknowledge-'+esc(a.id)+'" type="button" class="button secondary" data-acknowledge-alert="'+esc(a.id)+'" '+(pending?'aria-disabled="true" aria-busy="true"':'')+'>'+(pending?'正在处理…':operation?.phase==='unconfirmed'?'核对已阅状态':'确认已阅')+'</button>':'<span class="pill">已确认</span>')+'</div></div></article>';
+}
+function evaluationReadingNodes(element){const walker=document.createTreeWalker(element,NodeFilter.SHOW_TEXT),nodes=[];while(walker.nextNode())nodes.push(walker.currentNode);return nodes;}
+function captureEvaluationReading(){
+ const selection=document.getSelection();return $$('#content .evaluation-reading').filter(e=>e.checkVisibility()).map(e=>{const nodes=evaluationReadingNodes(e),anchor=nodes.indexOf(selection?.anchorNode),focus=nodes.indexOf(selection?.focusNode);return {id:e.id,text:e.textContent,top:e.scrollTop,left:e.scrollLeft,selection:!$('dialog[open]')&&selection&&!selection.isCollapsed&&anchor>=0&&focus>=0?[anchor,selection.anchorOffset,focus,selection.focusOffset]:null};});
+}
+function restoreEvaluationReading(saved){
+ for(const item of saved||[]){const e=document.getElementById(item.id);if(!e?.checkVisibility()||e.textContent!==item.text)continue;const selection=document.getSelection();if(item.selection&&!$('dialog[open]')&&selection?.isCollapsed){const n=evaluationReadingNodes(e),[a,ao,f,fo]=item.selection;if(n[a]&&n[f]&&ao<=n[a].length&&fo<=n[f].length){const top=scrollY;selection.setBaseAndExtent(n[a],ao,n[f],fo);window.scrollTo({top,behavior:'instant'});}}e.scrollTop=item.top;e.scrollLeft=item.left;}
 }
 function evaluationAlertInbox(){
  const list=evaluationAlertInboxState(),data=list.data,counts=data?.counts;captureEvaluationAlertDetails(list);
- const feedback=state.evaluationAlertFeedback&&evaluationAlertScopeCurrent(state.evaluationAlertFeedback.scope)?state.evaluationAlertFeedback.message:'';
+ const feedback=evaluationAlertOperationNotices();
  const filters=[['open','未确认'],['acknowledged','已确认'],['all','全部']];
  const controls=filters.map(([value,name])=>'<button id="evaluation-alert-filter-'+value+'" type="button" class="button '+(list.status===value?'primary':'secondary')+'" aria-pressed="'+(list.status===value)+'" data-alert-status="'+value+'">'+name+(counts?' · '+counts[value]:'')+'</button>').join('');
  const waiting=list.pending&&(list.interactive||!data),range=waiting?'正在读取提醒…':list.error?'本页提醒读取失败':data?'第 '+(list.stack.length+1)+' 页 · 本页 '+data.alerts.length+' 条 / 共 '+counts[list.status]+' 条':'尚未读取提醒';
@@ -83,40 +90,80 @@ function evaluationAlertInbox(){
   body=(list.pending?'<p class="evaluation-alert-state" role="status">正在同步，以下为上次读取的提醒。</p>':'')+data.alerts.map(a=>evaluationAlertCard(a,list)).join('');
   if(!data.alerts.length)body+='<p class="evaluation-alert-state">'+empty+'</p>';
  }
- return '<section id="evaluation-alert-inbox" data-alert-context="'+esc(evaluationAlertContext(list))+'" class="panel operations-alerts" aria-labelledby="evaluation-alert-title"><div class="panel-heading"><div><h2 id="evaluation-alert-title" tabindex="-1">基础标准提醒</h2><p class="field-help">确认已阅会保留评测与执行记录，不代表问题已经解决。</p></div></div><div class="evaluation-alert-filters" role="group" aria-label="按确认状态筛选提醒">'+controls+'</div>'+(feedback?'<p class="evaluation-alert-feedback" role="status">'+esc(feedback)+'</p>':'')+pager+'<div id="evaluation-alert-rows" aria-busy="'+list.pending+'">'+body+'</div></section>';
+ return '<section id="evaluation-alert-inbox" data-alert-context="'+esc(evaluationAlertContext(list))+'" class="panel operations-alerts" aria-labelledby="evaluation-alert-title"><div class="panel-heading"><div><h2 id="evaluation-alert-title" tabindex="-1">基础标准提醒</h2><p class="field-help">确认已阅会保留评测与执行记录，不代表问题已经解决。</p></div>'+evaluationSectionReturn()+'</div><div class="evaluation-alert-filters" role="group" aria-label="按确认状态筛选提醒">'+controls+'</div>'+feedback+pager+'<div id="evaluation-alert-rows" aria-busy="'+list.pending+'">'+body+'</div></section>';
+}
+function evaluationAlertOperationKey(identity,scope=evaluationAlertScope()){return JSON.stringify([scope,identity]);}
+function evaluationAlertOperation(identity){return evaluationAlertOperations.get(evaluationAlertOperationKey(identity));}
+function evaluationAlertOperationNotices(){
+ return [...evaluationAlertOperations.values()].filter(f=>evaluationAlertScopeCurrent(f.scope)&&(f.phase!=='pending'||!state.evaluationAlertList?.data?.alerts.some(a=>a.id===f.identity))).map(f=>{
+  const title=f.phase==='pending'?'正在确认已阅':f.phase==='confirmed'?'提醒已确认':f.phase==='observed'?'读取时仍未确认已阅':'已阅确认尚未核实';
+  const message=f.phase==='pending'?'正在保存，请稍候。':f.phase==='confirmed'?'原评测与执行记录已保留；确认已阅不代表问题已经解决。':f.phase==='observed'?'读取时尚未确认，原请求仍可能在处理。可再次核对，或重新确认已阅。':'响应未能确认是否保存成功，请先核对这条提醒的状态。';
+  const pending=f.phase==='pending'||f.reading,id=evaluationAlertControlId(f.identity,'feedback');
+  return '<section class="evaluation-alert-feedback evaluation-operation-feedback" id="'+id+'" tabindex="-1" data-alert-operation="'+esc(f.identity)+'" data-phase="'+f.phase+'"><div role="status"><strong>'+title+'</strong><p class="evaluation-operation-context">'+esc(f.record?.agent_name||'所选提醒')+'</p><p class="field-help">产生于 '+time(f.record?.created_at,true)+(f.record?.score!=null?' · '+esc(f.record.score)+' 分':'')+'</p><p>'+message+'</p>'+(f.error?'<p>'+esc(f.error)+'</p>':'')+(f.listError||f.statusError?'<p>'+(f.phase==='confirmed'?'提醒已确认；':'核对读取未完成；')+'列表或汇总读取失败，可重试读取。'+esc([f.listError,f.statusError].filter(Boolean).join('；'))+'</p>':'')+'</div><div class="toolbar">'+(f.phase!=='pending'?'<button id="'+evaluationAlertControlId(f.identity,'check')+'" type="button" class="button secondary" data-alert-operation-check="'+esc(f.identity)+'" '+(f.reading?'aria-disabled="true" aria-busy="true"':'')+'>'+(f.reading?'正在核对…':f.phase==='confirmed'?'重新读取提醒':'核对已阅状态')+'</button>':'')+(f.phase==='observed'?'<button id="'+evaluationAlertControlId(f.identity,'retry')+'" type="button" class="button secondary" data-acknowledge-alert="'+esc(f.identity)+'" '+(pending?'aria-disabled="true"':'')+'>重新确认已阅</button>':'')+(f.record?.evaluation_id?'<button type="button" class="text-button" data-view-evaluation="'+esc(f.record.evaluation_id)+'">查看对应评测记录</button>':'')+(!pending&&['confirmed','observed'].includes(f.phase)?'<button type="button" class="text-button" data-alert-operation-dismiss="'+esc(f.identity)+'">收起提示</button>':'')+'</div></section>';
+ }).join('');
+}
+function applyEvaluationAlertReceipt(f,receipt){
+ if(!evaluationAlertScopeCurrent(f.scope)||state.view!=='evaluations')return null;
+ const list=evaluationAlertInboxState(),records=list.data?.alerts||[],index=records.findIndex(a=>a.id===f.identity),record=records[index],neighbor=list.status==='open'?(records[index+1]||records[index-1]):record;
+ if(record&&record.acknowledged_at==null){list.request++;list.pending=false;state.operationsRequest=(state.operationsRequest||0)+1;record.acknowledged_at=receipt.acknowledged_at;list.data.counts.open=Math.max(0,list.data.counts.open-1);list.data.counts.acknowledged++;if(list.status==='open')list.data.alerts=records.filter(a=>a.id!==f.identity);}
+ return neighbor?evaluationAlertControlId(neighbor.id):'evaluation-alert-title';
+}
+async function refreshEvaluationAlertOperation(f){
+ const route=evaluationActionRoute(),list=evaluationAlertInboxState();
+ const results=await Promise.allSettled([loadEvaluationAlerts({reusePending:false}),readEvaluationOperationStatus(f.scope)]);
+ if(!evaluationAlertScopeCurrent(f.scope)||route!==evaluationActionRoute())return;
+ if(evaluationAlertListCurrent(list))f.listError=list.error||'';
+ f.statusError=results[1].status==='rejected'?evaluationActionError(results[1].reason):'';
+}
+async function readEvaluationAlertOperation(f){
+ if(!f||evaluationAlertOperation(f.identity)!==f||f.reading||f.phase==='pending')return;
+ const route=evaluationActionRoute(),rowFocused=document.activeElement?.id==='acknowledge-'+f.identity;f.reading=true;f.error='';evaluationActionRender(f.scope);if(rowFocused&&!$('dialog[open]'))focusEvaluationAction(evaluationAlertControlId(f.identity,'feedback'));
+ try{
+  if(f.phase!=='confirmed'){
+   const record=await api('/api/agent-alerts/'+encodeURIComponent(f.identity),undefined,15000,true,{workspace:f.scope.workspace,payload:undefined});
+   if(record.id!==f.identity)throw Error('返回的提醒与本次选择不一致，请重新核对。');
+   f.record=record;f.phase=record.acknowledged_at==null?'observed':'confirmed';if(f.phase==='confirmed')applyEvaluationAlertReceipt(f,record);
+  }
+  if(evaluationAlertScopeCurrent(f.scope)&&route===evaluationActionRoute())await refreshEvaluationAlertOperation(f);
+ }catch(error){f.error=evaluationActionError(error);}
+ finally{
+  f.reading=false;if(evaluationAlertScopeCurrent(f.scope)&&state.view==='evaluations'){
+   const focus=route===evaluationActionRoute()&&document.activeElement?.id===evaluationAlertControlId(f.identity,'check');evaluationActionRender(f.scope);if(focus&&!$('dialog[open]'))focusEvaluationAction(evaluationAlertControlId(f.identity,'feedback'));
+  }
+ }
 }
 async function acknowledgeEvaluationAlert(button){
- const identity=button.dataset.acknowledgeAlert,scope=evaluationAlertScope(),key=JSON.stringify([scope,identity]),route=state.routeVersion;
- if(button.disabled||evaluationAlertWrites.has(key))return;
- evaluationAlertWrites.add(key);button.setAttribute('aria-disabled','true');button.setAttribute('aria-busy','true');let accepted=false,followFocus=null;
+ const source=button.id,identity=button.dataset.acknowledgeAlert,scope=evaluationAlertScope(),key=evaluationAlertOperationKey(identity,scope),prior=evaluationAlertOperation(identity),route=evaluationActionRoute();
+ if(button.disabled||evaluationAlertWrites.has(key)||prior?.reading)return;
+ if(prior?.phase==='unconfirmed')return readEvaluationAlertOperation(prior);
+ if(prior?.phase==='confirmed')return;
+ for(const [oldKey,old] of evaluationAlertOperations)if(evaluationAlertScopeCurrent(old.scope)&&old.phase==='confirmed'&&!old.reading&&!old.listError&&!old.statusError)evaluationAlertOperations.delete(oldKey);
+ const f={identity,scope,phase:'pending',record:prior?.record||evaluationAlertInboxState().data?.alerts.find(a=>a.id===identity),reading:false,error:'',listError:'',statusError:''};
+ evaluationAlertOperations.set(key,f);state.evaluationAlertFeedback=f;evaluationAlertWrites.add(key);evaluationActionRender(scope);
+ let nextFocus=null;
  try{
   const receipt=await api('/api/agent-alerts/'+encodeURIComponent(identity)+'/acknowledge',{},15000,true,{workspace:scope.workspace,payload:'{}'});
-  accepted=true;
-  if(!evaluationAlertScopeCurrent(scope))return;
-  state.evaluationAlertFeedback={scope,message:'已确认提醒，原评测与执行记录已保留。'};
-  // A receipt may arrive after the user opened an execution or another page.
-  // Its saved result is retained without creating an inbox for that route's ID.
-  if(state.view!=='evaluations'||state.routeVersion!==route)return;
-  const list=evaluationAlertInboxState(),records=list.data?.alerts||[],index=records.findIndex(a=>a.id===identity),record=records[index],focus=document.activeElement?.id==='acknowledge-'+identity;
-  const neighbor=list.status==='open'?(records[index+1]||records[index-1]):record;
-  list.request++;list.pending=false;state.operationsRequest=(state.operationsRequest||0)+1;
-  if(record&&record.acknowledged_at==null){
-   record.acknowledged_at=receipt.acknowledged_at;
-   list.data.counts.open=Math.max(0,list.data.counts.open-1);list.data.counts.acknowledged++;
-   if(list.status==='open')list.data.alerts=records.filter(a=>a.id!==identity);
+  if(receipt.id!==identity||!Number.isFinite(receipt.acknowledged_at))throw Error('确认回执不完整，请核对提醒状态。');
+  f.phase='confirmed';f.reading=evaluationAlertScopeCurrent(scope)&&route===evaluationActionRoute();const following=applyEvaluationAlertReceipt(f,receipt);
+  if(evaluationAlertScopeCurrent(scope)&&state.view==='evaluations'){
+   const focus=route===evaluationActionRoute()&&Boolean(source)&&document.activeElement?.id===source;evaluationActionRender(scope);if(focus&&!$('dialog[open]')){nextFocus=following;focusEvaluationAlert(nextFocus);}
+   if(route===evaluationActionRoute()){f.reading=true;await refreshEvaluationAlertOperation(f);}
   }
-  renderEvaluationAlerts(list);
-  if(focus&&!$$('dialog[open]').length){followFocus=neighbor?evaluationAlertControlId(neighbor.id):'evaluation-alert-title';focusEvaluationAlert(followFocus);}
-  const refreshed=await loadEvaluationAlerts({reusePending:false});
-  if(!evaluationAlertScopeCurrent(scope)||state.view!=='evaluations'||state.routeVersion!==route)return;
-  if(!refreshed&&evaluationAlertListCurrent(list)&&list.error)state.evaluationAlertFeedback={scope,refreshFailed:true,message:'提醒已确认；列表读取失败，可重试查看剩余提醒。'};
-  const restore=followFocus&&document.activeElement?.id===followFocus;
-  renderEvaluationAlerts(evaluationAlertInboxState());
-  if(restore&&!$$('dialog[open]').length)focusEvaluationAlert(list.error?'evaluation-alert-retry':$('#'+followFocus)?followFocus:'evaluation-alert-title');
-  await refresh();
- }catch(error){if(evaluationAlertScopeCurrent(scope))toast((accepted?'提醒已确认，页面刷新失败：':'')+error.message);}
- finally{evaluationAlertWrites.delete(key);button.removeAttribute('aria-disabled');button.removeAttribute('aria-busy');if(evaluationAlertScopeCurrent(scope)&&state.view==='evaluations'&&state.routeVersion===route)renderEvaluationAlerts(evaluationAlertInboxState());}
+ }catch(error){if(f.phase==='confirmed')f.listError=evaluationActionError(error);else{f.phase='unconfirmed';f.error=evaluationActionError(error);}}
+ finally{
+  f.reading=false;evaluationAlertWrites.delete(key);
+  if(evaluationAlertScopeCurrent(scope)&&state.view==='evaluations'){
+   const focus=route===evaluationActionRoute()&&(Boolean(source)&&document.activeElement?.id===source||nextFocus&&document.activeElement?.id===nextFocus);evaluationActionRender(scope);
+   if(focus&&!$('dialog[open]')){if(f.phase==='unconfirmed'||f.listError||f.statusError)focusEvaluationAction(evaluationAlertControlId(identity,'feedback'));else if(nextFocus)focusEvaluationAlert($('#'+nextFocus)?nextFocus:'evaluation-alert-title');}
+  }
+ }
 }
+document.addEventListener('click',event=>{
+ const check=event.target.closest('[data-alert-operation-check]');if(check){readEvaluationAlertOperation(evaluationAlertOperation(check.dataset.alertOperationCheck));return;}
+ const dismiss=event.target.closest('[data-alert-operation-dismiss]');if(!dismiss)return;
+ const f=evaluationAlertOperation(dismiss.dataset.alertOperationDismiss);if(!f||f.reading||!['confirmed','observed'].includes(f.phase))return;
+ const focus=dismiss===document.activeElement;evaluationAlertOperations.delete(evaluationAlertOperationKey(f.identity));if(state.evaluationAlertFeedback===f)state.evaluationAlertFeedback=null;evaluationActionRender(f.scope);if(focus&&!$('dialog[open]'))focusEvaluationAlert('evaluation-alert-filter-'+evaluationAlertInboxState().status);
+});
 document.addEventListener('click',event=>{
  const status=event.target.closest('[data-alert-status]');if(status){changeEvaluationAlerts('status',status.dataset.alertStatus);return;}
  const page=event.target.closest('[data-alert-page]');if(page)changeEvaluationAlerts(page.dataset.alertPage);

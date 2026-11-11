@@ -313,6 +313,15 @@ class AgentEvaluations:
         next_cursor=base64.urlsafe_b64encode(canonical({'v':1,'before':rows[-1]['rowid'],'query':signature}).encode()).decode().rstrip('=') if more else None
         return {'alerts':alerts,'counts':counts,'agents':agents,'status':status,'agent_id':agent_id,'limit':limit,'has_more':more,'next_cursor':next_cursor}
 
+    def get_alert(self, identity):
+        """Read one scoped alert without acknowledging it or changing pagination."""
+        with self.store.connect() as db:
+            row = db.execute('SELECT data,acknowledged,created FROM agent_alerts WHERE tenant=? AND project=? AND principal=? AND id=?',
+                             (*self.scope, identifier(identity))).fetchone()
+        if not row:
+            raise KeyError('alert unavailable')
+        return {**json.loads(row['data']), 'acknowledged_at': row['acknowledged'], 'created_at': row['created']}
+
     def acknowledge(self, identity):
         with self.store.transaction() as db:
             row = db.execute('SELECT * FROM agent_alerts WHERE tenant=? AND project=? AND principal=? AND id=?',

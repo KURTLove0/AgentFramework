@@ -219,22 +219,24 @@ def jsonld_model(model, base):
     return graph
 
 
-def object_set(library, access, asset, query='', type_id=None, limit=50):
+def object_set(library, access, asset, query='', type_id=None, limit=50, offset=0):
     from .contracts import PolicyDenied
     from .ontology import ontology_current,validate_ontology
     if not ontology_current(library,access,asset):
         raise PolicyDenied('仅当前有效、来源可访问的已发布本体可用于对象检索')
-    if not isinstance(query,str) or len(query)>2000 or type(limit) is not int or not 1<=limit<=100:raise ValueError('对象检索参数无效')
+    if not isinstance(query,str) or len(query)>2000 or type(limit) is not int or not 1<=limit<=100 or type(offset) is not int or not 0<=offset<=200:raise ValueError('对象检索参数无效')
     validate_ontology(asset['content'],{s['ref'] for s in asset['provenance']['sources']})
     model=asset['content'].get('model',empty_model())
     if type_id is not None and type_id not in {t['id'] for t in model['object_types']}:raise ValueError('对象类型不存在')
     q=query.strip().casefold()
     items=[o for o in model['objects'] if (not type_id or o['type_id']==type_id) and (not q or q in (o['id']+' '+canonical(o['values'])).casefold())]
-    selected=items[:limit];ids={o['id'] for o in selected}
+    selected=items[offset:offset+limit];ids={o['id'] for o in selected}
     return {'ontology_ref':asset['ref'],'ontology_hash':asset['content_hash'],'items':selected,
             'object_types':model['object_types'],'link_types':model['link_types'],'action_types':model['action_types'],
             'links':[r for r in model['links'] if r['source'] in ids or r['target'] in ids],
-            'total':len(items),'limit':limit,'truncated':len(items)>limit}
+            'total':len(items),'limit':limit,'offset':offset,
+            'next_offset':offset+limit if offset+limit<len(items) else None,
+            'truncated':offset+limit<len(items)}
 
 
 def generation_schema():

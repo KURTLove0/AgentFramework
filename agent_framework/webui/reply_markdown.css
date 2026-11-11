@@ -11,11 +11,18 @@
 .task-chat-answer hr {border:0; border-top:1px solid var(--border); margin:22px 0}
 #content .task-chat-answer h6 {font-size:var(--type-body); font-weight:600; line-height:1.5; margin:16px 0 8px}
 .task-chat-answer .reply-code-block {max-width:100%; min-width:0; margin:16px 0; overflow:hidden; border:1px solid var(--border); border-radius:10px; background:var(--subtle)}
-.task-chat-answer .reply-code-header {display:flex; align-items:center; justify-content:space-between; gap:16px; min-height:40px; padding:4px 12px; border-bottom:1px solid var(--border); color:var(--muted)}
+.task-chat-answer .reply-code-header {display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 16px; min-height:40px; padding:4px 12px; border-bottom:1px solid var(--border); color:var(--muted)}
+.task-chat-answer .reply-code-actions {display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-left:auto}
 .task-chat-answer .reply-code-language {font-family:var(--mono); font-size:var(--type-meta); overflow-wrap:anywhere}
 .task-chat-answer .reply-code-header button {padding:6px 8px; min-height:36px; font-size:var(--type-help); color:var(--blue); flex:none}
-.task-chat-answer .reply-code-block pre {margin:0; border:0; border-radius:0; max-width:100%; overflow:auto; white-space:pre; overscroll-behavior-x:contain; padding:14px 16px}
+.task-chat-answer [data-reply-wrap-code][aria-pressed=true] {background:var(--blue-soft);box-shadow:inset 0 0 0 1px var(--blue);border-radius:6px}
+.task-chat-answer .reply-code-block pre {margin:0; border:0; border-radius:0; max-width:100%; max-height:min(480px,55dvh); overflow:auto; white-space:pre; overscroll-behavior-x:contain; padding:14px 16px;scroll-padding:14px 16px}
 .task-chat-answer .reply-code-block code {font-family:var(--mono); white-space:pre; overflow-wrap:normal; word-break:normal}
+.task-chat-answer .reply-code-block[data-wrapped=true] :is(pre,code) {white-space:pre-wrap;overflow-wrap:anywhere}
+@supports (max-height:1cqh) {
+ .task-message-list {container-type:size}
+ .task-message-list .reply-code-block pre {max-height:min(480px,max(100px,calc(100cqh - 5rem)))}
+}
 #content .task-chat-answer .reply-copy-status {font-size:var(--type-help); color:var(--muted); margin:0; padding:6px 14px 10px}
 .task-chat-answer .reply-select-code {margin:0 12px 10px;min-height:36px;max-width:calc(100% - 24px);white-space:normal}
 .task-chat-answer .reply-plain-fallback {white-space:pre-wrap; overflow-wrap:anywhere}

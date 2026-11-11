@@ -44,7 +44,13 @@ function readAgentDraft(scope=agentDraftScope()){
  try{if(raw.length>500000)throw Error();const record=JSON.parse(raw);if(!validAgentDraft(record,key))throw Error();return record;}
  catch{return {invalid:true,scope,stamp:raw};}
 }
-function agentDraftStatus(message){const box=$('#agent-draft-status');if(box){box.textContent=message;box.hidden=!message;}}
+function agentDraftStatus(message,status='info'){
+ const box=$('#agent-draft-status');if(!box)return;
+ box.dataset.state=status;box.setAttribute('role',status==='error'?'alert':'status');box.setAttribute('aria-live',status==='error'?'assertive':'polite');
+ if(status==='error')box.tabIndex=0;else box.removeAttribute('tabindex');
+ if(box.textContent!==message)box.textContent=message;box.hidden=!message;
+ if(typeof syncAgentEditorNotes==='function')syncAgentEditorNotes();
+}
 function cancelAgentDraftTimer(){if(agentDraftTimer!==null){clearTimeout(agentDraftTimer);agentDraftTimer=null;}}
 function clearAgentDraft(scope,stamp){
  const key=agentDraftKey(scope);if(!key)return false;
@@ -65,17 +71,17 @@ function captureAgentDraft(editor){
 }
 function persistAgentDraft({closed=false,keepUnchanged=false}={}){
  cancelAgentDraftTimer();const editor=agentDraftEditor;if(!agentDraftCurrent(editor,closed)||editor.restoring)return true;
- const key=agentDraftKey(editor.scope);if(!key){agentDraftStatus('当前身份尚未确认，输入暂时只能保留在本页。');return false;}
+ const key=agentDraftKey(editor.scope);if(!key){agentDraftStatus('当前身份尚未确认，输入暂时只能保留在本页。','error');return false;}
  const current=readAgentDraft(editor.scope);
- if(current&&current.stamp!==editor.stamp){agentDraftStatus('此标签页的恢复副本已变化，未覆盖它。请先保存或复制本页输入。');return false;}
+ if(current&&current.stamp!==editor.stamp){agentDraftStatus('此标签页的恢复副本已变化，未覆盖它。请先保存或复制本页输入。','error');return false;}
  if(!keepUnchanged&&!state.agentDirty&&!state.agentSaveAttempt){agentDraftStatus('编辑会保留在当前标签页，刷新后可继续；关闭标签页后可能丢失。');return true;}
  try{
   const record=captureAgentDraft(editor),raw=JSON.stringify(record);if(raw.length>500000||!validAgentDraft(record,key))throw Error();
   let storedRaw;try{storedRaw=sessionStorage.getItem(key);}catch{storedRaw=agentDraftMemory.get(key)?.storedRaw??null;}
   editor.stamp=record.stamp;agentDraftMemory.set(key,{raw,storedRaw,persisted:false});
   try{sessionStorage.setItem(key,raw);agentDraftMemory.set(key,{raw,storedRaw:raw,persisted:true});agentDraftStatus(record.requestId?(record.attempt?.payload?'原提交与本页后续输入已分别保留，刷新后可继续核对。':'保存编号与本页输入已保留，刷新后可继续核对。'):'草稿已保留在当前标签页，刷新后可继续；尚未保存为智能体。');return true;}
-  catch{agentDraftStatus('浏览器未能保留恢复副本；输入仍在本页，刷新后可能丢失。请先保存或复制内容。');return false;}
- }catch{agentDraftStatus('未能准备恢复副本；输入仍在本页，请先保存或复制内容。');return false;}
+  catch{agentDraftStatus('浏览器未能保留恢复副本；输入仍在本页，刷新后可能丢失。请先保存或复制内容。','error');return false;}
+ }catch{agentDraftStatus('未能准备恢复副本；输入仍在本页，请先保存或复制内容。','error');return false;}
 }
 function queueAgentDraft(){cancelAgentDraftTimer();const editor=agentDraftEditor;if(agentDraftCurrent(editor))agentDraftTimer=setTimeout(()=>{agentDraftTimer=null;if(agentDraftCurrent(editor))persistAgentDraft();},150);}
 function initializeAgentDraft(record=null){cancelAgentDraftTimer();agentDraftEditor={scope:agentDraftScope(),session:state.agentEditorSession,stamp:record?.stamp||null,finished:false,restoring:!!record};agentDraftStatus('编辑会保留在当前标签页，刷新后可继续；关闭标签页后可能丢失。');}

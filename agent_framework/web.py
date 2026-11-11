@@ -1137,6 +1137,7 @@ class Handler(BaseHTTPRequestHandler):
                       "/task_message_edit.js": ("task_message_edit.js", "text/javascript; charset=utf-8"),
                       "/task_message.js": ("task_message.js", "text/javascript; charset=utf-8"),
                       "/task_archive.js": ("task_archive.js", "text/javascript; charset=utf-8"),
+                      "/task_feedback.js": ("task_feedback.js", "text/javascript; charset=utf-8"),
                       "/task_cleanup.js": ("task_cleanup.js", "text/javascript; charset=utf-8"),
                       "/task_favorites.js": ("task_favorites.js", "text/javascript; charset=utf-8"),
                       "/task_names.js": ("task_names.js", "text/javascript; charset=utf-8"),
@@ -1154,6 +1155,7 @@ class Handler(BaseHTTPRequestHandler):
                       "/form_controls.js": ("form_controls.js", "text/javascript; charset=utf-8"),
                       "/agent_experience.js": ("agent_experience.js", "text/javascript; charset=utf-8"),
                       "/library.js": ("library.js", "text/javascript; charset=utf-8"),
+                      "/library_inspection.js": ("library_inspection.js", "text/javascript; charset=utf-8"),
                       "/library_navigation.js": ("library_navigation.js", "text/javascript; charset=utf-8"),
                       "/asset_save.js": ("asset_save.js", "text/javascript; charset=utf-8"),
                       "/asset_draft.js": ("asset_draft.js", "text/javascript; charset=utf-8"),
@@ -1197,6 +1199,7 @@ class Handler(BaseHTTPRequestHandler):
                       "/run_history.js": ("run_history.js", "text/javascript; charset=utf-8"),
                       "/attention.js": ("attention.js", "text/javascript; charset=utf-8"),
                       "/ontology_model.js": ("ontology_model.js", "text/javascript; charset=utf-8"),
+                      "/ontology_explorer.js": ("ontology_explorer.js", "text/javascript; charset=utf-8"),
                       "/ontology_evidence.js": ("ontology_evidence.js", "text/javascript; charset=utf-8"),
                       "/operations.css": ("operations.css", "text/css; charset=utf-8"),
                       "/space-grotesk.ttf": ("space-grotesk.ttf", "font/ttf")}
@@ -1271,6 +1274,9 @@ class Handler(BaseHTTPRequestHandler):
                 from .agent_evaluation import AgentEvaluations
                 service = AgentEvaluations(app)
                 return self.reply(200, service.save_policy(data) if mutation else service.settings())
+            if len(operations_path) == 3 and operations_path[:2] == ['api', 'agent-alerts'] and not mutation:
+                from .agent_evaluation import AgentEvaluations
+                return self.reply(200, AgentEvaluations(app).get_alert(identifier(operations_path[2])))
             if len(operations_path) == 4 and operations_path[:2] == ['api', 'agent-alerts'] and operations_path[3] == 'acknowledge' and mutation:
                 from .agent_evaluation import AgentEvaluations
                 if data:raise ValueError('确认提醒不接受额外字段')
@@ -1353,7 +1359,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.reply(200,report)
                 if not mutation and learning_path[3]=='objects':
                     from .ontology_model import object_set
-                    return self.reply(200,object_set(app.library(),app.library_access(),asset,query.get('query',[''])[0],query.get('type_id',[None])[0],int(query.get('limit',['50'])[0])))
+                    return self.reply(200,object_set(app.library(),app.library_access(),asset,query.get('query',[''])[0],query.get('type_id',[None])[0],int(query.get('limit',['50'])[0]),int(query.get('offset',['0'])[0])))
                 if mutation and learning_path[3]=='action-preview':
                     from .ontology_model import object_set
                     if set(data)!={'action_id','object_id','agent_id','agent_revision'}:raise ValueError('请选择动作、对象和岗位版本')

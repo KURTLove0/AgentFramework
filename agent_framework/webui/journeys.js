@@ -7,8 +7,11 @@ const taskStepNames = ['任务与范围','执行方式','审查与许可'];
 
 function updateCompactTask(){
  const agent=selectedTaskAgent(),info=$('#task-agent-info');if(!info)return;
- info.textContent=agent?`${agent.description?agent.description+' · ':''}${agentRuntimeLabel(agent.runtime)}${agent.runtime==='mock'?'':' · '+(agent.model||'未配置模型')} · v${agent.revision}`:(state.agents||[]).some(a=>!a.archived)?'选择已配置的智能体，沿用它的执行方式。':'当前空间还没有智能体，请先创建一个。';
- $('#create-title').textContent='新建任务';
+ const available=(state.agents||[]).some(a=>!a.archived),configure=$('#task-agent-configure');
+ info.textContent=agent?`${agent.description?agent.description+' · ':''}${agentRuntimeLabel(agent.runtime)}${agent.runtime==='mock'?'':' · '+(agent.model||'未配置模型')} · v${agent.revision}`:available?'选择已配置的智能体，沿用它的执行方式。':'先创建一个智能体，再开始任务。已填写的目标会保留，配置后可返回继续。';
+ if(configure){configure.textContent=!available?'创建智能体':agent?'查看或调整智能体':'创建或配置智能体';configure.className=!available?'button secondary':'text-button';}
+ const label=$('#task-start-label');if(label)label.textContent=taskJourney.saving?'正在创建…':'开始任务';
+ $('#create-title').textContent=taskJourney.sourceRun?'基于任务新建':'新建任务';
  if(typeof renderTaskSource==='function')renderTaskSource();
  if(typeof refreshFormControls==='function')refreshFormControls();
 }
@@ -30,8 +33,8 @@ function applyTaskDraftReceipt(saved,workspace){
 function renderTaskDraftStatus(){
  const target=$('#task-draft-status');if(!target)return;
  const issue=taskJourney.draftIssue,progress=$('#task-draft-progress'),busy=taskJourney.draftSaving;
- const label=busy?(taskJourney.draftReading?'正在读取保存的草稿…':'正在保存草稿…'):issue?'请核对草稿，本页输入保留。':taskJourney.draftDirty||taskHasChanges()?'等待保存草稿…':taskJourney.ownsDraft?'草稿已保存':'填写时自动保存草稿';
- if(progress){if(progress.textContent!==label)progress.textContent=label;progress.dataset.state=busy?'pending':issue?'review':taskJourney.ownsDraft?'saved':'idle';}
+ const label=taskJourney.saving?'正在创建任务，请稍候…':busy?(taskJourney.draftReading?'正在读取保存的草稿…':'正在保存草稿…'):issue?'请核对草稿，本页输入保留。':taskJourney.draftDirty||taskHasChanges()?'等待保存草稿…':taskJourney.ownsDraft?'草稿已保存':'填写时自动保存草稿';
+ if(progress){if(progress.textContent!==label)progress.textContent=label;progress.dataset.state=taskJourney.saving?'submitting':busy?'pending':issue?'review':taskJourney.ownsDraft?'saved':'idle';}
  target.hidden=!issue;if(target.hidden)return;
  const latest=issue.latest,agent=latest?.draft&&(state.agents||[]).find(item=>item.id===latest.draft.agent_id),existing=issue.kind==='existing';
  const active=document.activeElement,focus=target.contains?.(active)?active.id:null;
@@ -71,13 +74,32 @@ function taskInvalidField(section){
   return [...section.querySelectorAll('input,select,textarea')].find(field=>!field.disabled&&(!field.validity.valid||(field.name==='goal'&&!field.value.trim())));
 }
 function taskFieldStep(field){return Math.max(0,taskSteps.indexOf(field.closest('.task-setup-section')?.id));}
+function clearTaskFieldErrors(){
+ for(const field of $$('#create-form input,#create-form select,#create-form textarea')){
+  if(typeof clearFieldInlineError==='function')clearFieldInlineError(field);
+  field.removeAttribute('aria-invalid');
+ }
+ if(taskJourney.fieldError)$('#create-error').hidden=true;
+ taskJourney.fieldError=null;
+}
+function taskFieldErrorMessage(field){
+ if(field.id==='task-goal'&&!field.value.trim())return '请填写任务目标，说明希望完成的事情。';
+ if(field.id==='task-agent'){
+  if(!(state.agents||[]).some(a=>!a.archived))return '当前没有可用的智能体，请先创建一个。任务目标会保留。';
+  if(field.value&&(!selectedTaskAgent()||selectedTaskAgent().archived||field.selectedOptions?.[0]?.disabled))return '原智能体已不可用，请重新选择一个执行智能体。';
+  return '请选择一个执行智能体。';
+ }
+ return field.validationMessage||'请补全此项后继续。';
+}
 function showTaskFieldError(field){
-  const section=field.closest('.task-setup-section');taskJourney.fieldError=field;
+  const section=field.closest('.task-setup-section'),message=taskFieldErrorMessage(field);taskJourney.fieldError=field;
   setTaskStep(section?taskSteps.indexOf(section.id):2,false);
   const details=field.closest('details');if(details)details.open=true;
-  field.setAttribute('aria-invalid','true');if(typeof setFieldInlineError==='function')setFieldInlineError(field,field.validationMessage||(field.name==='goal'?'请填写具体的任务目标。':'请补全此项后继续。'));
-  const error=$('#create-error');error.textContent=field.validationMessage||(field.name==='goal'?'请填写具体的任务说明。':'请补全此项后继续。');error.hidden=false;
-  if(typeof focusFormControl==='function')focusFormControl(field);else{field.focus({preventScroll:true});field.scrollIntoView({block:'nearest',behavior:'instant'});}
+  field.setAttribute('aria-invalid','true');if(typeof setFieldInlineError==='function')setFieldInlineError(field,message);
+  const error=$('#create-error');error.textContent=message;error.hidden=false;
+  const configure=field.id==='task-agent'&&!(state.agents||[]).some(a=>!a.archived)&&$('#task-agent-configure');
+  if(configure){configure.focus({preventScroll:true});configure.scrollIntoView({block:'nearest',behavior:'instant'});}
+  else if(typeof focusFormControl==='function')focusFormControl(field);else{field.focus({preventScroll:true});field.scrollIntoView({block:'nearest',behavior:'instant'});}
 }
 function setTaskStep(index,validate=true){
   if($('#create-form').dataset?.simple==='true'){taskJourney.step=0;updateCompactTask();return true;}
@@ -161,8 +183,8 @@ function taskSubmitGate(event){
   taskJourney.saving=true;$('#create-form').setAttribute('aria-busy','true');$('#task-step-status').textContent='正在创建任务，请稍候…';return true;
 }
 function freezeTaskForm(frozen){
-  if(frozen){taskJourney.disabledFields=$$('#create-form input,#create-form select,#create-form textarea').map(field=>[field,field.disabled]);taskJourney.disabledFields.forEach(([field])=>{field.disabled=true;});}
-  else{(taskJourney.disabledFields||[]).forEach(([field,disabled])=>{field.disabled=disabled;});taskJourney.disabledFields=null;}
+  if(frozen){taskJourney.disabledFields=$$('#create-form input,#create-form select,#create-form textarea').map(field=>[field,field.disabled,field.readOnly]);taskJourney.disabledFields.forEach(([field])=>{if(field.id==='task-goal')field.readOnly=true;else field.disabled=true;});}
+  else{(taskJourney.disabledFields||[]).forEach(([field,disabled,readOnly])=>{field.disabled=disabled;if(readOnly!==undefined)field.readOnly=readOnly;});taskJourney.disabledFields=null;}
 }
 function taskSubmissionFinished(saved,draftReceipt){
   freezeTaskForm(false);taskJourney.saving=false;$('#create-form').removeAttribute('aria-busy');if($('#task-step-status'))$('#task-step-status').textContent=`第 ${taskJourney.step+1} / 3 步 · ${taskStepNames[taskJourney.step]}`;
@@ -205,6 +227,7 @@ function scheduleTaskDraftSave(){
 function applyTaskDraft(draft){
   taskJourney.ownsDraft=true;
   const form=$('#create-form');
+  clearTaskFieldErrors();
   if(draft.domain_pack_ref)form.domain_pack_ref.value=draft.domain_pack_ref;
   form.agent_id.value=state.agents.some(a=>a.id===draft.agent_id&&!a.archived)?draft.agent_id||'':'';
   updateTaskAgent();
@@ -250,7 +273,7 @@ function beginTaskJourney(){
   if($('#task-scenario-options'))$('#task-scenario-options').open=false;
   taskJourney.workspace=state.workspaceId;taskJourney.returnToTask=false;taskJourney.saving=false;
   taskJourney.initial=taskFormSnapshot();setTaskStep(0,false);renderTaskDraftStatus();
-  $('#create-dialog').showModal();if(selectedTaskAgent())$('#task-goal').focus();else if(typeof focusFormControl==='function')focusFormControl($('#task-agent'));else $('#task-domain').focus();
+  $('#create-dialog').showModal();if(selectedTaskAgent())$('#task-goal').focus();else if(!(state.agents||[]).some(a=>!a.archived)&&$('#task-agent-configure'))$('#task-agent-configure').focus();else if(typeof focusFormControl==='function')focusFormControl($('#task-agent'));else $('#task-domain').focus();
 }
 function confirmTaskDiscard(proceed=()=>$('#create-dialog').close(),discardSaved=false){
   if(taskJourney.submissionReviewing){toast('正在核对提交结果，请稍候。');return;}
@@ -350,7 +373,7 @@ document.addEventListener('click',event=>{
   if(event.target.closest('#create-dialog [data-close]')){event.preventDefault();event.stopImmediatePropagation();confirmTaskDiscard();}
 },true);
 $('#create-dialog').addEventListener('cancel',event=>{event.preventDefault();confirmTaskDiscard();});
-$('#create-dialog').addEventListener('close',()=>{state.fingerprint='';render();});
+$('#create-dialog').addEventListener('close',()=>{const saved=taskJourney.dialogReturn;taskJourney.dialogReturn=null;state.fingerprint='';render();if(!taskJourney.returnToTask&&typeof restoreTaskDialogReturn==='function')restoreTaskDialogReturn(saved,$('#create-dialog'));});
 $('#create-form').addEventListener('input',event=>{if(event.isComposing)return;event.target.removeAttribute('aria-invalid');if(taskJourney.fieldError===event.target&&event.target.validity.valid&&event.target.value.trim()){taskJourney.fieldError=null;$('#create-error').hidden=true;}if(['goal','change_id'].includes(event.target.name)){const form=$('#create-form');form.consent.checked=false;form.mcp_consent.checked=false;form.grant.checked=false;}updateTaskReview();scheduleTaskDraftSave();if(typeof renderTaskSubmission==='function')renderTaskSubmission();});
 $('#create-form').addEventListener('change',event=>{if(['task-domain','task-agent','planner-select'].includes(event.target.id)){const form=$('#create-form');form.consent.checked=false;form.mcp_consent.checked=false;form.grant.checked=false;}queueMicrotask(updateTaskReview);scheduleTaskDraftSave();if(typeof renderTaskSubmission==='function')renderTaskSubmission();});
 $('#create-form').addEventListener('compositionend',event=>{if(taskJourney.fieldError===event.target&&event.target.validity.valid&&event.target.value.trim()){taskJourney.fieldError=null;$('#create-error').hidden=true;}if(['goal','change_id'].includes(event.target.name)){const form=$('#create-form');form.consent.checked=false;form.mcp_consent.checked=false;form.grant.checked=false;}updateTaskReview();scheduleTaskDraftSave();if(typeof renderTaskSubmission==='function')renderTaskSubmission();});
@@ -385,7 +408,7 @@ function clearStructuredFieldError(field,force=false){
 function installStructuredDialogs(){
  upgradeStructuredDialogs();const observer=new MutationObserver(upgradeStructuredDialogs);observer.observe(document.body,{childList:true,subtree:true});
  const pendingFocus=new WeakSet();
- document.addEventListener('invalid',event=>{const field=event.target,form=field.closest('.structured-dialog-form,#runtime-form');if(!form)return;event.preventDefault();showStructuredFieldError(field,structuredFieldMessage(field));if(!pendingFocus.has(form)){pendingFocus.add(form);queueMicrotask(()=>{if(field.isConnected){const group=field.closest('[data-runtime-fields]');if(group&&typeof selectRuntimeProvider==='function')selectRuntimeProvider(group.dataset.runtimeFields);field.focus({preventScroll:true});field.scrollIntoView({block:'center'});}});setTimeout(()=>pendingFocus.delete(form),0);}},true);
+ document.addEventListener('invalid',event=>{const field=event.target,form=field.closest('.structured-dialog-form,#runtime-form');if(!form)return;event.preventDefault();showStructuredFieldError(field,structuredFieldMessage(field));if(!pendingFocus.has(form)){pendingFocus.add(form);queueMicrotask(()=>{if(field.isConnected){for(let detail=field.closest('details');detail;detail=detail.parentElement?.closest('details'))detail.open=true;const group=field.closest('[data-runtime-fields]');if(group&&typeof selectRuntimeProvider==='function')selectRuntimeProvider(group.dataset.runtimeFields);field.focus({preventScroll:true});field.scrollIntoView({block:'center'});}});setTimeout(()=>pendingFocus.delete(form),0);}},true);
  document.addEventListener('beforetoggle',event=>{if(event.target.tagName!=='DIALOG')return;if(event.newState==='open')event.target.querySelectorAll('[data-validation-error]').forEach(field=>clearStructuredFieldError(field,true));else event.target.querySelector('.dialog-notice')?.remove();},true);
  document.addEventListener('reset',event=>{if(event.target.matches('.structured-dialog-form,#runtime-form'))queueMicrotask(()=>event.target.querySelectorAll('[data-validation-error]').forEach(field=>clearStructuredFieldError(field,true)));},true);
  for(const type of ['input','change'])document.addEventListener(type,event=>{const field=event.target;if(field.matches('input,textarea,select')&&field.closest('.structured-dialog-form,#runtime-form'))clearStructuredFieldError(field);});

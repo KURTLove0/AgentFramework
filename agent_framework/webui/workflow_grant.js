@@ -28,6 +28,9 @@ async function submitFlowGrant(button){
   const feedback=flowRememberMutation('run',detail,record.workspace,'已授权此提案，继续执行');
   if(!feedback){record.message='操作响应已返回，以当前运行状态为准。';renderFlowGrant(record);return;}
   await flowRefreshAfterMutation(feedback);
+  if(flowGrantCurrent(record)&&!$('dialog[open]')&&(document.activeElement===document.body||document.activeElement===button||document.activeElement?.id===button.id)){
+   const progress=$('#flow-run-progress');progress?.focus({preventScroll:true});progress?.scrollIntoView({block:'nearest',behavior:'instant'});
+  }
  }catch(error){
   record.status='unknown';record.message=(['TypeError','TimeoutError','SyntaxError'].includes(error.name)?'暂时无法确认授权结果。':error.message+'。')+'请先核对当前提案与运行；核对不会再次授权。';renderFlowGrant(record,true);
  }

@@ -27,14 +27,25 @@ function taskFavoriteButton(detail=state.detail){
 function taskFavoriteNotice(){
  const record=taskFavoriteOperation();if(!record)return '';
  if(!record.pending&&!record.needsReview&&!record.cleanupPending&&record.observedRevision!==taskFavoriteValue().revision)return '';
+ if(record.dismissed&&!record.pending&&!record.needsReview&&!record.cleanupPending&&!record.storageError)return '';
  const message=record.cleanupPending&&record.observedRevision!==taskFavoriteValue().revision?'当前收藏状态已有更新，本页恢复记录仍待清理。':record.message;
- return `<section class="notice${record.needsReview||record.cleanupPending?'':' info'} task-favorite-notice" aria-label="任务收藏状态"><p role="status">${esc(record.pending?(record.needsReview?'正在核对收藏状态…':'正在更新收藏状态…'):message)}</p>${record.storageError?`<p>${esc(record.storageError)}</p>`:''}${record.needsReview?`<button id="task-favorite-review" type="button" class="button secondary" data-task-favorite-review ${record.pending?'aria-disabled="true" aria-busy="true"':''}>${record.pending?'正在核对…':'核对收藏状态'}</button>`:record.cleanupPending?`<button id="task-favorite-clear" type="button" class="button secondary" data-task-favorite-clear ${record.pending?'disabled':''}>重试清理本页记录</button>`:''}</section>`;
+ const unresolved=record.needsReview||record.cleanupPending||record.storageError;
+ const title=record.pending?(record.needsReview?'正在核对收藏状态…':'正在更新收藏状态…'):record.needsReview?'收藏状态待核对':record.cleanupPending?'收藏已确认，记录待清理':record.storageError?'收藏记录待检查':'收藏状态已确认';
+ const actions=record.needsReview?`<button id="task-favorite-review" type="button" class="button secondary" data-task-favorite-review ${record.pending?'aria-disabled="true" aria-busy="true"':''}>${record.pending?'正在核对…':'核对收藏状态'}</button>`:record.cleanupPending?`<button id="task-favorite-clear" type="button" class="button secondary" data-task-favorite-clear ${record.pending?'disabled':''}>重试清理本页记录</button>`:!record.pending&&!unresolved?taskFeedbackDismissButton('favorite','收起收藏完成提示'):'';
+ return taskFeedbackNotice({kind:'favorite',tone:record.pending?'pending':unresolved?'review':'success',title,message:record.pending?'':message,detail:record.storageError,actions});
+}
+function dismissTaskFavoriteNotice(){
+ const record=taskFavoriteOperation();
+ if(!record||record.pending||record.needsReview||record.cleanupPending||record.storageError||record.observedRevision!==taskFavoriteValue().revision)return;
+ const restore=document.activeElement?.id==='task-favorite-dismiss';record.dismissed=true;redrawTaskFavorite(record);
+ if(restore)restoreTaskFeedbackFocus('task-favorite-action');
 }
 function redrawTaskFavorite(record){if(taskFavoriteCurrent(record)){state.fingerprint='';render();}}
 function restoreTaskFavoriteFocus(record){
  if(!record.restoreFocus||!taskFavoriteCurrent(record)||document.querySelector('dialog[open]'))return;
  if(document.activeElement!==document.body&&document.activeElement?.id!==record.focusSource)return;
- (document.getElementById(record.needsReview?'task-favorite-review':record.cleanupPending?'task-favorite-clear':'task-favorite-action')||document.getElementById('content'))?.focus({preventScroll:true});
+ const target=document.getElementById(record.needsReview?'task-favorite-review':record.cleanupPending?'task-favorite-clear':'task-favorite-action')||document.getElementById('content'),menu=target?.closest('.task-actions-menu');
+ (menu&&!menu.open?menu.querySelector('summary'):target)?.focus({preventScroll:true});
 }
 function clearTaskFavorite(record){
  if(!taskFavoriteCurrent(record))return false;
@@ -79,4 +90,4 @@ async function reviewTaskFavorite(){
  }catch(error){record.message='核对暂未完成：'+error.message+'。可稍后重试核对。';}
  finally{record.pending=false;redrawTaskFavorite(record);restoreTaskFavoriteFocus(record);}
 }
-document.addEventListener('click',event=>{if(event.target.closest('[data-task-favorite]'))void changeTaskFavorite();if(event.target.closest('[data-task-favorite-review]'))void reviewTaskFavorite();if(event.target.closest('[data-task-favorite-clear]'))retryTaskFavoriteCleanup();});
+document.addEventListener('click',event=>{if(event.target.closest('[data-task-favorite]'))void changeTaskFavorite();if(event.target.closest('[data-task-favorite-review]'))void reviewTaskFavorite();if(event.target.closest('[data-task-favorite-clear]'))retryTaskFavoriteCleanup();if(event.target.closest('[data-task-favorite-dismiss]'))dismissTaskFavoriteNotice();});

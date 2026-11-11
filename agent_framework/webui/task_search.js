@@ -116,7 +116,10 @@ function locateTaskSearch(h=taskSearchState()){
  if(!taskSearchCurrent(h)||!h.open)return;const match=h.matches[h.index],list=document.getElementById('task-message-list');if(!match)return;
  const pane=match.range.startContainer.parentElement?.closest('.reply-table-scroll,pre');
  if(pane&&match.body.contains(pane)){
-  const rect=match.range.getClientRects()[0],box=pane.getBoundingClientRect();if(rect){if(rect.left<box.left+12)pane.scrollLeft+=rect.left-box.left-16;else if(rect.right>box.right-12)pane.scrollLeft+=Math.min(rect.left-box.left-16,rect.right-box.right+16);}
+  const rect=match.range.getClientRects()[0],box=pane.getBoundingClientRect();if(rect){
+   if(rect.left<box.left+12)pane.scrollLeft+=rect.left-box.left-16;else if(rect.right>box.right-12)pane.scrollLeft+=Math.min(rect.left-box.left-16,rect.right-box.right+16);
+   if(rect.top<box.top+12)pane.scrollTop+=rect.top-box.top-16;else if(rect.bottom>box.bottom-12)pane.scrollTop+=Math.min(rect.top-box.top-16,rect.bottom-box.bottom+16);
+  }
  }
  const rect=match.range.getClientRects()[0],box=list.getBoundingClientRect();if(rect)list.scrollTop+=rect.top-box.top-Math.min(80,list.clientHeight*.25);
  taskChatUI.scroll.set(h.scope,{top:list.scrollTop,follow:false,signature:list.dataset.chatSignature});

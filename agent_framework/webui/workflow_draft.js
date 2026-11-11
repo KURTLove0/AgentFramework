@@ -105,7 +105,7 @@ function resumeFlowDraft(){
  flowDesign.positions=flowCleanPositions(record.positions);flowDesign.selected=record.selected;flowDesign.zoom=record.zoom;flowDesign.fit=false;$('#flow-metadata').open=record.metadataOpen;
  editor.attempt=record.attempt?{...structuredClone(record.attempt),uncertain:!record.attempt.rejected}:null;
  editor.issue=editor.attempt?{message:'已恢复原保存编号和本页后续修改。请核对或明确重试原保存；未自动提交。'}:null;
- renderFlowDesign();flowEditorBaseline='';renderFlowSaveRecovery();flowDraftStatus(record.attempt?'待核对保存与后续输入已恢复，尚未发送任何保存请求。':'工作流草稿已恢复，尚未提交。');
+ renderFlowDesign();flowEditorBaseline='';updateFlowEditorState();renderFlowSaveRecovery();flowDraftStatus(record.attempt?'待核对保存与后续输入已恢复，尚未发送任何保存请求。':'工作流草稿已恢复，尚未提交。');
  $('#flow-editor-title').textContent=record.attempt?'继续核对工作流保存':'继续编辑工作流';if(editor.issue)flowSaveFocus();else $('#flow-metadata').open=true;
  if(!editor.issue)$('#flow-name').focus({preventScroll:true});
 }

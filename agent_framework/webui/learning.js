@@ -44,7 +44,7 @@ async function retryLearningOpening(){
  const request=learningUI.opening;if(!learningOpeningCurrent(request)||request.busy)return;
  const {assetRef}=request,runId=learningUI.runId;request.busy=true;request.error=null;learningUI.busy=true;learningUI.reading=true;renderLearningOpening(request);
  try{
-  const loaded=await Promise.allSettled([api('/api/agents?view=catalog'),api(learningHistoryQuery()),runId?api('/api/learning/run/'+encodeURIComponent(runId)):Promise.resolve(null),assetRef?api('/api/knowledge/assets/'+encodeURIComponent(assetRef)+'/history'):Promise.resolve(null)]);
+  const loaded=await Promise.allSettled([api('/api/agents?view=catalog'),api(learningHistoryQuery()),runId?api('/api/learning/run/'+encodeURIComponent(runId)):Promise.resolve(null),assetRef?api('/api/knowledge/assets/'+encodeURIComponent(assetRef)+'/history',undefined,15000,true,{workspace:state.workspaceId,requireSession:true}):Promise.resolve(null)]);
   if(!learningOpeningCurrent(request))return;
   const failed=loaded.find(result=>result.status==='rejected');if(failed&&!learningRequestPending())throw failed.reason;
   const [agents,history,source,assetHistory]=loaded.map((result,index)=>result.status==='fulfilled'?result.value:[{agents:[]},{proposals:[]},null][index]);
@@ -146,9 +146,31 @@ function learningSelectionText(){const u=learningUI;return u.current?.status==='
 function reviewEditor(){
  const u=learningUI;return `<p class="learning-run-facts">原运行结果：<strong>${esc(labels[u.output.outcome]||u.output.outcome)}</strong> · 验收 ${u.output.acceptance.passed}/${u.output.acceptance.total}（只读事实）</p><label>复盘总结<textarea rows="5" data-review-summary maxlength="12000">${esc(u.output.summary)}</textarea></label><p id="learning-selection-count" class="field-help" role="status">${learningSelectionText()}</p><div class="learning-items">${u.output.items.map((item,i)=>`<section class="learning-item learning-review-item" aria-labelledby="learning-item-${i}"><h3 id="learning-item-${i}">条目 ${i+1}</h3><div class="mini-heading"><label class="check-label"><input type="checkbox" data-review-selected="${esc(item.id)}" ${u.selected.has(item.id)?'checked':''}><span>沉淀此项</span></label><label>分类<select data-review-field="kind" data-item="${i}">${Object.entries(learningKinds).filter(([k])=>k!=='EXPERIENCE'||u.current.source_context.experience_allowed).map(([k,v])=>`<option value="${k}" ${item.kind===k?'selected':''}>${v}</option>`).join('')}</select></label></div><label>标题<input data-review-field="title" data-item="${i}" value="${esc(item.title)}" maxlength="200"></label><label>内容<textarea rows="6" data-review-field="text" data-item="${i}" maxlength="12000">${esc(item.text)}</textarea></label>${learningSourcesSelect(item.source_refs,`data-review-field="source_refs" data-item="${i}"`)}<label>适用限制（每行一条）<textarea rows="2" data-review-field="limitations" data-item="${i}" maxlength="16000">${esc(item.limitations.join('\n'))}</textarea></label><p class="field-help" data-review-kind-help="${i}">${learningItemHelp(item.kind)}</p></section>`).join('')}</div>`;
 }
-function ontologyGraph(value,graphKey='editor'){
- const width=800,height=Math.max(210,Math.ceil(value.concepts.length/3)*120+40),pos=new Map(value.concepts.map((n,i)=>[n.id,{x:145+(i%3)*250,y:65+Math.floor(i/3)*120}]));
- return `<div class="ontology-graph" tabindex="0" role="region" aria-label="概念关系图，可滚动；下方表单提供全部概念与关系"><svg viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="${value.concepts.length} 个概念，${value.relations.length} 条关系"><defs><marker id="ontology-arrow-${esc(graphKey)}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z"/></marker></defs>${value.relations.map(r=>{const a=pos.get(r.source),b=pos.get(r.target);return a&&b?`<g><line x1="${a.x}" y1="${a.y+22}" x2="${b.x}" y2="${b.y-22}" marker-end="url(#ontology-arrow-${esc(graphKey)})"/><text class="ontology-edge-label" x="${(a.x+b.x)/2}" y="${(a.y+b.y)/2}">${esc(ontologyPredicates[r.predicate]||r.predicate)}</text></g>`:'';}).join('')}${value.concepts.map(n=>{const p=pos.get(n.id);return `<g><rect x="${p.x-105}" y="${p.y-25}" width="210" height="50" rx="12"/><text x="${p.x}" y="${p.y+5}" text-anchor="middle">${esc(n.label.length>14?n.label.slice(0,13)+'…':n.label)}</text><title>${esc(n.label)}</title></g>`;}).join('')}</svg></div>`;
+function ontologyGraph(value,ref){
+ const {concepts,relations}=value,columns=Math.min(3,Math.max(1,concepts.length));
+ const width=columns*352-96,height=Math.max(1,Math.ceil(concepts.length/3))*132;
+ const pos=new Map(concepts.map((n,i)=>[n.id,{x:128+(i%3)*352,y:66+Math.floor(i/3)*132}]));
+ const id=ref?assetControlId(ref,'graph'):'ontology-editor-graph',marker=id+'-arrow';
+ const nodes=concepts.map(n=>{
+  const p=pos.get(n.id),label=Array.from(n.label||n.id);
+  return `<g><title>${esc(n.label||n.id)}</title><rect x="${p.x-106}" y="${p.y-25}" width="212" height="50" rx="10"/><text x="${p.x}" y="${p.y+5}" text-anchor="middle">${esc(label.length>12?label.slice(0,11).join('')+'…':label.join(''))}</text></g>`;
+ });
+ const edges=relations.map(r=>{
+  const a=pos.get(r.source),b=pos.get(r.target);
+  if(!a||!b||a===b)return '';
+  const dx=b.x-a.x,dy=b.y-a.y;
+  // Stop at the rectangle boundary so the target cannot cover the arrowhead.
+  const t=Math.min(108/Math.abs(dx),27/Math.abs(dy));
+  const x=(a.x+b.x)/2,y=(a.y+b.y)/2;
+  const both=r.predicate==='RELATED_TO'?`marker-start="url(#${marker})"`:'';
+  return `<g><line x1="${a.x+t*dx}" y1="${a.y+t*dy}" x2="${b.x-t*dx}" y2="${b.y-t*dy}" ${both} marker-end="url(#${marker})"/><text class="ontology-edge-label" x="${x}" y="${y+(dy?5:-9)}" text-anchor="middle">${esc(ontologyPredicates[r.predicate]||r.predicate)}</text></g>`;
+ });
+ return `<div class="ontology-graph" id="${id}" ${ref?`data-reading-key="${esc(libraryOperationKey(ref))}"`:''} tabindex="0" role="region" aria-label="概念关系图，可滚动。下方${ref?'文字':'表单'}提供完整概念与关系。">
+  <svg class="ontology-columns-${columns}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${concepts.length} 个概念，${relations.length} 条关系">
+   <defs><marker id="${marker}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z"/></marker></defs>
+   ${edges.join('')}${nodes.join('')}
+  </svg>
+ </div>`;
 }
 function ontologyEditor(){
  const u=learningUI,o=u.output,options=id=>o.concepts.map(n=>`<option value="${esc(n.id)}" ${n.id===id?'selected':''}>${esc(n.label||n.id)}</option>`).join('');
@@ -227,24 +249,81 @@ async function revealLearningAsset(ref,kind){
  state.libraryTab=kind==='MEMORY'?'memory':kind==='EXPERIENCE'?'experience':kind==='CAPABILITY'?'capabilities':kind==='ONTOLOGY'?'ontology':'knowledge';state.libraryQuery='';state.librarySearch='';state.libraryStatus='';
  learningDialog.close();learningUI.dirty=false;await loadLibrary();state.fingerprint='';if(typeof prepareLibraryNavigation==='function')prepareLibraryNavigation();navigate('library');render();requestAnimationFrame(()=>document.getElementById('library-asset-'+ref)?.scrollIntoView({block:'center'}));
 }
+function ontologyOutline(content){
+ const names=new Map(content.concepts.map(n=>[n.id,n.label]));
+ const relations=content.relations.map((r,i)=>{
+  const arrow=r.predicate==='RELATED_TO'?' ↔ ':' → ';
+  return `${i+1}. ${names.get(r.source)}${arrow}${ontologyPredicates[r.predicate]||r.predicate}${arrow}${names.get(r.target)}\n来源　${r.source_refs.join('、')}`;
+ });
+ const concepts=content.concepts.map((n,i)=>[
+  `${i+1}. ${n.label}（${n.id}）`,n.definition,
+  n.aliases.length?'别名　'+n.aliases.join('、'):'',
+  ...n.properties.map(p=>`• ${p.label}（${p.type}）　${p.description}`),
+  '来源　'+n.source_refs.join('、')
+ ].filter(Boolean).join('\n'));
+ return ['概念关系',...(relations.length?relations:['暂无已确认的关系。']),'概念与属性',...concepts].join('\n\n');
+}
+function ontologyAssetRow(a){
+ const {content,ref}=a,{model,concepts,relations}=content,usable=a.status==='PUBLISHED'&&a.usable===true;
+ const id=part=>assetControlId(ref,part),key=esc(libraryOperationKey(ref)),version=assetVersionLabel(a);
+ const pending=libraryPendingOperations.has(libraryOperationKey(a.id))?' disabled aria-busy="true"':'';
+ const canActivate=a.status==='PUBLISHED'&&a.effective&&a.sources_current&&a.active_ref!==ref&&a.owner===state.library.identity.principal;
+ const status=usable?'当前生效':a.status==='PUBLISHED'&&!a.effective?'未在有效期':assetStatuses[a.status]||a.status;
+ const reading=(part,label,text)=>`<div id="${id(part)}" class="asset-reading-body" data-reading-key="${key}" tabindex="0" role="region" aria-label="${esc(a.title)} · ${version} · ${label}">${esc(text)}</div>`;
+ const action=(op,label,style='button primary')=>`<button id="${id(op)}" class="${style}" data-asset-op="${op}" data-ref="${esc(ref)}" data-ontology-id="${esc(a.id)}"${op==='activate'?` data-ontology-activate="${esc(ref)}"`:''}${pending}>${label}</button>`;
+ const draft=a.status==='DRAFT',publish=a.status==='REVIEW'&&a.sources_current&&a.effective;
+ return `<article id="library-asset-${esc(ref)}" tabindex="-1" aria-labelledby="${id('title')}" class="library-asset asset-version-card ontology-card ${state.libraryFeedback?.ref===ref?'resource-highlight':''}">
+  <div class="mini-heading"><div>
+   <h3 id="${id('title')}">${esc(a.title)}</h3>
+   <div class="asset-subtitle"><span>${esc(version)}</span><span>${a.visibility==='PRIVATE'?'仅本人':'空间共享'}</span><span>${concepts.length} 个概念</span><span>${relations.length} 条关系</span>${model?`<span>${model.object_types.length} 个对象类型</span><span>${model.objects.length} 个实例</span>`:''}</div>
+  </div><span class="pill ${usable?'good':a.status==='REVIEW'?'warn':''}">${esc(status)}</span></div>
+  <p class="asset-preview">${esc(content.description.replace(/\s+/g,' ').trim())}</p>
+  ${a.unavailable_reason&&a.status==='PUBLISHED'?`<p class="${canActivate?'field-help':'inline-error'}">${esc(a.unavailable_reason)}</p>`:''}
+  ${a.status==='REVIEW'&&!publish?`<p class="inline-error">${a.effective?'来源已失效，请使用当前可用的资料重新生成。':'本体不在有效期内，暂时无法发布。'}</p>`:''}
+  <details class="asset-full-content" data-key="ontology-content-${key}">
+   <summary id="${id('content')}">完整标题与领域说明</summary>
+   <p class="asset-full-title">${esc(a.title)}</p>${reading('body','领域说明',content.description)}
+  </details>
+  <details class="asset-full-content" data-key="ontology-graph-${key}">
+   <summary id="${id('outline')}">概念关系图与来源</summary>
+   ${ontologyGraph(content,ref)}
+   ${reading('concepts','概念、关系与引用来源',ontologyOutline(content))}
+   <details class="technical-details" data-key="ontology-origin-${key}"><summary id="${id('origin')}">原始来源记录</summary>${reading('provenance','原始来源记录',JSON.stringify(a.provenance,null,2))}</details>
+  </details>
+  <div class="asset-card-footer"><div class="agent-card-actions">
+   ${draft?action('review','提交审核'):publish?action('publish','发布本体'):''}
+   ${canActivate?action('activate','启用此版本','button secondary'):''}
+   ${model&&usable?`<button class="button secondary" id="${id('explore')}" data-ontology-explore="${esc(ref)}">浏览业务对象</button>`:''}
+   <button class="button secondary" id="${id('evidence')}" data-ontology-evidence="${esc(ref)}">${ontologyEvidence.entryLabel(ref)}</button>
+   <button class="button secondary" id="${id('edit')}" data-edit-ontology="${esc(ref)}">查看与修订</button>
+   <details class="resource-actions-more" data-key="ontology-actions-${key}">
+    <summary id="${id('actions')}" class="text-button">更多操作</summary>
+    <div class="resource-actions-body">
+     ${model?`<button class="button secondary" id="${id('validate')}" data-ontology-validate="${esc(ref)}">校验约束</button>`:''}
+     <button class="button secondary" id="${id('history')}" data-asset-history="${esc(ref)}">版本与审计</button>
+     <a class="button secondary" id="${id('export')}" href="/api/ontologies/${encodeURIComponent(ref)}/export?${downloadScope()}" download>导出 JSON-LD</a>
+     ${['REVIEW','PUBLISHED'].includes(a.status)?action('withdraw','撤回','text-button danger-text'):''}
+    </div>
+   </details>
+  </div></div>
+ </article>`;
+}
 function ontologyLibraryPage(d){
  const assets=(d.ontologies||[]).filter(a=>!state.libraryStatus||a.status===state.libraryStatus);
- return `<section class="panel"><div class="panel-heading"><div><h2>领域本体 Ontology <span class="section-count">${assets.length}</span></h2><p class="field-help">从已发布资料生成概念、属性和关系；当前生效且有效的版本可扩展知识检索。</p></div><button class="button primary" data-new-ontology>${icon('plus')}生成本体</button></div>${assets.map(a=>{
-  const usable=a.usable===true,canActivate=a.status==='PUBLISHED'&&a.effective&&a.sources_current&&a.active_ref!==a.ref;
-  const status=usable?'当前生效':a.status==='PUBLISHED'&&!a.effective?'未在有效期':assetStatuses[a.status];
-  return `<article class="library-asset" id="library-asset-${esc(a.ref)}"><div class="mini-heading"><h3>${esc(a.title)}</h3><span class="pill ${usable?'good':''}">${esc(status)}</span></div><p>${esc(a.content.description)}</p><p class="field-help">${a.content.concepts.length} 个概念 · ${a.content.relations.length} 条关系${a.content.model?' · '+a.content.model.object_types.length+' 个对象类型 · '+a.content.model.objects.length+' 个实例':''} · ${a.visibility==='PRIVATE'?'仅本人':'空间共享'} · v${a.version}</p>${a.unavailable_reason?`<p class="${a.status==='PUBLISHED'?'inline-error':'field-help'}" role="status">${esc(a.unavailable_reason)}</p>`:''}<details><summary>概念关系图与来源</summary>${ontologyGraph(a.content,a.ref)}<ul>${a.content.concepts.map(n=>`<li><strong>${esc(n.label)}</strong> · ${esc(n.definition)}<small> ${esc(n.aliases.join('、'))}</small></li>`).join('')}</ul><pre>${json(a.provenance)}</pre></details><div class="agent-card-actions">${a.content.model?`<button class="button secondary" data-ontology-validate="${esc(a.ref)}">校验约束</button>${usable?`<button class="button secondary" data-ontology-explore="${esc(a.ref)}">浏览业务对象</button>`:''}`:''}${canActivate?`<button class="button secondary" data-ontology-activate="${esc(a.ref)}">启用此版本</button>`:''}<button class="button secondary" data-ontology-evidence="${esc(a.ref)}">断言证据</button><button class="button secondary" data-edit-ontology="${esc(a.ref)}">查看与修订</button>${a.status==='DRAFT'?`<button class="button primary" data-asset-op="review" data-ref="${esc(a.ref)}">提交审核</button>`:''}${a.status==='REVIEW'&&a.sources_current&&a.effective?`<button class="button primary" data-asset-op="publish" data-ref="${esc(a.ref)}">发布本体</button>`:''}${['REVIEW','PUBLISHED'].includes(a.status)?`<button class="text-button danger-text" data-asset-op="withdraw" data-ref="${esc(a.ref)}">撤回</button>`:''}<button class="button secondary" data-asset-history="${esc(a.ref)}">版本与审计</button><a class="button secondary" href="/api/ontologies/${encodeURIComponent(a.ref)}/export?workspace_id=${encodeURIComponent(state.workspaceId)}" download>导出 JSON-LD</a></div></article>`;
- }).join('')||(state.libraryQuery||state.libraryStatus?resourceEmpty('没有匹配的领域本体','调整关键词或清除筛选，查看当前空间已有的本体。',libraryClearFilterButton('ontology')):resourceEmpty('还没有领域本体','先选择当前空间已发布的资料，由 Agent 抽取概念、属性和关系，再审阅保存。','<button class="button primary" data-new-ontology>生成第一个本体</button>'))}</section>`;
+ const empty=state.libraryQuery||state.libraryStatus
+  ?resourceEmpty('没有匹配的领域本体','调整关键词或清除筛选，查看当前空间已有的本体。',libraryClearFilterButton('ontology'))
+  :resourceEmpty('还没有领域本体','点击上方「生成本体」，选择已发布的资料，提取概念、属性和关系。');
+ return `<section class="panel"><div class="panel-heading"><h2>领域本体 <span class="section-count">${assets.length}</span></h2><small>当前生效的版本可扩展知识检索</small></div>${assets.map(ontologyAssetRow).join('')||empty}</section>`;
 }
 learningDialog.addEventListener('cancel',e=>{e.preventDefault();closeLearning();});
 learningDialog.addEventListener('close',()=>{if(learningDialog.open)return;const saved=learningUI.returnTo,active=document.activeElement,owned=!active||active===document.body||active===saved?.node||learningDialog.contains(active);learningUI.returnTo=null;learningUI.opening=null;state.fingerprint='';render();if(owned)restoreLearningReturn(saved);});
 window.addEventListener('beforeunload',e=>{if(learningUI.dirty&&learningDialog.open){e.preventDefault();e.returnValue='';}});
 document.addEventListener('click',async e=>{
- const b=e.target.closest('[data-retrospective],[data-new-ontology],[data-edit-ontology],[data-learning-close],[data-learning-opening-retry],[data-learning-configure],[data-learning-open],[data-learning-history-more],[data-learning-generate],[data-learning-check],[data-learning-repair],[data-ontology-activate],[data-learning-save],[data-learning-deposit],[data-learning-reload],[data-learning-asset],[data-ontology-save],[data-concept-add],[data-concept-remove],[data-property-add],[data-property-remove],[data-relation-add],[data-relation-remove]');if(!b)return;e.preventDefault();e.stopPropagation();
+ const b=e.target.closest('[data-retrospective],[data-new-ontology],[data-edit-ontology],[data-learning-close],[data-learning-opening-retry],[data-learning-configure],[data-learning-open],[data-learning-history-more],[data-learning-generate],[data-learning-check],[data-learning-repair],[data-learning-save],[data-learning-deposit],[data-learning-reload],[data-learning-asset],[data-ontology-save],[data-concept-add],[data-concept-remove],[data-property-add],[data-property-remove],[data-relation-add],[data-relation-remove]');if(!b)return;e.preventDefault();e.stopPropagation();
  if(b.disabled||b.getAttribute('aria-disabled')==='true')return;
  try{
   if(b.hasAttribute('data-retrospective')){await openLearning(b.dataset.retrospective);return;}
   if(b.hasAttribute('data-new-ontology')){await openLearning(null,'ontology');return;}
-  if(b.dataset.ontologyActivate){const a=allLibraryAssets().find(a=>a.ref===b.dataset.ontologyActivate);if(!a)throw Error('请刷新本体列表');b.disabled=true;try{await api('/api/ontologies/'+encodeURIComponent(a.ref)+'/activate',{expected_active_ref:a.active_ref});await loadLibrary();render();toast('已明确启用所选本体版本。');}finally{b.disabled=false;}return;}
   if(b.dataset.editOntology){await openLearning(null,'ontology',b.dataset.editOntology);return;}
   if(b.hasAttribute('data-learning-close')){await closeLearning();return;}
   if(b.hasAttribute('data-learning-opening-retry')){await retryLearningOpening();return;}

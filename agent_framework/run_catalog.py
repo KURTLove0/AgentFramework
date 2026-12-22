@@ -103,12 +103,12 @@ FIELDS = {
 }
 
 
-def accessible_roots(app, store, *, compact=False,db=None):
+def accessible_roots(app, store, *, compact=False,db=None,identities=None):
     with store.read_snapshot(db) as connection:
-        return _accessible_roots(app,store,compact=compact,db=connection)
+        return _accessible_roots(app,store,compact=compact,db=connection,identities=identities)
 
 
-def _accessible_roots(app,store,*,compact,db):
+def _accessible_roots(app,store,*,compact,db,identities):
     # A registered conversation is private even for a historical root without
     # context_policy. Scope filtering also prevents decoding unrelated snapshots.
     selection = "json_extract(r.state," + ','.join("'" + path + "'" for path in FIELDS.values()) + ')'
@@ -119,17 +119,35 @@ def _accessible_roots(app,store,*,compact,db):
     name_join=' LEFT JOIN task_names n ON n.tenant=r.tenant_id AND n.run_id=r.id AND n.workspace=? AND n.principal=?' if has_name else ''
     favorite_columns=',COALESCE(f.favorited,0),COALESCE(f.revision,0),f.updated' if has_favorite else ',0,0,NULL'
     favorite_join=' LEFT JOIN task_favorites f ON f.tenant=r.tenant_id AND f.run_id=r.id AND f.workspace=? AND f.principal=?' if has_favorite else ''
-    query = '''SELECT ''' + (selection if compact else 'r.state') + ',' + cancellation_projection() + ' AS cancellation'+archive_columns+name_columns+favorite_columns+''' FROM runs r '''+archive_join+name_join+favorite_join+''' 
+    # A saved reference must resolve to the exact root, including legacy runs
+    # that may have no conversation registration. Never widen an empty selection.
+    restrict = ''
+    parameters = ()
+    if identities is not None:
+        restrict = ''' AND r.id IN (SELECT value FROM json_each(?))
+            AND json_extract(r.state,'$.run_id')=r.id
+            AND json_extract(r.state,'$.tenant_id')=r.tenant_id
+            AND json_extract(r.state,'$.task.tenant_id')=r.tenant_id
+            AND (json_extract(r.state,'$.task.conversation_context') IS NULL OR
+                (json_extract(r.state,'$.task.conversation_context.task_id')=r.id
+                 AND json_extract(r.state,'$.task.conversation_context.turn')=1
+                 AND json_extract(r.state,'$.task.conversation_context.goal')=json_extract(r.state,'$.task.goal')))
+            AND NOT EXISTS(SELECT 1 FROM task_conversation_turns t WHERE t.tenant=r.tenant_id AND t.run_id=r.id
+                           AND (t.task_id IS NOT r.id OR t.number IS NOT 1))
+            AND (EXISTS(SELECT 1 FROM task_conversations c WHERE c.tenant=r.tenant_id AND c.id=r.id)
+                 OR NOT EXISTS(SELECT 1 FROM task_conversation_turns t WHERE t.tenant=r.tenant_id AND t.task_id=r.id))'''
+        parameters = (canonical(list(identities)),)
+    query = '''SELECT ''' + (selection if compact else 'r.state') + ',' + cancellation_projection() + ' AS cancellation'+archive_columns+name_columns+favorite_columns+''' FROM runs r '''+archive_join+name_join+favorite_join+'''
         LEFT JOIN run_cancellations stop_request ON stop_request.tenant_id=r.tenant_id AND stop_request.run_id=r.id
         WHERE r.tenant_id=? AND json_extract(r.state,'$.task.project_id')=?
         AND COALESCE(json_extract(r.state,'$.task.conversation_context.turn'),1)=1
         AND (COALESCE(json_extract(r.state,'$.snapshot.context_policy'),'') IN ('','{}','[]',0)
              OR json_extract(r.state,'$.task.principal')=?)
         AND NOT EXISTS(SELECT 1 FROM task_conversations c WHERE c.tenant=r.tenant_id AND c.id=r.id
-                       AND (c.workspace!=? OR c.principal!=?))
+                       AND (c.workspace!=? OR c.principal!=?))''' + restrict + '''
         ORDER BY r.rowid DESC'''
     rows = db.execute(query, ((app.workspace['id'],app.principal) if has_archive else ())+((app.workspace['id'],app.principal) if has_name else ())+((app.workspace['id'],app.principal) if has_favorite else ())+(app.tenant, app.workspace['project_id'], app.principal,
-                              app.workspace['id'], app.principal)).fetchall()
+                              app.workspace['id'], app.principal)+parameters).fetchall()
     if not compact:
         result=[]
         for row in rows:

@@ -1,0 +1,68 @@
+.daily-schedule-tools {display:flex;align-items:flex-start;gap:0 16px;flex-wrap:wrap;margin-bottom:12px}
+.daily-schedule-tools>.daily-schedule-info {margin-bottom:0;flex:1 1 28rem;min-width:0}
+#daily-draft-transfer {flex:none;white-space:normal}
+#daily-transfer-dialog {
+ width:min(70rem,calc(100vw - 48px));max-width:1220px;height:min(48rem,calc(100dvh - 48px));
+ max-height:calc(100dvh - 24px);padding:0;overflow:hidden;--transfer-pad:24px
+}
+#daily-transfer-dialog[open] {display:flex;flex-direction:column}
+#daily-transfer-dialog [hidden] {display:none}
+#daily-transfer-dialog :is(.dialog-head,.dialog-foot),#daily-transfer-tools {
+ display:flex;flex:none;align-items:center;gap:8px 16px;padding:12px var(--transfer-pad);margin:0
+}
+#daily-transfer-dialog .dialog-head {justify-content:space-between}
+#daily-transfer-dialog h2 {font-size:var(--type-card-title);margin:0}
+#daily-transfer-dialog .dialog-foot {border-top:1px solid var(--border);flex-wrap:nowrap}
+#daily-transfer-dialog button {line-height:1.45;min-height:44px;font-size:var(--type-label);margin:0;flex:none}
+#daily-transfer-dialog #daily-transfer-close {font-size:28px;min-width:44px}
+#daily-transfer-tools {justify-content:flex-start;flex-wrap:wrap;padding-block:8px}
+#daily-transfer-dialog #daily-transfer-all {margin-left:auto}
+#daily-transfer-notice,#daily-transfer-feedback {
+ color:var(--muted);line-height:var(--line-help);font-size:var(--type-help);overflow-wrap:anywhere
+}
+#daily-transfer-notice {padding:0 var(--transfer-pad) 12px;margin:0}
+#daily-transfer-feedback {flex:1;min-width:0;max-height:16dvh;overflow:auto}
+#daily-transfer-error {display:block;color:var(--amber)}
+#daily-transfer-panes {
+ display:grid;grid-template-columns:minmax(0,38%) minmax(0,1fr);grid-template-rows:minmax(0,1fr);
+ border-top:1px solid var(--border);flex:1;min-height:0
+}
+#daily-transfer-list,#daily-transfer-preview {
+ min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;
+ overflow-wrap:anywhere;scroll-padding:10px;font-size:var(--type-label);line-height:var(--line-body)
+}
+#daily-transfer-list {background:var(--subtle);padding:8px;border-right:1px solid var(--border)}
+#daily-transfer-list>[data-transfer-row] {display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px;align-items:start}
+#daily-transfer-list label {display:grid;place-items:center;min-width:44px;min-height:48px;margin:0;cursor:pointer}
+#daily-transfer-list input {margin:0;width:20px;height:20px;accent-color:var(--blue);cursor:pointer}
+#daily-transfer-list :is(label:has(:disabled),input:disabled) {cursor:default}
+#daily-transfer-list button {
+ padding:10px 12px;white-space:normal;overflow-wrap:anywhere;text-align:left;color:var(--ink);
+ background:transparent;border:1px solid transparent;border-radius:8px;cursor:pointer;min-width:0
+}
+#daily-transfer-list button:hover {background:var(--nav-hover)}
+#daily-transfer-list button[aria-pressed=true] {background:var(--blue-soft);border-color:var(--blue)}
+#daily-transfer-list button span,#daily-transfer-list time {display:block;color:var(--muted);font-size:var(--type-help);margin-top:4px}
+#daily-transfer-list button bdi {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin-top:4px}
+#daily-transfer-preview {padding:16px var(--transfer-pad) 20px}
+#daily-transfer-preview h3,#daily-transfer-preview h4 {font-size:var(--type-label);margin:0}
+#daily-transfer-preview section {border-top:1px solid var(--border);padding-block:14px}
+#daily-transfer-preview p,#daily-transfer-list>p {margin:4px 0 10px;font-size:var(--type-help);color:var(--muted)}
+#daily-transfer-preview pre {
+ background:transparent;padding:0;border:0;margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere;overflow:visible;
+ font:inherit;font-size:var(--type-body);line-height:var(--line-reading);unicode-bidi:plaintext
+}
+#daily-transfer-preview summary {cursor:pointer;color:var(--accent);font-size:var(--type-label);min-height:44px;align-content:center}
+#daily-transfer-dialog :focus-visible {outline:2px solid var(--control-focus);outline-offset:2px}
+#daily-transfer-dialog :is(#daily-transfer-preview,#daily-transfer-error):focus-visible {outline-offset:-2px}
+@media(max-height:700px),(max-width:1100px){
+ #daily-transfer-dialog {width:calc(100vw - 32px);height:calc(100dvh - 32px);--transfer-pad:16px}
+ #daily-transfer-dialog :is(.dialog-head,.dialog-foot),#daily-transfer-tools {padding-block:6px;gap:6px 12px}
+ #daily-transfer-notice {padding-bottom:8px}
+ #daily-transfer-dialog #daily-transfer-list button {padding:8px}
+ #daily-transfer-preview {padding-block:10px}
+}
+@media(max-width:720px){
+ #daily-transfer-panes {grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,2fr) minmax(0,3fr)}
+ #daily-transfer-list {border:0;border-bottom:1px solid var(--border)}
+}

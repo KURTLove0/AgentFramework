@@ -10,7 +10,10 @@ function renderRunTextMatch(row){
 }
 function openRunTextMatch(row,query){
  const hit=row.search_match;if(!validRunTextMatch(hit)){navigate('runs',row.run_id);return;}
- const hash='#/runs/'+encodeURIComponent(row.run_id)+'/turn/'+hit.turn+'/'+hit.role;
+ openRunTurn(row.run_id,hit.turn,hit.role,query);
+}
+function openRunTurn(task,number,role,query){
+ const hash='#/runs/'+encodeURIComponent(task)+'/turn/'+number+'/'+role;
  runTextSearchTarget={scope:runTextScope(),hash,query:typeof query==='string'?query.slice(0,400):''};
  if(typeof saveRunHistoryEntry==='function')saveRunHistoryEntry();
  if(location.hash===hash)route();else location.hash=hash;
@@ -25,12 +28,20 @@ function focusRunTextMatch(){
  runTextSearchVisited=key;const pending=runTextSearchTarget;runTextSearchTarget=null;
  if(!turn){toast('当前对话中找不到指定轮次，可在对话内重新查找。');return;}
  const body=turn.querySelector(role==='user'?'.task-user-content':'.is-assistant .task-chat-answer');
- focusTaskChatTurn(number);if(body)body.scrollIntoView({block:'start',behavior:'instant'});
+ focusTaskChatTurn(number,role==='assistant'&&!!body?.id);if(body)body.scrollIntoView({block:'start',behavior:'instant'});
  if(pending?.scope===runTextScope()&&pending.hash===location.hash&&pending.query&&typeof taskSearchState==='function'){
-  const h=taskSearchState();h.open=true;h.query=pending.query;document.getElementById('task-search-panel').hidden=false;document.getElementById('task-search-input').value=h.query;document.getElementById('task-search-toggle').setAttribute('aria-expanded','true');refreshTaskSearch({adopt:true});
-  const index=h.matches.findIndex(item=>Number(item.turn)===number&&item.role===role);
-  if(index>=0){h.index=index;h.selected=h.matches[index].key;paintTaskSearch(h);updateTaskSearchControls(h);locateTaskSearch(h);}
-  else toast('已定位第 '+number+' 轮，当前可见正文未找到原关键词。');
+  captureTaskEditor();
+  const h=taskSearchState();h.open=true;h.query=pending.query;h.filter='all';h.jumpText=null;h.jumpInvalid=false;
+  document.getElementById('task-search-panel').hidden=false;
+  document.getElementById('task-search-input').value=h.query;
+  document.getElementById('task-search-scope').value=h.filter;
+  document.getElementById('task-search-toggle').setAttribute('aria-expanded','true');
+  refreshTaskSearch({adopt:true,target:{turn:number,role}});
+  if(h.index>=0)locateTaskSearch(h);
+  else{
+   closeTaskSearch();focusTaskChatTurn(number,role==='assistant'&&!!body?.id);
+   toast('已定位第 '+number+' 轮，当前可见正文未找到原关键词。');
+  }
  }
  taskChatUI.scroll.set(taskChatScope(),{top:list.scrollTop,follow:false,signature:list.dataset.chatSignature});
 }

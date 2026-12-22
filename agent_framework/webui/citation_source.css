@@ -1,0 +1,59 @@
+.citation-entry+.citation-entry {margin-top:12px;border-top:1px solid var(--border);padding-top:12px}
+.citation-entry blockquote {white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink);line-height:1.75}
+.citation-entry-meta {display:flex;align-items:center;flex-wrap:wrap;gap:2px 16px}
+.citation-entry-meta p {margin:0;min-width:0;overflow-wrap:anywhere}
+.citation-entry-meta .text-button {display:inline-flex;align-items:center;gap:6px;min-height:42px;padding:4px 0;white-space:nowrap;color:var(--blue);font-size:var(--type-label)}
+.citation-entry-meta svg {width:1.1em;height:1.1em}
+#citation-source-dialog.structured-dialog {width:min(56rem,calc(100vw - 32px));max-width:1080px;--source-pad:24px;overflow-wrap:anywhere}
+#citation-source-dialog [hidden] {display:none}
+#citation-source-dialog .structured-dialog-form {height:min(47rem,calc(100dvh - 36px))}
+#citation-source-dialog.source-empty .structured-dialog-form {height:auto}
+#citation-source-dialog .dialog-head {padding:14px var(--source-pad);gap:12px 18px;border:0}
+#citation-source-title {font-size:var(--type-dialog);line-height:1.4;margin:0}
+#citation-source-dialog .citation-origin {flex:1;min-width:0;color:var(--muted);font-size:var(--type-label)}
+#citation-source-select {width:auto;min-width:0;min-height:44px;margin:0;font-size:var(--type-label);padding-block:6px}
+#citation-source-dialog .citation-heading {display:flex;gap:14px;align-items:baseline;padding:0 var(--source-pad) 10px}
+#citation-source-name {min-width:0;margin:0;font-size:var(--type-body);font-weight:500;line-height:1.65;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#citation-source-state {flex:none;color:var(--muted);font-size:var(--type-label)}
+#citation-source-state[data-current=false] {color:var(--amber)}
+#citation-source-dialog .citation-tools {flex:none;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 14px;border-bottom:1px solid var(--border);margin:0 var(--source-pad)}
+#citation-source-dialog [role=tablist],#citation-source-dialog .citation-positions {display:flex;align-items:center;gap:16px}
+#citation-source-dialog [role=tab] {background:none;border:none;padding:6px 0;min-height:46px;border-bottom:2px solid transparent;color:var(--muted);font-weight:500;font-size:var(--type-label);cursor:pointer}
+#citation-source-dialog [role=tab]:hover,#citation-source-dialog [role=tab][aria-selected=true] {color:var(--blue)}
+#citation-source-dialog [role=tab][aria-selected=true] {border-bottom-color:var(--blue)}
+#citation-source-dialog .citation-positions {gap:12px;font-size:var(--type-label);color:var(--muted);font-variant-numeric:tabular-nums}
+#citation-source-dialog .icon-button {flex:none;min-height:42px;min-width:42px;font-size:var(--type-label)}
+#citation-source-dialog .icon-button svg {width:1.2em;height:1.2em}
+#citation-source-prev svg {transform:rotate(90deg)}
+#citation-source-next svg {transform:rotate(-90deg)}
+#citation-source-locate {font-size:inherit;min-height:44px;padding-inline:3px;color:var(--blue)}
+#citation-source-dialog .dialog-body {margin:10px var(--source-pad);padding:8px 12px 14px 4px;scrollbar-gutter:stable;overflow-wrap:anywhere;color:var(--ink);font-size:var(--type-body);line-height:1.9}
+#citation-source-text {white-space:pre-wrap;tab-size:4}
+#citation-source-text mark {background:var(--amber-soft);background:color-mix(in srgb,var(--amber-soft) 89%,var(--amber));color:var(--ink);border-inline:3px solid var(--amber);padding-inline:3px}
+@media(forced-colors:active) {
+ #citation-source-text mark {border-color:Highlight;text-decoration:underline}
+}
+#citation-source-info dl {margin:0;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:12px 24px;font-size:var(--type-label);line-height:1.65}
+#citation-source-info dt {color:var(--muted)}
+#citation-source-info dd {margin:0;white-space:pre-wrap}
+#citation-source-info dd:last-child {font-size:var(--type-help);font-family:var(--mono)}
+#citation-source-dialog .dialog-foot {flex:none;display:flex;align-items:center;flex-wrap:nowrap;gap:12px;justify-content:flex-end;padding:14px var(--source-pad)}
+#citation-source-dialog .dialog-foot button {flex:none;min-height:44px;font-size:var(--type-label)}
+#citation-source-dialog .citation-feedback {min-width:0;flex:1;max-height:20dvh;overflow:auto;line-height:1.55;font-size:var(--type-help);color:var(--muted)}
+#citation-source-error {color:var(--red)}
+#citation-source-dialog [aria-disabled=true] {cursor:progress;opacity:.75}
+#citation-source-dialog :is(button,select,[tabindex]):focus-visible {outline:2px solid var(--control-focus);outline-offset:2px}
+@media(max-height:720px) {
+ #citation-source-dialog.structured-dialog {--source-pad:18px}
+ #citation-source-dialog .dialog-head,#citation-source-dialog .dialog-foot {padding-block:8px}
+ #citation-source-dialog .citation-heading {padding-bottom:3px}
+ #citation-source-dialog .dialog-body {margin-block:6px;padding-block:4px}
+}
+@media(max-width:700px) {
+ #citation-source-dialog.structured-dialog {--source-pad:14px}
+ #citation-source-dialog .dialog-head {gap:6px}
+ #citation-source-dialog .citation-origin {font-size:var(--type-help)}
+ #citation-source-dialog .dialog-foot {flex-wrap:wrap;gap:6px 12px}
+ #citation-source-dialog .citation-feedback {flex-basis:100%}
+ #citation-source-dialog .citation-positions {gap:6px}
+}

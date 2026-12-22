@@ -166,7 +166,9 @@ async function main() {
       const label = document.createElement('label'); label.textContent = '选择测试项';
       const select = document.createElement('select'); select.id = 'search-test-select';
       for (let i = 0; i < 10; i++) select.add(new Option('选项 ' + i, String(i)));
-      label.append(select); document.getElementById('content').append(label); refreshFormControls();
+      // A normal page refresh replaces #content while the picker is in use.
+      // Mount this test-only control alongside the page, like the topbar picker.
+      label.append(select); document.getElementById('content').after(label); refreshFormControls();
     });
     await page.locator('#search-test-select-picker').click();
     const pickerSearch = page.locator('.select-popover:visible input');

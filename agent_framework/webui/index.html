@@ -3,28 +3,115 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark"><title>Agent Framework · 运行工作台</title>
-  <script src="/appearance.js"></script><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/hig.css"><link rel="stylesheet" href="/form_controls.css"><link rel="stylesheet" href="/operations.css"><link rel="stylesheet" href="/agents.css"><link rel="stylesheet" href="/domains.css"><link rel="stylesheet" href="/run_view.css"><link rel="stylesheet" href="/task_conversation.css"><link rel="stylesheet" href="/reply_markdown.css"><script src="/app.js" defer></script><script src="/run_history.js" defer></script><script src="/attention.js" defer></script><script src="/commands.js" defer></script><script src="/run_view.js" defer></script><script src="/run_action.js" defer></script><script src="/markdown-it-15.0.3.min.js" defer></script><script src="/reply_markdown.js" defer></script><script src="/task_dialog_return.js" defer></script><script src="/task_conversation.js" defer></script><script src="/task_reply_copy.js" defer></script><script src="/task_text_search.js" defer></script><script src="/task_search.js" defer></script><script src="/task_message.js" defer></script><script src="/task_message_edit.js" defer></script><script src="/task_message_history.js" defer></script><script src="/task_export.js" defer></script><script src="/task_feedback.js" defer></script><script src="/task_archive.js" defer></script><script src="/task_cleanup.js" defer></script><script src="/task_names.js" defer></script><script src="/task_favorites.js" defer></script><script src="/chat_draft.js" defer></script><script src="/run_inspector.js" defer></script><script src="/form_controls.js" defer></script><script src="/agent_experience.js" defer></script><script src="/agents.js" defer></script><script src="/agent_draft.js" defer></script><script src="/library.js" defer></script><script src="/library_inspection.js" defer></script><script src="/asset_save.js" defer></script><script src="/asset_draft.js" defer></script><script src="/workspaces.js" defer></script><script src="/agent_domains.js" defer></script><script src="/domains.js" defer></script><script src="/roles.js" defer></script><script src="/workflows.js" defer></script><script src="/workflow_chat_request.js" defer></script><script src="/workflow_designer.js" defer></script><script src="/workflow_save.js" defer></script><script src="/workflow_draft.js" defer></script><script src="/workflow_start.js" defer></script><script src="/workflow_control.js" defer></script><script src="/workflow_grant.js" defer></script><script src="/skills.js" defer></script><script src="/skill_save.js" defer></script><script src="/journeys.js" defer></script><script src="/task_reuse.js" defer></script><script src="/task_relations.js" defer></script><script src="/runtime_settings.js" defer></script><script src="/task_submission.js" defer></script><script src="/learning_request.js" defer></script><script src="/ontology_save.js" defer></script><script src="/learning_review.js" defer></script><script src="/learning.js" defer></script><script src="/operations.js" defer></script><script src="/evaluation_alerts.js" defer></script><script src="/evaluation_history.js" defer></script><script src="/ontology_model.js" defer></script><script src="/ontology_explorer.js" defer></script><script src="/ontology_evidence.js" defer></script>
+  <script src="/appearance.js"></script><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/hig.css"><link rel="stylesheet" href="/form_controls.css"><link rel="stylesheet" href="/operations.css"><link rel="stylesheet" href="/agents.css"><link rel="stylesheet" href="/domains.css"><link rel="stylesheet" href="/run_view.css"><link rel="stylesheet" href="/task_conversation.css"><link rel="stylesheet" href="/reply_markdown.css"><script src="/app.js" defer></script><script src="/run_preset_file.js" defer></script><script src="/run_history.js" defer></script><script src="/attention.js" defer></script><script src="/commands.js" defer></script><script src="/run_view.js" defer></script><script src="/run_action.js" defer></script><script src="/markdown-it-15.0.3.min.js" defer></script><script src="/reply_markdown.js" defer></script><script src="/task_dialog_return.js" defer></script><script src="/task_conversation.js" defer></script><script src="/task_reply_copy.js" defer></script><script src="/task_text_search.js" defer></script><script src="/conversation_matches.js" defer></script><script src="/task_search.js" defer></script><script src="/task_message.js" defer></script><script src="/task_message_edit.js" defer></script><script src="/task_message_history.js" defer></script><script src="/task_export.js" defer></script><script src="/task_feedback.js" defer></script><script src="/task_archive.js" defer></script><script src="/task_cleanup.js" defer></script><script src="/task_names.js" defer></script><script src="/task_favorites.js" defer></script><script src="/chat_draft.js" defer></script><script src="/run_inspector.js" defer></script><script src="/form_controls.js" defer></script><script src="/agent_experience.js" defer></script><script src="/agents.js" defer></script><script src="/agent_draft.js" defer></script><script src="/library.js" defer></script><script src="/library_compare.js" defer></script><script src="/library_inspection.js" defer></script><script src="/asset_usage.js" defer></script><script src="/asset_save.js" defer></script><script src="/asset_draft.js" defer></script><script src="/directory_save.js" defer></script><script src="/directory_draft_store.js" defer></script><script src="/directory_draft.js" defer></script><script src="/workspaces.js" defer></script><script src="/agent_domains.js" defer></script><script src="/domains.js" defer></script><script src="/roles.js" defer></script><script src="/workflows.js" defer></script><script src="/workflow_chat_request.js" defer></script><script src="/workflow_designer.js" defer></script><script src="/workflow_save.js" defer></script><script src="/workflow_draft.js" defer></script><script src="/workflow_start.js" defer></script><script src="/workflow_control.js" defer></script><script src="/workflow_grant.js" defer></script><script src="/skills.js" defer></script><script src="/skill_save.js" defer></script><script src="/journeys.js" defer></script><script src="/task_reuse.js" defer></script><script src="/task_relations.js" defer></script><script src="/runtime_settings.js" defer></script><script src="/task_submission.js" defer></script><script src="/learning_request.js" defer></script><script src="/ontology_save.js" defer></script><script src="/learning_review.js" defer></script><script src="/learning.js" defer></script><script src="/operations.js" defer></script><script src="/evaluation_alerts.js" defer></script><script src="/evaluation_history.js" defer></script><script src="/ontology_model.js" defer></script><script src="/ontology_explorer.js" defer></script><script src="/ontology_evidence.js" defer></script>
   <link rel="stylesheet" href="/ui_details.css">
+  <script src="/reading_keys.js" defer></script>
+  <link rel="stylesheet" href="/run_preset_transfer.css">
+  <script src="/run_preset_transfer.js" defer></script>
+  <link rel="stylesheet" href="/library_compare.css">
+  <link rel="stylesheet" href="/asset_usage.css">
+  <link rel="stylesheet" href="/daily_week.css">
+  <script src="/daily_overlap.js" defer></script>
+  <script src="/daily_week.js" defer></script>
+  <link rel="stylesheet" href="/daily_dates.css">
+  <script src="/daily_dates.js" defer></script>
+  <link rel="stylesheet" href="/daily_matches.css">
+  <script src="/daily_matches.js" defer></script>
+  <link rel="stylesheet" href="/daily_preview.css">
+  <script src="/daily_preview.js" defer></script>
+  <link rel="stylesheet" href="/daily_progress.css">
+  <script src="/daily_progress_model.js" defer></script>
+  <script src="/daily_progress.js" defer></script>
+  <link rel="stylesheet" href="/daily_report.css">
+  <script src="/daily_report_file.js" defer></script>
+  <script src="/daily_report.js" defer></script>
+  <script src="/daily_history.js" defer></script>
+  <script src="/daily_repair.js" defer></script>
+  <link rel="stylesheet" href="/daily_merge.css">
+  <script src="/daily_merge_model.js" defer></script>
+  <script src="/daily_merge.js" defer></script>
+  <link rel="stylesheet" href="/daily_draft.css">
+  <script src="/daily_draft_store.js" defer></script>
+  <script src="/daily_draft.js" defer></script>
+  <link rel="stylesheet" href="/daily_transfer.css">
+  <script src="/daily_draft_file.js" defer></script>
+  <script src="/daily_transfer.js" defer></script>
+  <script src="/evidence_recovery.js" defer></script>
+  <link rel="stylesheet" href="/run_batch.css">
+  <script src="/run_batch.js" defer></script>
   <link rel="stylesheet" href="/conversation_ui.css">
   <link rel="stylesheet" href="/task_search.css">
+  <link rel="stylesheet" href="/chat_draft_review.css">
+  <script src="/chat_draft_review.js" defer></script>
+  <link rel="stylesheet" href="/reply_delivery.css">
+  <link rel="stylesheet" id="reply-reading-style" href="/reply_reading.css">
+  <script src="/reply_reading.js" defer></script>
+  <script src="/reply_marks.js" defer></script>
+  <script src="/reply_excerpt.js" defer></script>
+  <link rel="stylesheet" href="/reply_library.css">
+  <script src="/reply_library.js" defer></script>
+  <link rel="stylesheet" href="/reply_inbox.css">
+  <script src="/reply_inbox.js" defer></script>
+  <script src="/inbox_marks.js" defer></script>
+  <link rel="stylesheet" href="/inbox_reader.css">
+  <script src="/inbox_reader.js" defer></script>
+  <link rel="stylesheet" href="/reply_quote.css">
+  <script src="/reply_quote.js" defer></script>
+  <link rel="stylesheet" href="/citation_source.css">
+  <script src="/citation_source.js" defer></script>
+  <script src="/reply_collection.js" defer></script>
+  <link rel="stylesheet" href="/reply_lists.css">
+  <script src="/reply_list_repair.js" defer></script>
+  <script src="/reply_list_history.js" defer></script>
+  <script src="/reply_lists.js" defer></script>
+  <link rel="stylesheet" href="/draft_inbox.css">
+  <script src="/draft_catalog.js" defer></script>
+  <script src="/draft_inbox.js" defer></script>
+  <link rel="stylesheet" href="/draft_backup.css">
+  <script src="/draft_backup_file.js" defer></script>
+  <script src="/draft_restore.js" defer></script>
+  <script src="/draft_backup.js" defer></script>
+  <link rel="stylesheet" href="/task_reminders.css">
+  <link rel="stylesheet" href="/reminder_batch.css">
+  <script src="/reminder_time.js" defer></script>
+  <script src="/reminder_calendar_file.js" defer></script>
+  <script src="/reminder_calendar.js" defer></script>
+  <script src="/reminder_editor.js" defer></script>
+  <script src="/reminder_batch.js" defer></script>
+  <script src="/task_reminders.js" defer></script>
+  <link rel="stylesheet" href="/task_shelf.css">
+  <script src="/task_recovery_store.js" defer></script>
+  <script src="/task_recovery.js" defer></script>
+  <script src="/task_shelf.js" defer></script>
+  <link rel="stylesheet" href="/task_queue.css">
+  <script src="/task_queue.js" defer></script>
+  <link rel="stylesheet" href="/prompt_templates.css">
+  <script src="/prompt_templates.js" defer></script>
+  <link rel="stylesheet" href="/local_text_targets.css">
+  <link rel="stylesheet" href="/text_import.css">
+  <script src="/local_text.js" defer></script>
+  <script src="/local_text_targets.js" defer></script>
+  <script src="/text_import.js" defer></script>
   <script src="/help.js" defer></script>
   <script src="/agent_directory_history.js" defer></script>
+  <link rel="stylesheet" href="/agent_instruction_history.css">
+  <script src="/agent_instruction_history.js" defer></script>
+  <script src="/run_agent_comparison.js" defer></script>
   <script src="/library_navigation.js" defer></script>
 </head>
 <body>
 <a class="skip" href="#content">跳至主要内容</a>
 <aside class="sidebar" id="app-sidebar" aria-label="工作空间导航">
   <a class="brand" href="#/workbench" aria-label="Agent Framework 工作台"><span class="brand-mark" aria-hidden="true"><span data-icon="orbit"></span></span><span>Agent Framework<small>智能体工作空间</small></span></a>
-  <div class="workspace"><span class="workspace-icon" aria-hidden="true"><span data-icon="workspace"></span></span><label class="workspace-picker-label">当前工作空间<select id="workspace-picker" aria-label="切换工作空间"><option>连接中…</option></select><small id="tenant">连接中…</small></label></div>
   <div class="sidebar-navigation">
   <button type="button" class="nav-scroll-control" data-nav-scroll="up" aria-label="向上查看更多导航" aria-controls="main-navigation" hidden><span data-icon="chevron" aria-hidden="true"></span><span>上方导航</span></button>
   <nav id="main-navigation" aria-label="主导航">
     <p class="nav-label">工作空间</p>
-    <a href="#/workbench" data-nav="workbench" aria-label="任务工作台" title="任务工作台"><span data-icon="grid"></span><span>任务工作台</span></a>
+    <a href="#/workbench" data-nav="workbench" aria-label="任务工作台" title="任务工作台"><span data-icon="grid"></span><span>任务工作台</span><small id="reminder-nav-count" hidden></small></a>
     <a href="#/runs" data-nav="runs" aria-label="运行记录" title="运行记录"><span data-icon="clock"></span><span>运行记录</span><small id="nav-count">—</small></a>
     <a href="#/daily" data-nav="daily" aria-label="每日任务" title="每日任务"><span data-icon="list"></span><span>每日任务</span></a>
     <a href="#/evaluations" data-nav="evaluations" aria-label="岗位评测" title="岗位评测"><span data-icon="shield"></span><span>岗位评测</span><small id="evaluation-nav-count" hidden></small></a>
-    <a href="#/workspaces" data-nav="workspaces" aria-label="工作空间管理" title="工作空间管理"><span data-icon="workspace"></span><span>工作空间管理</span></a>
+    <a href="#/workspaces" data-nav="workspaces" aria-label="工作空间管理" title="工作空间管理"><span data-icon="workspace"></span><span>工作空间<wbr>管理</span></a>
     <p class="nav-label">构建与编排</p>
     <a href="#/agents" data-nav="agents" aria-label="智能体" title="智能体"><span data-icon="agent"></span><span>智能体</span></a>
     <a href="#/workflows" data-nav="workflows" aria-label="工作流" title="工作流"><span data-icon="flow"></span><span>工作流</span></a>
@@ -32,28 +119,68 @@
     <p class="nav-label">资源与设置</p>
     <a href="#/domains" data-nav="domains" aria-label="处理领域" title="处理领域"><span data-icon="box"></span><span>处理领域</span></a>
     <a href="#/library" data-nav="library" aria-label="知识库" title="知识库"><span data-icon="book"></span><span>知识库</span></a>
-    <a href="#/registry" data-nav="registry" aria-label="能力与标准" title="能力与标准"><span data-icon="box"></span><span>能力与标准</span></a>
+    <a href="#/registry" data-nav="registry" aria-label="能力与标准" title="能力与标准"><span data-icon="layers"></span><span>能力与标准</span></a>
     <a href="#/runtimes" data-nav="runtimes" aria-label="运行时配置" title="运行时配置"><span data-icon="sliders"></span><span>运行时配置</span></a>
   </nav>
   <button type="button" class="nav-scroll-control" data-nav-scroll="down" aria-label="向下查看更多导航" aria-controls="main-navigation" hidden><span data-icon="chevron" aria-hidden="true"></span><span>更多导航</span></button>
   </div>
   <div class="sidebar-bottom"><button class="sidebar-help" data-action="help" aria-label="使用指南" title="使用指南（?）" aria-keyshortcuts="?"><span data-icon="help"></span><span>使用指南</span><kbd>?</kbd></button><small id="version">Agent Framework</small></div>
+  <div id="navigation-hint" popover="manual" aria-hidden="true" hidden></div>
 </aside>
 <button id="nav-scrim" class="nav-scrim" aria-label="收起导航菜单" tabindex="-1" hidden></button>
 <div class="shell">
-  <header class="topbar"><div class="topbar-location"><button class="icon-button sidebar-toggle" id="sidebar-toggle" aria-controls="app-sidebar" aria-expanded="true" aria-label="收起导航" title="收起导航"><span data-icon="sidebar"></span></button><div class="breadcrumb"><span id="workspace-title">工作空间</span><span aria-hidden="true">/</span><strong id="crumb">任务工作台</strong></div></div><div class="top-actions"><button class="command-trigger" data-action="command" aria-label="搜索与命令"><span data-icon="search"></span><span>搜索与命令</span><kbd><span data-shortcut-modifier>Ctrl</span> K</kbd></button><label class="appearance-control"><span id="appearance-icon" data-icon="sun" aria-hidden="true"></span><select id="appearance-select" aria-label="外观模式" title="外观模式"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label><button class="icon-button" data-action="refresh" aria-label="刷新数据" title="刷新数据"><span data-icon="refresh"></span></button></div><div id="toast" class="toast" role="status" hidden></div></header>
+  <header class="topbar">
+    <div class="topbar-location">
+      <button class="icon-button sidebar-toggle" id="sidebar-toggle" aria-controls="app-sidebar" aria-expanded="true" aria-label="收起导航" title="收起导航"><span data-icon="sidebar"></span></button>
+      <div class="breadcrumb">
+        <div id="workspace-title">
+          <select id="workspace-picker" aria-label="切换工作空间" aria-describedby="tenant" data-picker-search="true" data-picker-placeholder="搜索空间名称或所属业务">
+            <option>连接中…</option>
+          </select>
+          <span id="tenant" class="sr-only">连接中…</span>
+        </div>
+        <span aria-hidden="true">/</span>
+        <strong id="crumb">任务工作台</strong>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button class="command-trigger" data-action="command" aria-label="搜索与命令" title="搜索与命令" aria-keyshortcuts="Control+k Meta+k"><span data-icon="search"></span><span>搜索与命令</span><kbd><span data-shortcut-modifier>Ctrl</span> K</kbd></button>
+      <div class="appearance-control">
+        <span id="appearance-icon" data-icon="sun" aria-hidden="true"></span>
+        <select id="appearance-select" aria-label="外观模式" title="外观模式"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select>
+      </div>
+      <button class="icon-button" data-action="refresh" aria-label="刷新数据" title="刷新数据"><span data-icon="refresh"></span></button>
+    </div>
+    <div id="toast" class="toast" role="status" hidden></div>
+  </header>
   <div id="error-banner" class="error-banner" role="alert" hidden></div>
+  <div id="page-read-status" class="sr-only" role="status" aria-atomic="true"></div>
   <div id="page-progress" class="page-progress" role="status" hidden><span aria-hidden="true"></span><span class="sr-only">正在载入页面…</span></div><main id="content" tabindex="-1"><div class="loading" role="status"><span class="loading-symbol" aria-hidden="true"></span>正在连接工作空间…</div></main>
   <footer class="footer"><span><span class="local-dot"></span><span id="connection">连接本地服务</span></span><span id="updated">本地持久化 · 独立结果验收</span></footer>
 </div>
 <dialog id="create-dialog" class="simple-task-dialog" aria-labelledby="create-title">
  <form id="create-form" data-simple="true">
-  <div class="dialog-head"><h2 id="create-title">新建任务</h2><button type="button" class="icon-button" data-close aria-label="关闭"><span data-icon="close"></span></button></div>
+  <div class="dialog-head"><h2 id="create-title">新建任务</h2>
+   <button type="button" id="task-stash" class="text-button" aria-haspopup="dialog">暂存并关闭</button>
+   <button type="button" class="icon-button" data-close aria-label="关闭"><span data-icon="close"></span></button></div>
   <div class="simple-task-body" id="task-purpose" tabindex="-1">
    <p class="muted" id="task-intro">写下目标，交给合适的智能体执行。</p><p id="task-return-note" class="notice info" hidden></p><section id="task-source-note" class="task-source-note" aria-label="新任务来源" hidden></section><div id="task-draft-status" class="notice warning" role="status" aria-live="polite" hidden></div>
-   <label for="task-goal">任务目标<textarea id="task-goal" name="goal" required maxlength="2000" rows="5" aria-describedby="task-goal-help" placeholder="描述希望完成的事情，以及期望得到的结果"></textarea></label><p class="field-help" id="task-goal-help">可以补充背景、要求和交付形式。</p>
+   <div id="task-local-status" class="notice warning" role="status" hidden><p></p><button type="button" id="task-local-retry" class="text-button">重试</button></div>
+   <button type="button" id="task-keep-local" class="text-button" hidden>只在本页保留并关闭</button>
+   <div class="task-goal-heading">
+    <label for="task-goal">任务目标</label>
+    <button type="button" id="task-goal-prompts" class="text-button" aria-haspopup="dialog">常用指令</button>
+    <button type="button" id="task-goal-import" class="text-button" data-import-text="task-goal" aria-haspopup="dialog">导入文本</button>
+   </div>
+   <textarea id="task-goal" name="goal" required maxlength="2000" rows="5" aria-describedby="task-goal-help" placeholder="描述希望完成的事情，以及期望得到的结果"></textarea><p class="field-help" id="task-goal-help">可以补充背景、要求和交付形式。</p>
+   <details class="task-example-options" id="task-example-options" hidden><summary>用示例填写目标</summary><div class="task-goal-examples" id="task-goal-examples"></div></details>
    <label for="task-agent">执行智能体<select id="task-agent" name="agent_id" required aria-describedby="task-agent-info task-source-version"><option value="">请选择执行智能体</option></select></label><p class="field-help" id="task-agent-info" aria-live="polite"></p><p id="task-source-version" class="task-source-version" role="status" hidden></p>
-   <div class="simple-task-agent-actions"><button id="task-agent-configure" type="button" class="text-button" data-action="task-configure-agent">创建或配置智能体</button></div>
+   <div id="task-agent-change" class="notice warning" role="status" hidden><span></span><button type="button" class="button secondary">更新可用配置</button></div>
+   <div class="simple-task-agent-actions">
+    <button id="task-source-compare" type="button" class="text-button" aria-haspopup="dialog" hidden>对比来源配置</button>
+    <button id="task-instruction-history" type="button" class="text-button" aria-haspopup="dialog" hidden>对比工作指令</button>
+    <button id="task-agent-configure" type="button" class="text-button" data-action="task-configure-agent">创建或配置智能体</button>
+   </div>
    <p id="create-error" class="inline-error" role="alert" tabindex="-1" hidden></p>
    <section id="task-submission-status" class="notice info" role="status" aria-live="polite" hidden></section>
   </div>
@@ -62,8 +189,22 @@
  </form>
 </dialog>
 <dialog id="confirm-dialog" aria-labelledby="confirm-title"><div class="dialog-head"><h2 id="confirm-title"></h2><button class="icon-button" data-close aria-label="关闭"><span data-icon="close"></span></button></div><div id="confirm-body"></div><p id="confirm-error" class="inline-error" role="alert" tabindex="-1" hidden></p><div class="dialog-foot"><button class="button secondary" data-close>返回</button><button id="confirm-submit" class="button primary">确认</button></div></dialog>
+<dialog id="turn-dialog" aria-labelledby="turn-title">
+  <header class="dialog-head">
+    <h2 id="turn-title">对话目录</h2>
+    <button type="button" class="icon-button" data-close aria-label="关闭对话目录"><span data-icon="close"></span></button>
+  </header>
+  <label class="turn-query"><span data-icon="search"></span><input type="search" id="turn-query" autofocus maxlength="200" aria-label="按轮次或提问查找" placeholder="输入轮次或提问内容" autocomplete="off" aria-controls="turn-options"></label>
+  <div class="turn-filters">
+    <p id="turn-count" role="status"></p>
+    <button type="button" class="text-button" id="turn-export-marked" hidden>导出匹配回复</button>
+    <button type="button" class="text-button" id="turn-marked" aria-pressed="false" aria-controls="turn-options">只看已标记回复</button>
+  </div>
+  <div id="turn-options"></div>
+  <div id="turn-empty" hidden><p>没有找到匹配的提问</p><button type="button" id="turn-clear" class="text-button">清空筛选</button></div>
+</dialog>
 <dialog id="command-dialog" class="command-dialog" aria-label="搜索与命令">
-  <div class="command-input"><span data-icon="search" aria-hidden="true"></span><input id="command-input" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-describedby="command-scope-note" placeholder="搜索任务、智能体、工作流、技能或资料…" maxlength="2000" autocomplete="off" aria-label="搜索当前空间的资源与命令"><button type="button" id="command-clear" class="icon-button" aria-label="清空搜索" title="清空搜索" hidden><span data-icon="close" aria-hidden="true"></span></button><button type="button" class="icon-button" data-close aria-label="关闭命令面板">Esc</button></div>
+  <div class="command-input"><span data-icon="search" aria-hidden="true"></span><input id="command-input" role="combobox" aria-controls="command-results" aria-autocomplete="list" aria-expanded="true" aria-describedby="command-scope-note" placeholder="搜索任务、智能体、工作流、技能或资料…" maxlength="2000" autocomplete="off" aria-label="搜索当前空间的资源与命令"><button type="button" id="command-clear" class="icon-button" aria-label="清空搜索" title="清空搜索" hidden><span data-icon="close" aria-hidden="true"></span></button><button type="button" class="icon-button" data-close aria-label="关闭命令面板">Esc</button></div>
   <div class="command-context">
     <div id="command-filters" class="command-filters" role="group" aria-label="按结果类型筛选" hidden>
       <button type="button" data-command-kind="all" aria-pressed="true">全部 <small aria-hidden="true">0</small></button>
@@ -74,51 +215,323 @@
       <button type="button" data-command-kind="library" aria-pressed="false">资料 <small aria-hidden="true">0</small></button>
       <button type="button" data-command-kind="commands" aria-pressed="false">命令 <small aria-hidden="true">0</small></button>
     </div>
-    <div class="command-status"><p id="command-summary" role="status" aria-live="polite" aria-atomic="true"></p><p id="command-scope-note">当前空间 · 任务与流程运行支持完整历史搜索；情节记忆请到知识库搜索。</p><div id="command-errors"></div></div>
+    <div class="command-status">
+      <p id="command-summary" role="status" aria-live="polite" aria-atomic="true"></p>
+      <p id="command-scope-note">搜索当前空间，包含已归档任务。情节记忆请到知识库查找。</p>
+      <div id="command-errors"></div>
+      <div class="command-history">
+        <button type="button" id="command-all-runs" class="text-button" hidden></button>
+        <button type="button" id="command-all-flows" class="text-button" hidden></button>
+      </div>
+    </div>
   </div>
   <div id="command-results" role="listbox" aria-label="命令与资源结果"></div>
   <div id="command-empty" class="command-empty" hidden>
     <span data-icon="search" aria-hidden="true"></span><h3 id="command-empty-title">没有找到匹配结果</h3><p id="command-empty-help">试试名称、标识，或缩短关键词。</p>
-    <div class="toolbar"><button type="button" id="command-reset-kind" class="button secondary" hidden>查看全部类型</button><button type="button" id="command-empty-clear" class="text-button">清空关键词</button></div>
+    <div class="toolbar"><button type="button" id="command-reset-kind" class="button secondary" hidden>查看全部类型</button><button type="button" id="command-guide" class="button secondary" hidden>查阅使用指南</button><button type="button" id="command-empty-clear" class="text-button">清空关键词</button></div>
   </div>
   <div class="command-foot"><span>↑ ↓ 选择 · ↵ 打开 · Esc 关闭</span><div id="command-pagination" class="command-pagination" hidden><span id="command-page"></span><button type="button" class="button secondary" id="command-prev" aria-label="上一组搜索结果">上一组</button><button type="button" class="button secondary" id="command-next" aria-label="下一组搜索结果">下一组</button></div></div>
 </dialog>
-<dialog id="help-dialog" aria-labelledby="help-title" aria-describedby="help-description">
-  <div class="dialog-head"><div><h2 id="help-title">使用指南</h2><p id="help-description">准备智能体，交办任务，跟进执行结果。</p></div><button type="button" class="icon-button" data-close aria-label="关闭使用指南"><span data-icon="close"></span></button></div>
-  <div class="help-body">
-    <div class="help-layout">
-      <section aria-labelledby="help-start-title"><h3 id="help-start-title">从一个任务开始</h3>
-        <ol class="help-list">
-          <li><div><strong>准备智能体</strong><p>设置名称、模型和工作指令。已有智能体时，可以直接开始任务。</p><a class="text-button" href="#/agents" data-close>管理智能体 →</a></div></li>
-          <li><div><strong>交代任务目标</strong><p>点击“新建任务”，选择智能体并填写目标。需要参考资料时，可关联知识库内容。</p><button type="button" class="text-button" data-action="help-new-task">新建任务 →</button></div></li>
-          <li><div><strong>查看结果与继续追问</strong><p>在运行记录中查看进展与回答。进入任务后，可以继续提问、查看执行记录或导出对话。</p><a class="text-button" href="#/runs" data-close>查看运行记录 →</a></div></li>
-        </ol>
-      </section>
-      <section aria-labelledby="help-shortcuts-title"><h3 id="help-shortcuts-title">键盘快捷键</h3>
-        <dl class="help-shortcuts">
-          <div><dt>搜索任务、资源与命令</dt><dd><kbd data-shortcut-modifier>Ctrl</kbd><kbd>K</kbd></dd></div>
-          <div><dt>打开使用指南<small>在输入框外使用</small></dt><dd><kbd>?</kbd></dd></div>
-          <div><dt>关闭弹窗或菜单<small>未保存内容按弹窗提示处理</small></dt><dd><kbd>Esc</kbd></dd></div>
-          <div><dt>任务对话中发送消息</dt><dd><kbd>Enter</kbd></dd></div>
-          <div><dt>任务对话中换行</dt><dd><kbd>Shift</kbd><kbd>Enter</kbd></dd></div>
-          <div><dt>工作流对话中发送消息</dt><dd><kbd data-shortcut-modifier>Ctrl</kbd><kbd>Enter</kbd></dd></div>
-        </dl>
-        <nav class="help-links" aria-label="更多使用入口"><h3>继续配置</h3><a class="text-button" href="#/library" data-close>添加知识与资料 →</a><a class="text-button" href="#/daily" data-close>配置每日任务 →</a><a class="text-button" href="#/workspaces" data-close>管理工作空间 →</a></nav>
-      </section>
+<dialog id="daily-transfer-dialog" aria-labelledby="daily-transfer-title" aria-describedby="daily-transfer-notice">
+  <div class="dialog-head">
+    <h2 id="daily-transfer-title">备份计划草稿</h2>
+    <button type="button" class="icon-button" id="daily-transfer-close" aria-label="关闭草稿备份" data-close>×</button>
+  </div>
+  <div id="daily-transfer-tools">
+    <input id="daily-transfer-file" type="file" accept=".json,application/json" hidden>
+    <button type="button" class="button secondary" id="daily-transfer-choose">从文件恢复</button>
+    <button type="button" class="text-button" id="daily-transfer-back" hidden>返回备份</button>
+    <button type="button" class="text-button" id="daily-transfer-refresh">重新核对</button>
+    <button type="button" class="text-button" id="daily-transfer-next" hidden>选择下一批</button>
+    <button type="button" class="text-button" id="daily-transfer-all">全选</button>
+  </div>
+  <p id="daily-transfer-notice"></p>
+  <div id="daily-transfer-panes">
+    <div id="daily-transfer-list" role="group" aria-label="选择计划草稿"></div>
+    <div id="daily-transfer-preview" role="region" tabindex="0" aria-label="计划草稿预览"></div>
+  </div>
+  <div class="dialog-foot">
+    <div id="daily-transfer-feedback">
+      <span role="status" id="daily-transfer-status"></span>
+      <span role="alert" tabindex="-1" id="daily-transfer-error"></span>
     </div>
-    <details class="help-technical"><summary>本地运行说明</summary><p>业务工具使用模拟实现。真实模型模式会使用所选模型服务及其登录态；开始任务后使用智能体的执行配置；具体写入在执行时授权。</p><p>服务仅监听本机。停止后使用相同数据目录重新启动，即可继续查看或恢复任务。</p><code>sh scripts/start.sh</code></details>
+    <button type="button" class="text-button" id="daily-transfer-undo" hidden>撤销本次恢复</button>
+    <button type="button" class="button primary" id="daily-transfer-done" hidden>返回每日任务</button>
+    <button type="button" class="button primary" id="daily-transfer-submit" disabled>下载备份</button>
+  </div>
+</dialog>
+<dialog id="daily-preview-dialog" aria-labelledby="daily-preview-title" aria-describedby="daily-preview-context">
+  <div class="dialog-head">
+    <div>
+      <h2 id="daily-preview-title">核对派发范围</h2>
+      <p id="daily-preview-context"></p>
+    </div>
+    <button type="button" id="daily-preview-close" class="button secondary" autofocus>关闭</button>
+  </div>
+  <div id="daily-preview-summary" role="status"></div>
+  <div id="daily-preview-notice" role="status" tabindex="-1" hidden></div>
+  <div id="daily-preview-items" tabindex="0" role="region" aria-label="整份计划的任务明细"></div>
+  <div class="dialog-foot">
+    <span id="daily-preview-hint"></span>
+    <button type="button" class="text-button" id="daily-preview-refresh">重新核对</button>
+    <button type="button" class="button primary" id="daily-preview-submit" hidden>确认派发</button>
+  </div>
+</dialog>
+<dialog id="daily-match-dialog" aria-labelledby="daily-match-title" aria-describedby="daily-match-context">
+  <div class="dialog-head">
+    <h2 id="daily-match-title">计划原文</h2>
+    <button type="button" id="daily-match-close" class="button secondary">关闭</button>
+  </div>
+  <div id="daily-match-change" role="status" hidden></div>
+  <div class="daily-match-toolbar">
+    <div class="daily-match-summary" role="status" aria-atomic="true">
+      <span id="daily-match-context"></span>
+      <span id="daily-match-position"></span>
+    </div>
+    <div class="daily-match-controls">
+      <button type="button" class="text-button" id="daily-match-previous" aria-controls="daily-match-text">上一处</button>
+      <button type="button" class="text-button" id="daily-match-next" aria-controls="daily-match-text">下一处</button>
+    </div>
+  </div>
+  <div id="daily-match-text" role="region" aria-labelledby="daily-match-context" aria-describedby="daily-match-hint" tabindex="0" autofocus></div>
+  <div class="dialog-foot">
+    <span id="daily-match-hint">在正文按 Enter 查看下一处，按 Shift + Enter 查看上一处。</span>
+    <button type="button" class="button primary" id="daily-match-show">在计划中查看</button>
+  </div>
+</dialog>
+<dialog id="daily-progress-dialog" aria-labelledby="daily-progress-title">
+  <div class="dialog-head">
+    <h2 id="daily-progress-title">任务进展</h2>
+    <span id="daily-progress-date"></span>
+    <button class="text-button" type="button" aria-haspopup="dialog" id="daily-progress-report">进展报告</button>
+    <button class="text-button" type="button" id="daily-progress-refresh">刷新进展</button>
+    <button class="icon-button" type="button" aria-label="关闭任务进展" id="daily-progress-close"><span data-icon="close"></span></button>
+  </div>
+  <div class="daily-progress-tools">
+    <div class="daily-progress-search">
+      <label class="filter-input"><span data-icon="search"></span><input type="search" autofocus maxlength="200" id="daily-progress-query" placeholder="搜索目标、名称、编号或智能体" aria-label="搜索目标、名称、编号、状态或智能体" autocomplete="off"></label>
+      <select id="daily-progress-source" data-no-picker aria-label="按任务来源或变化筛选">
+        <option value="all">全部来源</option>
+        <option value="dispatched">已派发</option>
+        <option value="reused">复用待办</option>
+        <option value="pending">生成时待办</option>
+        <option value="changed">待办状态已变化</option>
+      </select>
+      <button class="text-button" type="button" id="daily-progress-clear">清除条件</button>
+    </div>
+    <div id="daily-progress-filters" class="daily-plan-filters" role="group" aria-label="按当前任务状态筛选"></div>
+  </div>
+  <div id="daily-progress-notice" role="status" hidden></div>
+  <div id="daily-progress-results" role="region" aria-label="任务进展列表" tabindex="-1"></div>
+  <div class="dialog-foot">
+    <small id="daily-progress-count" role="status"></small>
+    <nav id="daily-progress-pager" aria-label="任务进展分页">
+      <button type="button" id="daily-progress-prev" class="button secondary">上一页</button>
+      <small id="daily-progress-page"></small>
+      <button type="button" id="daily-progress-next" class="button secondary">下一页</button>
+    </nav>
+  </div>
+</dialog>
+<dialog id="daily-report-dialog" aria-labelledby="daily-report-title">
+  <div class="dialog-head">
+    <h2 id="daily-report-title">进展报告</h2>
+    <small>按计划日期统计，最多 31 天</small>
+    <button class="icon-button" type="button" aria-label="关闭进展报告" id="daily-report-close"><span data-icon="close"></span></button>
+  </div>
+  <div class="daily-report-dates">
+    <select id="daily-report-range" data-no-picker aria-label="选择报告范围" autofocus>
+      <option value="day">所选日</option>
+      <option value="week" selected>近 7 天</option>
+      <option value="month">近 30 天</option>
+      <option value="custom">自选日期</option>
+    </select>
+    <label>从<input type="date" min="0001-01-01" max="9999-12-31" id="daily-report-start" aria-label="报告开始日期" autocomplete="off"></label>
+    <label>至<input type="date" min="0001-01-01" max="9999-12-31" id="daily-report-end" aria-label="报告结束日期" autocomplete="off"></label>
+    <button type="button" id="daily-report-refresh" class="button secondary">刷新报告</button>
+  </div>
+  <div class="daily-report-options">
+    <label><input type="checkbox" id="daily-report-pending">含其他待办</label>
+    <label><input type="checkbox" id="daily-report-detail" aria-describedby="daily-report-hint">附任务内容</label>
+    <button id="daily-report-view" type="button" class="text-button" aria-controls="daily-report-table daily-report-preview" hidden>查看原文</button>
+    <select id="daily-report-format" aria-label="报告格式" data-no-picker>
+      <option value="text">纯文本</option>
+      <option value="csv">CSV 表格</option>
+    </select>
+  </div>
+  <div id="daily-report-summary" role="status" hidden>
+    <span><b id="daily-report-plans"></b> 份计划</span>
+    <span><b id="daily-report-items"></b> 个计划条目</span>
+    <span><b id="daily-report-tasks"></b> 个任务</span>
+    <small id="daily-report-dedup">跨日任务已去重</small>
+    <nav id="daily-report-pager" aria-label="报告表格分页" hidden>
+      <button id="daily-report-prev" class="icon-button" type="button" aria-label="上一页"><span data-icon="arrow"></span></button>
+      <span id="daily-report-page"></span>
+      <button id="daily-report-next" class="icon-button" type="button" aria-label="下一页"><span data-icon="arrow"></span></button>
+    </nav>
+  </div>
+  <p id="daily-report-notice" role="status" hidden></p>
+  <div id="daily-report-table" role="region" aria-label="CSV 表格预览，可横向滚动，使用 Page Up 或 Page Down 翻页" tabindex="0" hidden></div>
+  <textarea id="daily-report-preview" readonly spellcheck="false" aria-label="进展报告预览"></textarea>
+  <small id="daily-report-hint">默认仅统计数量。附上内容会包含目标、名称、智能体和受阻原因。</small>
+  <div class="dialog-foot">
+    <span id="daily-report-status" role="status"></span>
+    <button type="button" class="button secondary" id="daily-report-copy" disabled>复制报告</button>
+    <button type="button" class="button primary" id="daily-report-download" disabled>下载报告</button>
+  </div>
+</dialog>
+<dialog id="daily-history-dialog" aria-labelledby="daily-history-title">
+  <div class="dialog-head">
+    <h2 id="daily-history-title">计划历史</h2>
+    <div class="daily-history-mode" role="group" aria-label="查找范围">
+      <button type="button" id="daily-history-recent" aria-pressed="true">近期计划</button>
+      <button type="button" id="daily-history-archive" aria-pressed="false">全部历史</button>
+    </div>
+    <button class="icon-button" type="button" aria-label="关闭计划历史" data-close><span data-icon="close"></span></button>
+  </div>
+  <div class="daily-history-tools">
+    <label class="filter-input"><span data-icon="search"></span><input type="search" maxlength="200" id="daily-history-query" placeholder="搜索日期、任务目标、智能体或受阻原因" aria-label="搜索日期、任务目标、智能体或受阻原因" autocomplete="off"></label>
+    <div id="daily-history-dates" hidden>
+      <label>从<input type="date" id="daily-history-start" aria-label="起始日期" min="0001-01-01" max="9999-12-31" autocomplete="off"></label>
+      <label>至<input type="date" id="daily-history-end" aria-label="结束日期" min="0001-01-01" max="9999-12-31" autocomplete="off"></label>
+      <button type="button" id="daily-history-reset" class="text-button">清除条件</button>
+    </div>
+    <div class="daily-history-stats">
+      <div id="daily-history-filters" role="group" aria-label="按计划状态查看"></div>
+      <p class="field-help" id="daily-history-count" role="status"></p>
+    </div>
+  </div>
+  <div id="daily-history-results" role="region" aria-label="计划搜索结果" tabindex="-1"></div>
+  <div class="dialog-foot">
+    <small id="daily-history-note">最近 60 份计划，另含更早仍在处理或派发中断的计划。</small>
+    <nav id="daily-history-pager" aria-label="计划历史分页" hidden>
+      <button type="button" id="daily-history-refresh" class="text-button">刷新结果</button>
+      <button type="button" id="daily-history-prev" class="button secondary">上一页</button>
+      <small id="daily-history-page"></small>
+      <button type="button" id="daily-history-next" class="button secondary">下一页</button>
+    </nav>
+    <button class="button secondary" type="button" data-close>关闭</button>
+  </div>
+</dialog>
+<dialog id="run-batch-dialog" aria-labelledby="run-batch-title" aria-describedby="run-batch-summary">
+  <div class="dialog-head"><h2 id="run-batch-title" tabindex="-1">批量整理</h2><button type="button" class="icon-button" data-close aria-label="关闭批量整理"><span data-icon="close"></span></button></div>
+  <div id="run-batch-body" tabindex="0" role="region" aria-labelledby="run-batch-title">
+    <p id="run-batch-summary" role="status"></p>
+    <p id="run-batch-error" role="alert" hidden></p>
+    <ul id="run-batch-items"></ul>
+  </div>
+  <div class="dialog-foot"></div>
+</dialog>
+<dialog class="structured-dialog" id="reply-library-dialog" aria-labelledby="reply-library-title"></dialog>
+<dialog class="structured-dialog" id="reply-inbox-dialog" aria-labelledby="reply-inbox-title"></dialog>
+<dialog class="structured-dialog" id="reply-quote-dialog" aria-labelledby="reply-quote-title"></dialog>
+<dialog class="structured-dialog" id="draft-inbox-dialog" aria-labelledby="draft-inbox-title"></dialog>
+<dialog class="structured-dialog" id="task-reminders-dialog" aria-labelledby="reminder-heading"></dialog>
+<dialog class="structured-dialog" id="task-shelf-dialog" aria-labelledby="task-shelf-title"></dialog>
+<dialog class="structured-dialog" id="task-queue-dialog" aria-labelledby="task-queue-title"></dialog>
+<dialog class="structured-dialog" id="prompt-dialog" aria-labelledby="prompt-heading"></dialog>
+<dialog class="structured-dialog" id="text-import-dialog" aria-labelledby="text-import-heading"></dialog>
+<dialog id="run-presets-dialog" aria-labelledby="run-presets-title">
+  <div class="dialog-head"><h2 id="run-presets-title" tabindex="-1">常用筛选</h2><button type="button" class="icon-button" data-close aria-label="关闭常用筛选"><span data-icon="close"></span></button></div>
+  <form id="run-presets-form" novalidate>
+    <div class="run-presets-body">
+      <p id="run-presets-error" class="inline-error" role="alert" tabindex="-1" hidden></p>
+      <div id="run-presets-content"></div>
+    </div>
+    <div class="dialog-foot"></div>
+  </form>
+</dialog>
+<dialog id="help-dialog" aria-labelledby="help-title" aria-describedby="help-description">
+  <div class="dialog-head">
+    <h2 id="help-title">使用指南</h2>
+    <div class="help-query">
+      <span data-icon="search" aria-hidden="true"></span>
+      <input type="search" id="help-search" autofocus autocomplete="off" maxlength="160" aria-label="搜索使用指南" aria-controls="help-results" placeholder="搜索操作、问题或快捷键">
+      <button type="button" id="help-clear" class="icon-button" aria-label="清空指南搜索" title="清空搜索" hidden><span data-icon="close"></span></button>
+    </div>
+    <button type="button" class="icon-button" data-close aria-label="关闭使用指南"><span data-icon="close"></span></button>
+  </div>
+  <p class="sr-only" id="help-description">使用方向键选择主题或搜索结果，按 Enter 阅读。搜索仅在本地指南中进行。</p>
+  <div class="help-body">
+    <button id="help-back" type="button" class="text-button" hidden><span data-icon="arrow"></span>返回搜索结果</button>
+    <div id="help-browse">
+      <button type="button" class="text-button" id="help-topics-toggle" aria-expanded="false" aria-controls="help-topics"><span data-icon="list"></span><span id="help-topic-label">全部主题</span><span data-icon="chevron"></span></button>
+      <nav id="help-topics" aria-label="指南主题"></nav>
+      <div id="help-reading" tabindex="0" role="region" aria-label="指南正文">
+        <div id="help-pages"></div>
+        <section data-help-page="shortcuts" aria-labelledby="help-shortcuts-title" hidden>
+          <h3 id="help-shortcuts-title" tabindex="-1">键盘快捷键</h3>
+          <dl class="help-shortcuts">
+            <div><dt>搜索任务、资源与命令</dt><dd><kbd data-shortcut-modifier>Ctrl</kbd><kbd>K</kbd></dd></div>
+            <div><dt>打开使用指南<small>在输入框外使用</small></dt><dd><kbd>?</kbd></dd></div>
+            <div><dt>在左侧导航中移动<small>按 Enter 打开所选页面</small></dt><dd><kbd>↑</kbd><kbd>↓</kbd></dd></div>
+            <div><dt>定位首个或末个导航入口</dt><dd><kbd>Home</kbd><kbd>End</kbd></dd></div>
+            <div><dt>关闭弹窗或菜单<small>未保存内容按弹窗提示处理</small></dt><dd><kbd>Esc</kbd></dd></div>
+            <div><dt>任务对话中发送消息</dt><dd><kbd>Enter</kbd></dd></div>
+            <div><dt>任务对话中换行</dt><dd><kbd>Shift</kbd><kbd>Enter</kbd></dd></div>
+            <div><dt>工作流对话中发送消息</dt><dd><kbd data-shortcut-modifier>Ctrl</kbd><kbd>Enter</kbd></dd></div>
+            <div><dt>查找对话时切换匹配<small>按住 Shift 可回到上一处</small></dt><dd><kbd>Enter</kbd></dd></div>
+          </dl>
+        </section>
+      </div>
+    </div>
+    <div id="help-results" hidden>
+      <div class="help-matches"><p id="help-count" role="status"></p><span>↑ ↓ 选择 · Enter 阅读</span></div>
+      <div id="help-hits"></div>
+    </div>
   </div>
 </dialog>
 <div id="run-announcement" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
-<dialog id="task-opening-dialog" aria-labelledby="task-opening-title" aria-describedby="task-opening-status">
+<dialog id="task-opening-dialog" class="structured-dialog" aria-labelledby="task-opening-title" aria-describedby="task-opening-status task-opening-note">
+ <div class="structured-dialog-form">
   <div class="dialog-head"><h2 id="task-opening-title">正在准备任务</h2></div>
-  <p id="task-opening-status" role="status" aria-live="polite">正在读取智能体配置与已保存的任务设置。尚未开始执行，可以取消等待。</p>
+  <p id="task-opening-status" role="status" aria-live="polite" tabindex="0"></p>
+  <p id="task-opening-note"></p>
   <div class="dialog-foot"><button type="button" class="button secondary" data-task-opening-cancel>取消</button><button type="button" id="task-opening-retry" class="button primary" hidden>重新读取</button></div>
+ </div>
 </dialog>
 <dialog id="workspace-switch-dialog" aria-labelledby="workspace-switch-title" aria-describedby="workspace-switch-target workspace-switch-current workspace-switch-status">
   <div class="dialog-head"><h2 id="workspace-switch-title">正在打开工作空间</h2></div>
   <div class="workspace-switch-body"><p id="workspace-switch-target" class="workspace-switch-target"></p><p id="workspace-switch-current" class="field-help"></p><p id="workspace-switch-status" role="status" aria-live="polite"></p></div>
   <div class="dialog-foot"><button type="button" id="workspace-switch-cancel" class="button secondary">取消切换</button><button type="button" id="workspace-switch-retry" class="button primary" hidden>重新打开</button></div>
+</dialog>
+<dialog id="instruction-history-dialog" aria-labelledby="instruction-title" aria-describedby="instruction-context">
+ <header class="dialog-head">
+  <div><h2 id="instruction-title">工作指令历史</h2><p id="instruction-context"></p></div>
+  <button id="instruction-close" type="button" class="button secondary" autofocus>关闭</button>
+ </header>
+ <div id="instruction-notice"><span id="instruction-status" role="status"></span>
+  <button id="instruction-retry" type="button" class="text-button" hidden>重新读取</button>
+ </div>
+ <div id="instruction-body" hidden>
+  <aside id="instruction-list" aria-label="历史配置版本">
+   <div id="instruction-versions" role="tablist" aria-label="选择旧版" aria-orientation="vertical"></div>
+   <button type="button" id="instruction-more" class="text-button" hidden>加载更早版本</button>
+  </aside>
+  <section id="instruction-panel">
+   <div id="instruction-config" role="region" aria-label="智能体、运行方式与领域" tabindex="0" hidden></div>
+   <div id="instruction-controls">
+    <span id="instruction-position" data-difference-position role="status"></span>
+    <div><button id="instruction-previous" type="button" class="text-button">上一处</button>
+     <button id="instruction-next" type="button" class="text-button">下一处</button></div>
+   </div>
+   <p id="instruction-empty" role="status" hidden></p>
+   <div id="instruction-fields">
+    <section class="message-history-field">
+     <div><h3 id="instruction-before-label"></h3><button type="button" class="text-button" data-instruction-copy="before" aria-label="复制旧版指令">复制</button></div>
+     <pre id="instruction-before-text" class="message-history-text" role="region" aria-labelledby="instruction-before-label" tabindex="0"></pre>
+    </section>
+    <section class="message-history-field">
+     <div><h3 id="instruction-after-label"></h3><button type="button" class="text-button" data-instruction-copy="after" aria-label="复制当前指令">复制</button></div>
+     <pre id="instruction-after-text" class="message-history-text" role="region" aria-labelledby="instruction-after-label" tabindex="0"></pre>
+    </section>
+   </div>
+  </section>
+ </div>
+ <footer id="instruction-footer" hidden><p id="instruction-note"></p>
+  <button id="instruction-expand-config" type="button" class="button secondary" aria-expanded="false" aria-controls="instruction-config" hidden>展开配置</button>
+  <button id="instruction-fork" type="button" class="button primary" aria-haspopup="dialog" aria-describedby="instruction-note" hidden>用指令新建智能体</button>
+  <button id="instruction-use" type="button" class="button primary" hidden>带入编辑器</button>
+ </footer>
 </dialog>
 <dialog id="agent-opening-dialog" aria-labelledby="agent-opening-title" aria-describedby="agent-opening-status">
   <div class="dialog-head"><h2 id="agent-opening-title">正在读取智能体配置</h2></div>
@@ -140,7 +553,7 @@
 <div class="form-grid" id="agent-runtime-options"><label for="agent-timeout">模型超时（秒）<input id="agent-timeout" type="number" min="0" max="180" step="any" value="60" required></label><label for="agent-attempts">输出修复上限<select id="agent-attempts"><option value="1">1 次</option><option value="2" selected>2 次</option><option value="3">3 次</option></select></label></div>
 <label id="agent-effort-label" for="agent-effort">推理强度<select id="agent-effort"></select></label>
 <div id="agent-execution-mode" class="field-help" hidden><p>此智能体沿用历史执行配置，可继续使用。切换为通用配置后，可按工作指令处理不同任务。</p><button type="button" class="text-button" data-agent-general-execution>切换为通用执行配置</button></div>
-<label for="agent-prompt">执行方式与工作指令<textarea id="agent-prompt" name="agent_prompt" rows="5" maxlength="8000" required placeholder="自由描述角色、执行步骤、输出形式与要求"></textarea></label><p class="field-help">Prompt 与启用的 Skill 将进入规划上下文；任务范围、业务授权和验收规则仍独立生效。</p>
+<label for="agent-prompt">执行方式与工作指令<textarea id="agent-prompt" name="agent_prompt" aria-describedby="agent-prompt-guidance" rows="5" maxlength="8000" required placeholder="描述角色、执行步骤和输出要求"></textarea></label><p class="field-help" id="agent-prompt-guidance">写明要做什么、怎样处理缺失信息，以及结果应包含哪些内容。任务范围、业务授权和验收规则仍独立生效。</p>
 <section class="agent-extension agent-identity-fields" aria-labelledby="role-identity-title">
 <h3 id="role-identity-title">角色与业务领域</h3>
 <label for="agent-role">岗位角色<input id="agent-role" required maxlength="100" placeholder="例如：客户服务专家"></label>
@@ -151,6 +564,7 @@
 <label for="agent-domain-name">领域名称<input id="agent-domain-name" maxlength="80" placeholder="例如：客户服务、产品研究"></label>
 <label for="agent-domain-description">领域用途<textarea id="agent-domain-description" rows="2" maxlength="1000" placeholder="说明业务范围、要处理的问题和期望结果"></textarea></label>
 <label for="agent-domain-method">工作方式（选填）<textarea id="agent-domain-method" rows="4" maxlength="4000" placeholder="例如：先梳理问题，再核对资料，按优先级输出建议"></textarea></label><p class="field-help">自由描述处理方法与输出要求。新领域可被多个智能体复用，执行模板单独配置。</p>
+<div id="agent-domain-recovery" class="directory-recovery" role="status" tabindex="-1" hidden></div>
 <div class="toolbar"><button type="button" class="button secondary" id="agent-domain-cancel">取消新建</button><button type="button" class="button primary" id="agent-domain-create">创建并选用</button></div>
 </fieldset></section>
 <section class="agent-extension" aria-labelledby="role-duties-title"><div class="mini-heading"><h3 id="role-duties-title">职责与交付物</h3><button type="button" class="button secondary" data-action="add-agent-duty">添加职责</button></div><p class="field-help">按需细化职责、交付内容和结果检查要求。普通任务会按实际目标执行。</p><div id="agent-duties"></div></section>
@@ -163,10 +577,10 @@
 <p id="agent-draft-status" class="field-help" role="status" aria-live="polite" hidden></p>
 <div class="dialog-foot"><button type="button" class="button secondary" data-close>取消</button><button type="button" class="text-button" id="agent-keep-draft">保留草稿并关闭</button><button type="submit" class="button primary" id="agent-save">保存 Agent</button></div>
 </form></dialog>
-<dialog id="domain-dialog" class="structured-dialog" aria-labelledby="domain-dialog-title"><form id="domain-form" class="structured-dialog-form" novalidate><div class="dialog-head"><h2 id="domain-dialog-title">新建处理领域</h2><button type="button" class="icon-button" data-close aria-label="关闭领域配置">×</button></div><div class="dialog-body"><p class="field-help">保存在当前工作空间，可供多个智能体复用。</p><label for="domain-name">领域名称<input id="domain-name" required maxlength="80" autocomplete="off" placeholder="例如：客户服务、产品研究"></label><label for="domain-description">用途说明（选填）<textarea id="domain-description" rows="4" maxlength="1000" placeholder="说明业务范围、要处理的问题和期望结果"></textarea></label><label for="domain-method">工作方式（选填）<textarea id="domain-method" rows="5" maxlength="4000" aria-describedby="domain-method-help" placeholder="描述处理步骤、采用的方法和输出要求，例如：收集问题 → 比较证据 → 给出结论与下一步"></textarea></label><p id="domain-method-help" class="field-help"></p><p id="domain-error" class="inline-error" role="alert" tabindex="-1" hidden></p></div><div class="dialog-foot"><button type="button" class="button secondary" data-close>取消</button><button type="submit" class="button primary" id="domain-save">创建领域</button></div></form></dialog>
+<dialog id="domain-dialog" class="structured-dialog" aria-labelledby="domain-dialog-title"><form id="domain-form" class="structured-dialog-form" novalidate><div class="dialog-head"><h2 id="domain-dialog-title">新建处理领域</h2><button type="button" class="icon-button" data-close aria-label="关闭领域配置">×</button></div><div class="dialog-body"><p class="field-help">保存在当前工作空间，可供多个智能体复用。</p><label for="domain-name">领域名称<input id="domain-name" required maxlength="80" autocomplete="off" placeholder="例如：客户服务、产品研究"></label><label for="domain-description">用途说明（选填）<textarea id="domain-description" rows="4" maxlength="1000" placeholder="说明业务范围、要处理的问题和期望结果"></textarea></label><label for="domain-method">工作方式（选填）<textarea id="domain-method" rows="5" maxlength="4000" aria-describedby="domain-method-help" placeholder="描述处理步骤、采用的方法和输出要求，例如：收集问题 → 比较证据 → 给出结论与下一步"></textarea></label><p id="domain-method-help" class="field-help"></p><div id="domain-draft-status" class="directory-draft-status" role="status" tabindex="-1"></div><div id="domain-recovery" class="directory-recovery" role="status" tabindex="-1" hidden></div><p id="domain-error" class="inline-error" role="alert" tabindex="-1" hidden></p></div><div class="dialog-foot"><button type="button" class="button secondary" data-close>取消</button><button type="button" class="text-button directory-keep" aria-describedby="domain-draft-status" id="domain-keep-draft" disabled>保留草稿并关闭</button><button type="submit" id="domain-save" class="button primary">创建领域</button></div></form></dialog>
 <dialog id="agent-compile-dialog" class="wide-dialog" aria-labelledby="inspection-title"><div class="dialog-head"><div><p class="eyebrow">COMPILED AGENT</p><h2 id="inspection-title">岗位编译检查</h2></div><button type="button" class="icon-button" data-close aria-label="关闭">×</button></div><p id="agent-compile-status" role="status"></p><pre id="agent-compile-output" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:65vh;overflow:auto"></pre><div class="dialog-foot"><button type="button" class="button secondary" data-close>关闭</button></div></dialog>
-<dialog id="asset-dialog" aria-labelledby="asset-title"><form id="asset-form"><div class="dialog-head"><h2 id="asset-title">新增资料</h2><button type="button" class="icon-button" data-close aria-label="关闭">×</button></div><p class="field-help">资料先保存为草稿，经审核发布后才供任务检索。偏好仅对当前用户可见。</p><label for="asset-kind">资料类型<select id="asset-kind"><option value="KNOWLEDGE">项目知识</option><option value="PREFERENCE">私有偏好</option><option value="MEMORY">工作记忆</option><option value="CAPABILITY">能力方法</option></select></label><label for="asset-name">标题<input id="asset-name" required maxlength="200"></label><label for="asset-content">正文 / 偏好 JSON<textarea id="asset-content" rows="8" required maxlength="20000" aria-describedby="asset-content-help"></textarea></label><p class="field-help" id="asset-content-help">知识填写文本。偏好示例：{"report_title_prefix":"评估：","report_style":"concise","language":"zh"}。</p><label class="asset-visibility-field">可见范围<select id="asset-visibility"><option value="PROJECT">本空间共享</option><option value="PRIVATE">仅本人</option></select></label><details id="asset-advanced" class="asset-advanced"><summary>来源与有效期 <small>使用默认值，可按需调整</small></summary><div class="asset-advanced-body"><label>来源版本<input id="asset-source-version" value="1" required maxlength="1000"></label><div class="form-grid"><label>生效时间<input id="asset-start" type="datetime-local" required></label><label>失效时间<input id="asset-end" type="datetime-local" required></label></div><label for="asset-source">来源标识<input id="asset-source" value="local:curated" required maxlength="1000"></label></div></details><p id="asset-draft-status" class="field-help" role="status" hidden></p><section id="asset-save-recovery" class="resource-feedback asset-save-recovery" tabindex="-1" role="status" hidden></section><p id="asset-error" role="alert" tabindex="-1" class="inline-error" hidden></p><div class="dialog-foot"><button type="button" class="button secondary" data-close>取消</button><button type="button" id="asset-keep-draft" class="button secondary">保留编辑并关闭</button><button type="submit" id="asset-save" class="button primary">保存草稿</button></div></form></dialog>
-<dialog id="workspace-dialog" aria-labelledby="workspace-dialog-title"><form id="workspace-form"><div class="dialog-head"><div><p class="eyebrow">WORKSPACE</p><h2 id="workspace-dialog-title">创建工作空间</h2></div><button type="button" class="icon-button" data-close aria-label="关闭">×</button></div><p class="field-help">空间分别保存 Agent、任务、知识和记忆。业务与场景用于说明用途；项目标识创建后固定。</p><label for="workspace-name">空间名称<input id="workspace-name" maxlength="80" required></label><div class="form-grid"><label for="workspace-business">所属业务<input id="workspace-business" maxlength="120" required placeholder="例如：交易业务"></label><label for="workspace-scenario">使用场景<input id="workspace-scenario" maxlength="200" required placeholder="例如：发布评估"></label></div><label for="workspace-description">空间说明<textarea id="workspace-description" rows="3" maxlength="1000"></textarea></label><p id="workspace-error" class="inline-error" role="alert" tabindex="-1" hidden></p><div class="dialog-foot"><button type="button" class="button secondary" data-close>取消</button><button type="submit" id="workspace-save" class="button primary">保存工作空间</button></div></form></dialog>
+<dialog id="asset-dialog" aria-labelledby="asset-title"><form id="asset-form"><div class="dialog-head"><h2 id="asset-title">新增资料</h2><button type="button" class="icon-button" data-close aria-label="关闭">×</button></div><p class="field-help">资料先保存为草稿，经审核发布后才供任务检索。偏好仅对当前用户可见。</p><label for="asset-kind">资料类型<select id="asset-kind"><option value="KNOWLEDGE">项目知识</option><option value="PREFERENCE">私有偏好</option><option value="MEMORY">工作记忆</option><option value="CAPABILITY">能力方法</option></select></label><label for="asset-name">标题<input id="asset-name" required maxlength="200"></label><label for="asset-content">正文 / 偏好 JSON<textarea id="asset-content" rows="8" required maxlength="20000" aria-describedby="asset-content-help"></textarea></label><p class="field-help" id="asset-content-help">知识填写文本。偏好示例：{"report_title_prefix":"评估：","report_style":"concise","language":"zh"}。</p><label class="asset-visibility-field">可见范围<select id="asset-visibility"><option value="PROJECT">本空间共享</option><option value="PRIVATE">仅本人</option></select></label><details id="asset-advanced" class="asset-advanced"><summary>来源与有效期 <small>使用默认值，可按需调整</small></summary><div class="asset-advanced-body"><label>来源版本<input id="asset-source-version" value="1" required maxlength="1000"></label><div class="form-grid"><label>生效时间<input id="asset-start" type="datetime-local" required></label><label>失效时间<input id="asset-end" type="datetime-local" required></label></div><label for="asset-source">来源标识<input id="asset-source" value="local:curated" required maxlength="1000"></label></div></details><p id="asset-draft-status" class="field-help" role="status" hidden></p><section id="asset-save-recovery" class="resource-feedback asset-save-recovery" tabindex="-1" role="status" hidden></section><p id="asset-error" role="alert" tabindex="-1" class="inline-error" hidden></p><div class="dialog-foot"><button type="button" class="button secondary" data-close>取消</button><button type="button" id="asset-keep-draft" class="button secondary">保留编辑并关闭</button><button type="button" class="button secondary" id="asset-compare" aria-haspopup="dialog" hidden>核对改动</button><button type="submit" id="asset-save" class="button primary">保存草稿</button></div></form></dialog>
+<dialog id="workspace-dialog" aria-labelledby="workspace-dialog-title"><form id="workspace-form"><div class="dialog-head"><div><p class="eyebrow">WORKSPACE</p><h2 id="workspace-dialog-title">创建工作空间</h2></div><button type="button" class="icon-button" data-close aria-label="关闭">×</button></div><p class="field-help">空间分别保存 Agent、任务、知识和记忆。业务与场景用于说明用途；项目标识创建后固定。</p><label for="workspace-name">空间名称<input id="workspace-name" maxlength="80" required></label><div class="form-grid"><label for="workspace-business">所属业务<input id="workspace-business" maxlength="120" required placeholder="例如：交易业务"></label><label for="workspace-scenario">使用场景<input id="workspace-scenario" maxlength="200" required placeholder="例如：发布评估"></label></div><label for="workspace-description">空间说明<textarea id="workspace-description" rows="3" maxlength="1000"></textarea></label><div id="workspace-draft-status" class="directory-draft-status" role="status" tabindex="-1"></div><div id="workspace-recovery" class="directory-recovery" role="status" tabindex="-1" hidden></div><p id="workspace-error" class="inline-error" role="alert" tabindex="-1" hidden></p><div class="dialog-foot"><button type="button" class="button secondary" data-close>取消</button><button type="button" class="text-button directory-keep" aria-describedby="workspace-draft-status" id="workspace-keep-draft" disabled>保留草稿并关闭</button><button type="submit" id="workspace-save" class="button primary">保存工作空间</button></div></form></dialog>
 <dialog id="flow-editor-dialog" class="agent-dialog" aria-labelledby="flow-editor-title"><form id="flow-editor-form"><div class="dialog-head"><h2 id="flow-editor-title">创建工作流</h2><button type="button" class="icon-button" data-close aria-label="关闭">×</button></div><details id="flow-metadata" open><summary>基本信息</summary><div class="flow-metadata-fields"><label>流程名称<input id="flow-name" required maxlength="100"></label><label>说明<textarea id="flow-description" rows="2" maxlength="1000"></textarea></label></div></details><div class="flow-designer-toolbar"><div><strong>流程画布</strong><small>点击节点配置 · 点击输出端口，再点目标输入端口连线</small></div><div class="toolbar"><button type="button" class="button secondary" data-add-flow-node>＋ Agent 节点</button><button type="button" class="button secondary" data-flow-branch>添加互斥分支</button><details class="flow-tools-more"><summary class="button secondary">画布工具</summary><div class="flow-tools-more-body"><button type="button" class="button secondary" data-flow-fit>适应画布</button><button type="button" class="button secondary" data-flow-rag-template>RAG 模板</button></div></details></div></div><div class="flow-designer"><div class="flow-canvas-viewport"><div id="flow-canvas" class="flow-canvas" aria-label="可视化工作流画布"></div></div><aside id="flow-inspector" class="flow-inspector" aria-label="节点配置"></aside></div><p id="flow-designer-status" class="field-help" role="status"></p><p id="flow-draft-status" class="field-help" role="status"></p><section id="flow-save-recovery" class="flow-save-recovery" tabindex="-1" aria-label="工作流保存核对" hidden></section><p id="flow-editor-error" class="inline-error" role="alert" hidden></p><div class="dialog-foot"><button type="button" class="button secondary" data-close>取消</button><button type="button" class="button secondary" id="flow-keep-draft">保留草稿并关闭</button><button type="submit" class="button primary">保存工作流</button></div></form></dialog>
 <dialog id="flow-chat-dialog" class="agent-dialog" aria-labelledby="flow-chat-title">
   <div class="dialog-head flow-chat-head"><h2 id="flow-chat-title">与智能体一起设计流程</h2><button type="button" class="icon-button" data-close aria-label="关闭对话">×</button></div>
@@ -188,5 +602,75 @@
 </dialog>
 <dialog id="flow-start-dialog" aria-labelledby="flow-start-title"><form id="flow-start-form"><div class="dialog-head"><h2 id="flow-start-title">运行工作流</h2><button type="button" class="icon-button" data-close aria-label="关闭">×</button></div><div id="flow-start-summary"></div><div id="flow-start-options"><p id="flow-start-fields-help" class="field-help" hidden></p><label>变更编号<input id="flow-change" maxlength="100" required value="change-demo-001" placeholder="例如 change-demo-001" pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,99}" title="变更编号以英文字母或数字开头，仅使用英文字母、数字、点、下划线或短横线。" aria-describedby="flow-change-help"><small id="flow-change-help" class="field-help">填写本次业务操作对应的变更记录编号。</small></label><label class="check-label"><input type="checkbox" id="flow-grant"><span>授予本次流程中写节点创建草稿的权限<small>仅限本空间、上述变更；每个节点会保留结果与来源。未授权将停在具体写入提案。</small></span></label><label class="check-label" id="flow-live-consent"><input type="checkbox" id="flow-consent"><span>允许将本次任务、上游结果及授权范围内的知识、记忆和经验发送到节点使用的模型服务。</span></label><label class="check-label" id="flow-mcp-consent-label"><input type="checkbox" id="flow-mcp-consent"><span>允许节点使用已登记的只读 MCP 代理。</span></label><details><summary>模拟故障注入</summary><p class="field-help">仅用于验证恢复；对话提案不能设置故障或授权。</p><div id="flow-scenarios"></div></details></div><div id="flow-start-review"></div><p id="flow-start-storage" class="field-help" role="status" hidden></p><section id="flow-start-recovery" class="flow-save-recovery" tabindex="-1" aria-label="工作流启动核对" hidden></section><p id="flow-start-error" class="inline-error" role="alert" hidden></p><div class="dialog-foot"><button type="button" class="button secondary" data-close>取消</button><button type="submit" class="button primary">创建运行并执行</button></div></form></dialog>
 <dialog id="skill-editor-dialog" class="skill-editor-dialog" aria-labelledby="skill-editor-title"><form id="skill-editor-form"><div class="dialog-head"><div><p class="eyebrow">AGENT SKILLS / SKILL.md</p><h2 id="skill-editor-title">创建 Skill</h2></div><button type="button" class="icon-button" data-close aria-label="关闭 Skill 编辑器">×</button></div><div class="skill-meta-row"><label>Skill 目录名称<input id="skill-folder" required maxlength="64" placeholder="release-evidence-review"></label><label>查看版本<select id="skill-version"><option>未保存</option></select></label><span id="skill-editor-status" class="pill">未保存</span></div><p class="field-help">SKILL.md 包含 YAML name、description 与 Markdown 正文。references/、scripts/、assets/ 按需保留；脚本不会因导入而执行。</p><section id="skill-resource-status" aria-label="资源读取结果" hidden><p id="skill-resource-message" role="status" aria-live="polite"></p><progress id="skill-resource-progress" aria-label="已读取资源文件数" hidden></progress><div class="skill-resource-actions"><button type="button" id="skill-resource-cancel" class="text-button" data-skill-resource-cancel hidden>取消读取</button><button type="button" id="skill-resource-retry" class="text-button" data-skill-resource-retry hidden>重新选择文件</button><button type="button" id="skill-resource-show" class="text-button" data-skill-resource-show hidden>查看文件</button><button type="button" id="skill-resource-dismiss" class="text-button" data-skill-resource-dismiss hidden>收起</button></div></section><div class="skill-package-editor"><aside><div class="skill-files-heading"><h3>包内文件</h3><span id="skill-file-count" role="status" aria-live="polite"></span></div><div class="skill-file-search"><label class="sr-only" for="skill-file-search">查找包内文件</label><input type="search" id="skill-file-search" placeholder="按文件路径查找" autocomplete="off"><button type="button" id="skill-file-search-clear" class="text-button" data-skill-file-search-clear hidden>清除查找</button></div><div id="skill-file-list" role="group" aria-label="包内文件"></div><div class="skill-add-resource"><label>新文件相对路径<input id="skill-new-path" placeholder="references/checklist.md" maxlength="240"></label><button type="button" class="button secondary" data-skill-add-file>添加文本资源</button><button type="button" class="button secondary" data-skill-upload-file>上传资源文件</button><input id="skill-resource-upload" type="file" hidden multiple><p class="skill-resource-limits">单文件 96 KB · 整个包 256 KB · 最多 64 个文件</p></div></aside><section><div class="mini-heading"><h3 id="skill-current-path">SKILL.md</h3><button type="button" class="text-button" data-skill-remove-file>移除此文件</button></div><label class="sr-only" for="skill-file-content">文件内容</label><textarea id="skill-file-content" rows="18" spellcheck="false"></textarea><p id="skill-binary-info" class="field-help" hidden></p></section></div><p id="skill-editor-error" class="inline-error" role="alert" tabindex="-1" hidden></p><section id="skill-save-recovery" tabindex="-1" class="resource-feedback" role="status" aria-live="polite" hidden></section><p id="skill-validation-result" class="field-help" role="status"></p><div class="dialog-foot"><div class="toolbar"><button type="button" class="button secondary" data-close>关闭</button><button type="button" class="button secondary" data-skill-validate>校验标准包</button></div><div class="toolbar"><button type="button" class="button secondary" id="skill-publish-current">发布此版本</button><button type="submit" class="button primary" id="skill-save">保存草稿</button></div></div></form></dialog><input type="file" id="skill-zip-upload" accept=".zip,application/zip" hidden>
-<dialog id="chat-draft-dialog" aria-labelledby="chat-draft-title"><div class="dialog-head"><h2 id="chat-draft-title">核对未发送的草稿</h2><button class="icon-button" data-close aria-label="关闭"><span data-icon="close"></span></button></div><div class="dialog-body"><p>两份内容分别保留。选择保存或采用前，请核对文字；这些操作不会发送消息。</p><div class="chat-draft-columns"><label for="chat-draft-local">本页输入<textarea id="chat-draft-local" readonly></textarea></label><label for="chat-draft-remote"><span id="chat-draft-remote-label">此浏览器中的共享草稿</span><textarea id="chat-draft-remote" readonly></textarea></label></div><p id="chat-draft-review-error" class="inline-error" role="alert" hidden></p><button type="button" class="text-button" data-chat-draft-review>重新核对草稿</button></div><div class="dialog-foot"><button type="button" class="button secondary" data-close>返回，保留本页</button><button type="button" class="button secondary" id="chat-draft-adopt">使用共享草稿</button><button type="button" class="button primary" id="chat-draft-save">保存本页内容</button></div></dialog>
+<dialog id="chat-draft-repair-dialog" aria-labelledby="chat-draft-repair-title">
+  <div class="dialog-head">
+    <h2 id="chat-draft-repair-title">检查异常副本</h2>
+    <button type="button" class="icon-button" id="chat-draft-repair-close" aria-label="关闭"><span data-icon="close"></span></button>
+  </div>
+  <div class="dialog-body">
+    <p id="chat-draft-repair-note"></p>
+    <label for="chat-draft-repair-text" hidden>副本中可读的原文
+      <textarea id="chat-draft-repair-text" readonly spellcheck="false"></textarea>
+    </label>
+    <p id="chat-draft-repair-warning" hidden>将用输入框当前内容替换本标签页的异常副本。原副本将无法找回，浏览器共享草稿保持不变。</p>
+    <p id="chat-draft-repair-error" role="alert" class="inline-error" hidden></p>
+  </div>
+  <div class="dialog-foot">
+    <button type="button" class="button secondary" id="chat-draft-repair-cancel">返回</button>
+    <button type="button" class="button secondary" id="chat-draft-repair-remove">用当前输入替换副本</button>
+    <button type="button" class="button primary" id="chat-draft-repair-use">用原文合并编辑</button>
+    <button type="button" class="button secondary" id="chat-draft-repair-confirm" aria-describedby="chat-draft-repair-warning" hidden>确认替换副本</button>
+  </div>
+</dialog>
+<dialog id="chat-draft-dialog" aria-labelledby="chat-draft-title">
+  <div class="dialog-head">
+    <h2 id="chat-draft-title">核对未发送的草稿</h2>
+    <button type="button" class="icon-button" id="chat-draft-close" aria-label="关闭"><span data-icon="close"></span></button>
+  </div>
+  <div class="dialog-body">
+    <p id="chat-draft-help"></p>
+    <div class="chat-draft-columns">
+      <div class="chat-draft-originals">
+        <div id="chat-draft-sources" role="group" aria-label="选择原文" hidden>
+          <button type="button" class="text-button" id="chat-draft-view-local" aria-controls="chat-draft-local" aria-pressed="false">本页输入</button>
+          <button type="button" class="text-button" id="chat-draft-view-remote" aria-controls="chat-draft-remote" aria-pressed="true">共享草稿</button>
+        </div>
+        <label for="chat-draft-local"><span>本页输入</span><textarea id="chat-draft-local" readonly></textarea></label>
+        <label for="chat-draft-remote"><span id="chat-draft-remote-label">此浏览器中的共享草稿</span><textarea id="chat-draft-remote" readonly></textarea></label>
+        <div id="chat-draft-transfer" hidden>
+          <button type="button" class="button secondary" id="chat-draft-insert">插入全文</button>
+          <button type="button" class="text-button" id="chat-draft-append" title="在合并稿末尾另起一行，追加当前原文的全部内容">换行追加全文</button>
+        </div>
+      </div>
+      <div id="chat-draft-edit" hidden>
+        <div class="chat-draft-caption"><label for="chat-draft-result">合并稿</label><span id="chat-draft-count"></span></div>
+        <textarea id="chat-draft-result" aria-describedby="chat-draft-count chat-draft-limit" autocomplete="off" spellcheck="false"></textarea>
+        <div class="chat-draft-caption">
+          <button type="button" class="text-button" id="chat-draft-undo">撤销插入</button>
+          <span id="chat-draft-limit" role="status"></span>
+        </div>
+      </div>
+    </div>
+    <div id="chat-draft-feedback">
+      <p id="chat-draft-review-error" class="inline-error" role="alert" hidden></p>
+      <p id="chat-draft-hint" role="status">保存只更新浏览器中的草稿，不会发送消息。</p>
+      <button type="button" class="text-button" data-chat-draft-review>重新核对草稿</button>
+    </div>
+  </div>
+  <div class="dialog-foot" id="chat-draft-choices">
+    <button type="button" class="button secondary" id="chat-draft-return">返回，保留本页</button>
+    <button type="button" class="button secondary" id="chat-draft-adopt">使用共享草稿</button>
+    <button type="button" class="button secondary" id="chat-draft-save">保存本页内容</button>
+    <button type="button" class="button primary" id="chat-draft-merge">合并编辑</button>
+  </div>
+  <div class="dialog-foot" id="chat-draft-actions" hidden>
+    <button type="button" class="button secondary" id="chat-draft-back">返回核对</button>
+    <button type="button" class="button primary" id="chat-draft-apply">保存合并稿</button>
+  </div>
+  <div class="dialog-foot" id="chat-draft-confirm" hidden>
+    <p id="chat-draft-warning">要放弃合并稿吗？两份原文都会保留。</p>
+    <button type="button" class="button secondary" id="chat-draft-discard" aria-describedby="chat-draft-warning">放弃合并稿</button>
+    <button type="button" class="button primary" id="chat-draft-keep">继续编辑</button>
+  </div>
+</dialog>
 </body></html>

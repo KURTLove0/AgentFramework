@@ -20,6 +20,13 @@ def read(app,store,identity,db):
     return {'favorited':bool(row[0]),'revision':row[1],'updated_at':row[2]} if row else {'favorited':False,'revision':0,'updated_at':None}
 
 
+def write(app,store,identity,db,favorited,current):
+    saved={'favorited':favorited,'revision':current['revision']+1,'updated_at':time.time()}
+    db.execute('INSERT OR REPLACE INTO task_favorites VALUES(?,?,?,?,?,?,?)',(*key(app,identity),int(favorited),saved['revision'],saved['updated_at']))
+    store.event(db,app.tenant,identity,'task.favorite_changed',{'principal':app.principal,'revision':saved['revision']})
+    return saved
+
+
 def update(app,identity,data):
     if not isinstance(data,dict) or set(data)!={'favorited','revision'} or type(data['favorited']) is not bool or type(data['revision']) is not int or not 0<=data['revision']<=9007199254740991:
         raise ValueError('请提供收藏状态和当前版本')
@@ -33,10 +40,7 @@ def update(app,identity,data):
                 raise ConfigConflict('收藏状态已变化，请核对当前状态后再操作')
             receipt=current
         elif data['favorited']==current['favorited']:receipt=current
-        else:
-            receipt={'favorited':data['favorited'],'revision':current['revision']+1,'updated_at':time.time()}
-            db.execute('INSERT OR REPLACE INTO task_favorites VALUES(?,?,?,?,?,?,?)',(*key(app,identity),int(receipt['favorited']),receipt['revision'],receipt['updated_at']))
-            store.event(db,app.tenant,identity,'task.favorite_changed',{'principal':app.principal,'revision':receipt['revision']})
+        else:receipt=write(app,store,identity,db,data['favorited'],current)
     return {'task_id':identity,'receipt':receipt,'detail':app.detail(identity)}
 
 

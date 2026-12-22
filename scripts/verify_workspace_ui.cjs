@@ -16,21 +16,36 @@ async function main() {
   await new Promise(resolve => socket.listen(0, '127.0.0.1', resolve));
   const port = socket.address().port;
   await new Promise(resolve => socket.close(resolve));
-  const server = spawn(process.env.AGENT_TEST_PYTHON || path.join(root, '.venv/bin/python'), ['-m', 'agent_framework', '--data-dir', path.join(output, 'data'), '--tenant', 'ui-workspaces', 'serve', '--host', '127.0.0.1', '--port', String(port), '--principal', 'reviewer'], {cwd: root, stdio: ['ignore', 'pipe', 'pipe']});
-  let launchError, serverLog = '', browser;
-  server.on('error', error => { launchError = error; });
-  server.stdout.on('data', data => { serverLog += data; });
-  server.stderr.on('data', data => { serverLog += data; });
-  const checks = [], geometry = [];
-  const check = (name, condition) => { if(!condition)console.error('Last geometry: '+JSON.stringify(geometry.at(-1)));assert.ok(condition, name); checks.push(name); console.log('PASS ' + name); };
-  try {
-    const url = 'http://127.0.0.1:' + port;
+  let server, serverLog = '', browser;
+  const url = 'http://127.0.0.1:' + port;
+  const startServer = async () => {
+    server = spawn(process.env.AGENT_TEST_PYTHON || path.join(root, '.venv/bin/python'), ['-m', 'agent_framework', '--data-dir', path.join(output, 'data'), '--tenant', 'ui-workspaces', 'serve', '--host', '127.0.0.1', '--port', String(port), '--principal', 'reviewer'], {cwd: root, stdio: ['ignore', 'pipe', 'pipe']});
+    let launchError;
+    server.on('error', error => { launchError = error; });
+    server.stdout.on('data', data => { serverLog += data; });
+    server.stderr.on('data', data => { serverLog += data; });
     for (let attempt = 0; ; attempt++) {
       if (launchError) throw launchError;
       if (server.exitCode !== null || attempt > 100) throw new Error('Test service failed: ' + serverLog);
-      try { if ((await fetch(url + '/api/session')).ok) break; } catch {}
+      try {
+        const response=await fetch(url + '/api/session');
+        if(response.ok)return await response.json();
+      } catch {}
       await delay(100);
     }
+  };
+  const stopServer = async () => {
+    if (!server?.pid || server.exitCode!==null || server.signalCode!==null) return;
+    const stopped=new Promise(resolve=>server.once('exit',resolve));
+    server.kill('SIGINT');
+    const timer=setTimeout(()=>server.kill('SIGKILL'),3000);
+    await stopped;
+    clearTimeout(timer);
+  };
+  const checks = [], geometry = [];
+  const check = (name, condition) => { if(!condition)console.error('Last geometry: '+JSON.stringify(geometry.at(-1)));assert.ok(condition, name); checks.push(name); console.log('PASS ' + name); };
+  try {
+    await startServer();
     browser = await chromium.launch({headless: true, channel: process.env.AGENT_TEST_BROWSER || 'chrome'});
     const page = await browser.newPage({viewport: {width: 1024, height: 768}, reducedMotion: 'reduce'});
     const errors = [];
@@ -145,16 +160,104 @@ async function main() {
     check('取消切换返回发起按钮',await page.evaluate(()=>!$('#workspace-switch-dialog').open&&state.workspaceId==='workspace-default'));
     let cancelRelease,cancelSeen;const cancelGate=new Promise(r=>cancelRelease=r),cancelStarted=new Promise(r=>cancelSeen=r);
     await page.route('**/api/session',async route=>{if(route.request().headers()['x-agent-workspace']!==first.id)return route.continue();const response=await route.fetch();cancelSeen();await cancelGate;await route.fulfill({response});});
-    await page.locator('#workspace-enter-'+first.id).click();await cancelStarted;await page.waitForFunction(()=>$('#workspace-switch-dialog').open);await page.locator('#workspace-switch-cancel').click();
+    await page.locator('#workspace-enter-'+first.id).click();await cancelStarted;await page.waitForFunction(()=>$('#workspace-switch-dialog').open);
+    // Cancellation can resume a queued refresh of the current workspace.
+    // Exercise that overlap and distinguish its busy flag from a pending switch.
+    const cycle=await page.evaluate(()=>{void refresh();return state.refreshCycle;});
+    await page.locator('#workspace-switch-cancel').click();
     const canceledResponse=page.waitForResponse(r=>r.url()===url+'/api/session'&&r.request().headers()['x-agent-workspace']===first.id);cancelRelease();await canceledResponse;await page.unroute('**/api/session');await settled();
-    check('取消后迟到的成功预检不会切换空间',await page.evaluate(()=>state.workspaceId==='workspace-default'&&!workspaceSwitchAttempt&&!$('#workspace-switch-dialog').open&&!state.busy));
+    const cancelled=()=>state.workspaceId==='workspace-default'&&!workspaceSwitchAttempt&&!state.workspaceSwitching&&
+      !state.nextWorkspace&&!$('#workspace-switch-dialog').open;
+    const stayed=await page.evaluate(cancelled);
+    await page.waitForFunction(before=>state.refreshCycle>before&&!state.busy,cycle);
+    check('取消后迟到的成功预检不会切换空间',stayed&&await page.evaluate(cancelled));
     await page.locator('#workspace-enter-'+first.id).click();await page.waitForURL(u=>u.searchParams.get('workspace_id')===first.id);await page.waitForFunction(()=>state.connected&&!state.busy);
     check('真实切换打开目标空间与独立页面地址',await page.evaluate(id=>state.workspaceId===id&&state.meta.workspace.id===id&&state.view==='workbench',first.id));
     await page.goBack();await page.waitForFunction(()=>state.connected&&!state.busy&&state.workspaceId==='workspace-default');
     check('浏览器返回恢复原空间目录',await page.evaluate(()=>state.view==='workspaces'&&state.meta.workspace.id==='workspace-default'));
+    // Keep the tab alive while another client removes its current workspace.
+    // Restart on the same port, with no browser reload or synthetic token.
+    await page.locator('#workspace-enter-'+first.id).click();
+    await page.waitForURL(u=>u.searchParams.get('workspace_id')===first.id);
+    await page.waitForFunction(()=>state.connected&&!state.busy);
+    const openDirectory=async()=>{
+      await page.evaluate(()=>navigate('workspaces'));
+      await page.waitForFunction(()=>state.view==='workspaces'&&!state.busy);
+    };
+    const removeSpace=async(space,token)=>{
+      const response=await fetch(url+'/api/workspaces/'+space.id+'/delete',{
+        method:'POST',headers:{'Content-Type':'application/json','X-Agent-Token':token},
+        body:JSON.stringify({revision:space.revision})
+      });
+      assert.equal(response.status,200);return response.json();
+    };
+    const directory=async()=>{
+      const response=await fetch(url+'/api/workspaces');
+      assert.equal(response.status,200);return (await response.json()).workspaces;
+    };
+    const writes=[];
+    page.on('request',request=>{if(request.method()==='POST')writes.push(new URL(request.url()).pathname);});
+    for(const [source,target,refresh] of [[first,spaces[1],true],[spaces[1],spaces[2],false]]){
+      await openDirectory();
+      // Simulate a background tab until the user returns. An automatic poll
+      // between restart and switch would mask the stale-token preflight.
+      const token=await page.evaluate(()=>{
+        Object.defineProperty(document,'hidden',{value:true,configurable:true});
+        return state.meta.csrf_token;
+      });
+      const deleted=await removeSpace(source,token),saved=await directory();
+      await stopServer();
+      const restarted=await startServer();
+      const mode=refresh?'刷新后':'直接';
+      check('重启服务后旧页面仍在已删除的空间，原会话令牌已过期（'+mode+'切换）',
+        deleted.deleted&&restarted.csrf_token!==token&&await page.evaluate(({id,token})=>state.workspaceId===id&&state.meta.csrf_token===token,{id:source.id,token}));
+      if(refresh)await page.evaluate(()=>{delete document.hidden;return requestPageRefresh();});
+      const preflights=[];
+      const capture=request=>{
+        if(request.url()===url+'/api/runs'&&request.headers()['x-agent-workspace']===target.id){
+          const sent=request.headers()['x-agent-token'];
+          preflights.push(sent===token?'old':sent===restarted.csrf_token?'new':'other');
+        }
+      };
+      page.on('request',capture);
+      await page.locator('#workspace-enter-'+target.id).click();
+      await page.waitForFunction(id=>typeof state!=='undefined'&&!state.busy&&
+        (state.workspaceId===id&&state.connected||document.querySelector('#workspace-switch-dialog[open] #workspace-switch-retry:not([hidden])')),
+        target.id,{timeout:10000});
+      page.off('request',capture);
+      if(await page.locator('#workspace-switch-dialog').isVisible()){
+        console.error('Switch error:',await page.locator('#workspace-switch-status').innerText());
+        await page.screenshot({path:path.join(output,'switch-after-restart-error.png')});
+      }
+      check('当前空间已删除且服务重启后，可从旧目录'+mode+'切换到另一可用空间',
+        await page.evaluate(target=>state.workspaceId===target.id&&state.meta.workspace.id===target.id&&
+          state.meta.workspace.project_id===target.project_id&&state.view==='workbench'&&
+          new URL(location.href).searchParams.get('workspace_id')===target.id&&!state.pageReadIssue,target));
+      if(!refresh)check('直接切换的预检使用旧令牌，核对来源后重新读取目标空间',
+        preflights[0]==='old'&&preflights[1]==='new');
+      assert.deepEqual(await directory(),saved);
+    }
+    check('重新进入未恢复已删除空间或更改其他空间，页面没有提交写操作',writes.length===0);
+    await openDirectory();
+    const saved=await directory(),blocked=saved.find(w=>w.id===created.id);
+    const token=await page.evaluate(()=>state.meta.csrf_token);
+    let removed;
+    await page.route('**/api/session',async route=>{
+      if(route.request().headers()['x-agent-workspace']===blocked.id)removed=await removeSpace(blocked,token);
+      await route.continue();
+    });
+    await page.locator('#workspace-enter-'+blocked.id).click();
+    await page.locator('#workspace-switch-dialog[open] #workspace-switch-retry').waitFor({timeout:10000});
+    await page.unroute('**/api/session');
+    check('预检期间目标空间被其他窗口删除，留在原空间且允许取消',
+      removed?.deleted&&await page.evaluate(id=>state.workspaceId===id&&state.meta.workspace.id===id&&
+        new URL(location.href).searchParams.get('workspace_id')===id&&!$('#workspace-switch-cancel').disabled,spaces[2].id));
+    await page.locator('#workspace-switch-cancel').click();
+    assert.deepEqual(await directory(),saved.map(w=>w.id===blocked.id?removed:w));
+    check('取消后不自动恢复已删除目标或提交其他更改',writes.length===0);
     check('浏览器无未捕获错误',errors.length===0);
     await fs.writeFile(path.join(output,'results.json'),JSON.stringify({passed:checks.length,checks,geometry,errors},null,2));console.log('Evidence: '+output);
-  }finally{if(browser)await browser.close();if(server.exitCode===null){server.kill('SIGINT');await Promise.race([new Promise(r=>server.once('exit',r)),delay(3000)]);if(server.exitCode===null)server.kill('SIGKILL');}await fs.writeFile(path.join(output,'server.log'),serverLog);}
+  }finally{if(browser)await browser.close();await stopServer();await fs.writeFile(path.join(output,'server.log'),serverLog);}
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});
 

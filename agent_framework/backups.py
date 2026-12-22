@@ -9,11 +9,14 @@ from pathlib import Path
 import re
 import shutil
 import sqlite3
+import stat
 import tempfile
 import time
 import zipfile
+import zlib
 
 from . import __version__
+from .backup_inventory import inventory
 from .file_durability import sync_directory as _sync_directory
 from .store import ClosingConnection
 from .structured import parse_json
@@ -22,6 +25,7 @@ from .structured import parse_json
 DATABASES = ('runtime.sqlite3', 'mock-business.sqlite3')
 FORMAT = 'agent-framework-core-data'
 RESTORE_MARKER = '.restore-in-progress'
+RECEIPT = 'restore-receipt.json'
 MAX_DATABASE_BYTES = 512 * 1024 * 1024
 MAX_MANIFEST_BYTES = 16384
 WORKSPACE_PREVIEW_LIMIT = 100
@@ -227,11 +231,26 @@ def _manifest(value):
 
 
 @contextmanager
+def _open_archive(backup):
+    if not isinstance(backup, (str, os.PathLike)):
+        # A caller-provided seekable stream remains owned by its caller.
+        yield backup
+        return
+    path = Path(backup).expanduser()
+    if not stat.S_ISREG(path.stat().st_mode):
+        raise BackupError('请选择普通的备份 ZIP 文件')
+    with os.fdopen(os.open(path, os.O_RDONLY | getattr(os, 'O_NONBLOCK', 0)), 'rb') as source:
+        if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):
+            raise BackupError('请选择普通的备份 ZIP 文件')
+        yield source
+
+
+@contextmanager
 def _validated(backup):
     with tempfile.TemporaryDirectory(prefix='agent-backup-verify-') as temporary:
         staging = Path(temporary)
         try:
-            with zipfile.ZipFile(backup) as archive:
+            with _open_archive(backup) as stream, zipfile.ZipFile(stream) as archive:
                 members = archive.infolist()
                 if len(members) != 3 or {item.filename for item in members} != {'manifest.json', *DATABASES}:
                     raise BackupError('备份包含重复、缺失或不支持的文件')
@@ -247,7 +266,6 @@ def _validated(backup):
                     description = manifest['files'][name]
                     if archive.getinfo(name).file_size != description['size']:
                         raise BackupError(name + ' 大小与清单不一致')
-                    value = hashlib.sha256()
                     size = 0
                     with archive.open(name) as source, (staging / name).open('xb') as target:
                         os.fchmod(target.fileno(), 0o600)
@@ -255,14 +273,15 @@ def _validated(backup):
                             size += len(block)
                             if size > description['size']:
                                 raise BackupError(name + ' 解压大小超过清单')
-                            value.update(block)
                             target.write(block)
-                    if size != description['size'] or value.hexdigest() != description['sha256']:
+                    # Verify what actually reached disk before SQLite can modify
+                    # the staged image to retire old process leases.
+                    if size != description['size'] or _sha256(staging / name) != description['sha256']:
                         raise BackupError(name + ' 校验不匹配，备份可能已损坏')
                     _check_database(staging / name, name)
         except BackupError:
             raise
-        except (zipfile.BadZipFile, sqlite3.Error, UnicodeError, RuntimeError, EOFError, ValueError, RecursionError) as exc:
+        except (zipfile.BadZipFile, zlib.error, sqlite3.Error, UnicodeError, RuntimeError, EOFError, ValueError, RecursionError) as exc:
             raise BackupError('备份损坏、不可读取或数据库无效') from exc
         yield manifest, staging
 
@@ -277,6 +296,7 @@ def _contents(staging,workspace_offset):
         for key,table in (('execution_records','runs'),('conversations','task_conversations'),
                           ('agents','agent_profiles'),('workspaces','workspaces'),
                           ('workflows','workflows'),('workflow_runs','workflow_runs'),
+                          ('shelved_tasks','task_shelf'),
                           ('runtime_configurations','runtime_configuration')):
             counts[key]=db.execute('SELECT COUNT(*) FROM '+table).fetchone()[0] if table in tables else 0
         counts['saved_task_drafts']=(db.execute("SELECT COUNT(*) FROM task_drafts WHERE json_type(data)='object'").fetchone()[0]
@@ -287,11 +307,12 @@ def _contents(staging,workspace_offset):
                 FROM workspaces ORDER BY tenant,id LIMIT ? OFFSET ?''',(WORKSPACE_PREVIEW_LIMIT,workspace_offset)).fetchall()
             for tenant,identity,project,name,deleted in rows:
                 items.append({'tenant':tenant,'id':identity,'project_id':project,'name':name,'deleted':bool(deleted)})
+        personal = inventory(db, items)
     with _connect(staging/'mock-business.sqlite3') as db:
         counts['business_drafts']=db.execute('SELECT COUNT(*) FROM drafts').fetchone()[0]
     next_offset=workspace_offset+len(items)
     more=next_offset<counts['workspaces']
-    return {'version':1,'counts':counts,'workspaces':{'total':counts['workspaces'],'offset':workspace_offset,
+    return {'version':1,'counts':counts,'inventory':personal,'workspaces':{'total':counts['workspaces'],'offset':workspace_offset,
         'limit':WORKSPACE_PREVIEW_LIMIT,'has_more':more,'next_offset':next_offset if more else None,'items':items}}
 
 
@@ -322,12 +343,143 @@ def _clear_leases(path):
     return cleared
 
 
+def _prepare_restore(manifest, staging):
+    """Rebuild the expected bytes from the ZIP, never from a target receipt."""
+    runtime = staging / 'runtime.sqlite3'
+    try:
+        cleared = _clear_leases(runtime)
+        files = manifest['files'].copy()
+        if any(cleared.values()):
+            _check_database(runtime, runtime.name)
+            files[runtime.name] = {'size': runtime.stat().st_size, 'sha256': _sha256(runtime)}
+    except sqlite3.Error as exc:
+        raise BackupError('恢复准备失败，无法清理旧进程占用状态') from exc
+    return {'backup_created_at': manifest['created_at'], 'source_version': manifest['application_version'],
+            'leases_cleared': cleared, 'verification_version': 1, 'source_files': manifest['files'], 'files': files}
+
+
+def _identity(info):
+    return info.st_dev, info.st_ino
+
+
+def _stamp(info):
+    # atime can change simply by reading the file.
+    return _identity(info), info.st_mode, info.st_nlink, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
+def _check_receipt(raw, expected):
+    try:
+        receipt = parse_json(raw.decode('utf-8'))
+        timestamp = receipt['restored_at']
+        if not isinstance(timestamp, str) or datetime.fromisoformat(timestamp).utcoffset() is None:
+            raise ValueError()
+        # A pre-verification receipt only recorded four fields. Still compare
+        # both databases against a freshly normalized copy of the original ZIP.
+        legacy = 'verification_version' not in receipt
+        fields = ('backup_created_at', 'source_version', 'leases_cleared') if legacy else expected
+        reference = {key: expected[key] for key in fields}
+        reference['restored_at'] = timestamp
+        # Plain dict equality would accept True or 1.0 for the integer 1.
+        if json.dumps(receipt, sort_keys=True, allow_nan=False) != json.dumps(reference, sort_keys=True):
+            raise ValueError()
+    except (KeyError, TypeError, ValueError, OverflowError, RecursionError) as exc:
+        raise BackupError('恢复回执无效或与备份不符，请确认所用的备份和目录') from exc
+    return {'legacy_receipt': legacy, 'restored_at': timestamp}
+
+
+def _read_restored(path, info, expected):
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+        raise BackupError(path.name + ' 须为独立的普通文件')
+    receipt = path.name == RECEIPT
+    if receipt:
+        if not 0 < info.st_size <= MAX_MANIFEST_BYTES:
+            raise BackupError('恢复回执大小无效')
+    elif info.st_size != expected['files'][path.name]['size']:
+        raise BackupError(path.name + ' 大小已变化，请在首次启动前核验恢复目录')
+    flags = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0)
+    with os.fdopen(os.open(path, flags), 'rb') as source:
+        if _stamp(os.fstat(source.fileno())) != _stamp(info):
+            raise BackupError('核验期间恢复文件发生变化')
+        if receipt:
+            raw = source.read(MAX_MANIFEST_BYTES + 1)
+        else:
+            digest = hashlib.sha256()
+            size = 0
+            while block := source.read(CHUNK):
+                size += len(block)
+                if size > info.st_size:
+                    raise BackupError('核验期间恢复文件变大')
+                digest.update(block)
+            if size != info.st_size or digest.hexdigest() != expected['files'][path.name]['sha256']:
+                raise BackupError(path.name + ' 与恢复时的预期内容不符，正常启动也会写入数据，请另选新目录恢复后核验')
+        if _stamp(os.fstat(source.fileno())) != _stamp(info):
+            raise BackupError('核验期间恢复文件发生变化')
+    if receipt:
+        return raw
+
+
+def _check_sidecars(directory):
+    for name in DATABASES:
+        for suffix in ('-wal', '-shm', '-journal'):
+            try:
+                (directory / (name + suffix)).lstat()
+            except FileNotFoundError:
+                continue
+            raise BackupError('恢复目录存在 SQLite 日志或共享内存文件，请保留现场并在新目录首次启动前核验')
+
+
+def _readback(directory, expected, *, created=(), directory_id=None):
+    # Never open SQLite on the destination. Even a read-only connection can
+    # create shared memory files or incorporate an unrelated journal.
+    base = directory.lstat()
+    if not stat.S_ISDIR(base.st_mode) or (directory_id and _identity(base) != directory_id):
+        raise BackupError('请使用原恢复目录，不能使用链接或替换后的目录')
+    if not created and restore_incomplete(directory):
+        raise BackupError('恢复尚未完成，请勿启动此目录')
+    _check_sidecars(directory)
+    paths = {directory / name: (directory / name).lstat() for name in (*DATABASES, RECEIPT)}
+    for path, identity in created:
+        if path not in paths:
+            paths[path] = path.lstat()
+        if _identity(paths[path]) != identity:
+            raise BackupError('恢复期间文件被替换')
+    raw = _read_restored(directory / RECEIPT, paths[directory / RECEIPT], expected)
+    if created:
+        if raw != _encode_receipt(expected):
+            raise BackupError('恢复回执写入后核验失败')
+        result = {}
+    else:
+        result = _check_receipt(raw, expected)
+    for name in DATABASES:
+        _read_restored(directory / name, paths[directory / name], expected)
+    _check_sidecars(directory)
+    if not created and restore_incomplete(directory):
+        raise BackupError('恢复尚未完成，请勿启动此目录')
+    if (_stamp(directory.lstat()) != _stamp(base)
+            or any(_stamp(path.lstat()) != _stamp(info) for path, info in paths.items())):
+        raise BackupError('核验期间恢复目录或文件发生变化')
+    return result
+
+
+def _encode_receipt(receipt):
+    return json.dumps(receipt, ensure_ascii=False, indent=2).encode('utf-8')
+
+
+def verify_restore(backup, destination):
+    """Compare an unopened restore with its original archive, without repairing either."""
+    directory = Path(destination).expanduser().absolute()
+    with _validated(backup) as (manifest, staging):
+        expected = _prepare_restore(manifest, staging)
+        checked = _readback(directory, expected)
+    return {'directory': str(directory), 'valid': True, 'scope': 'all-local-core-data', **expected, **checked}
+
+
 def _unlink_created(path, inode):
     try:
         current = path.lstat()
     except FileNotFoundError:
         return True
-    if current.st_ino != inode:
+    if _identity(current) != inode:
         return False
     path.unlink()
     return True
@@ -342,7 +494,7 @@ def _rollback_restore(destination, created, directory_inode):
         except FileNotFoundError:
             current = None
         if current is not None:
-            if current.st_ino != directory_inode:
+            if _identity(current) != directory_inode:
                 return  # A replacement directory is not ours to clean.
             for path, inode in reversed(created[1:]):
                 if not _unlink_created(path, inode):
@@ -361,17 +513,14 @@ def restore_backup(backup, destination):
     data_durable = False
     directory_inode = None
     with _validated(backup) as (manifest, staging):
-        try:
-            cleared = _clear_leases(staging / 'runtime.sqlite3')
-        except sqlite3.Error as exc:
-            raise BackupError('恢复准备失败，无法清理旧进程占用状态') from exc
+        receipt = _prepare_restore(manifest, staging)
         # Validation finishes before the destination is created; mkdir and each
         # file creation are exclusive, so an existing workspace is never replaced.
         try:
             guard = _restore_guard(destination)
             try:
                 with guard.open('xb') as target:
-                    created.append((guard, os.fstat(target.fileno()).st_ino))
+                    created.append((guard, _identity(os.fstat(target.fileno()))))
                     os.fchmod(target.fileno(), 0o600)
                     target.write(b'Restore has reserved this data-directory path.\n')
                     target.flush()
@@ -380,10 +529,10 @@ def restore_backup(backup, destination):
                 raise BackupError('此目标已有未完成的恢复，请选择新的数据目录') from exc
             _sync_directory(destination.parent)
             destination.mkdir(mode=0o700)
-            directory_inode = destination.stat().st_ino
+            directory_inode = _identity(destination.lstat())
             marker = destination / RESTORE_MARKER
             with marker.open('xb') as target:
-                created.append((marker, os.fstat(target.fileno()).st_ino))
+                created.append((marker, _identity(os.fstat(target.fileno()))))
                 os.fchmod(target.fileno(), 0o600)
                 target.write(b'Restore is incomplete until this marker is removed.\n')
                 target.flush()
@@ -391,21 +540,21 @@ def restore_backup(backup, destination):
             _sync_directory(destination)
             for name in DATABASES:
                 with (staging / name).open('rb') as source, (destination / name).open('xb') as target:
-                    created.append((destination / name, os.fstat(target.fileno()).st_ino))
+                    created.append((destination / name, _identity(os.fstat(target.fileno()))))
                     os.fchmod(target.fileno(), 0o600)
                     shutil.copyfileobj(source, target, CHUNK)
                     target.flush()
                     os.fsync(target.fileno())
-            receipt = {'backup_created_at': manifest['created_at'], 'source_version': manifest['application_version'],
-                       'restored_at': _utc(), 'leases_cleared': cleared}
-            with (destination / 'restore-receipt.json').open('xb') as target:
-                created.append((destination / 'restore-receipt.json', os.fstat(target.fileno()).st_ino))
+            receipt['restored_at'] = _utc()
+            with (destination / RECEIPT).open('xb') as target:
+                created.append((destination / RECEIPT, _identity(os.fstat(target.fileno()))))
                 os.fchmod(target.fileno(), 0o600)
-                target.write(json.dumps(receipt, ensure_ascii=False, indent=2).encode('utf-8'))
+                target.write(_encode_receipt(receipt))
                 target.flush()
                 os.fsync(target.fileno())
             _sync_directory(destination)
             _sync_directory(destination.parent)
+            _readback(destination, receipt, created=created, directory_id=directory_inode)
             # After this boundary, a reader may observe a completed restore.
             # Errors during marker retirement must never delete these databases.
             data_durable = True

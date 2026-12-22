@@ -2,7 +2,7 @@
 const skillStatus={DRAFT:'草稿',PUBLISHED:'已发布',WITHDRAWN:'已撤回'};
 let skillEditor=null;
 let skillOpenRequest=0;
-const skillPendingOperations=new Set();
+const skillPendingOperations=new Map();
 function ensureSkillEditorLayout(){
  if($('#skill-editor-panes'))return;
  const dialog=$('#skill-editor-dialog'),form=$('#skill-editor-form'),head=$('.dialog-head',form),meta=$('.skill-meta-row',form),editor=$('.skill-package-editor',form),files=$('aside',editor),content=$('section',editor);
@@ -34,10 +34,13 @@ function setSkillEditorPane(pane){if(!skillEditor)return;rememberSkillFilePositi
 function focusSkillFileContent(){
  setSkillEditorPane('content');const target=$('#skill-file-content').hidden?$('#skill-binary-info'):$('#skill-file-content');target.tabIndex=0;target.focus({preventScroll:true});target.scrollIntoView({block:'nearest',behavior:'instant'});
 }
-async function loadSkills(current=()=>true,workspace=state.workspaceId){const request=state.skillsRequest=(state.skillsRequest||0)+1,data=await api('/api/skills',undefined,15000,true,{workspace});if(request===state.skillsRequest&&workspace===state.workspaceId&&current())state.skills=data.skills;}
-function skillExportUrl(s,version=s.version){return '/api/skills/'+s.id+'/export?version='+version+'&workspace_id='+encodeURIComponent(state.workspaceId);}
+async function loadSkills(current=()=>true,workspace=state.workspaceId,signal){const request=state.skillsRequest=(state.skillsRequest||0)+1,data=await api('/api/skills',undefined,15000,true,{workspace,signal});if(request===state.skillsRequest&&workspace===state.workspaceId&&current())state.skills=data.skills;}
+function skillExportUrl(s,version=s.version){return '/api/skills/'+s.id+'/export?version='+version+'&'+downloadScope();}
 function skillsPage(){
- const all=state.skills||[],query=(state.skillQuery||'').trim().toLowerCase(),filter=state.skillFilter||'all';
+ // Polling can observe a committed revision before its write response arrives.
+ // Keep the reviewed row stable while filtering, without freezing the catalog.
+ const all=(state.skills||[]).map(skill=>skillPendingOperations.get(skillOperationKey(skill.id))?.skill||skill);
+ const query=(state.skillQuery||'').trim().toLowerCase(),filter=state.skillFilter||'all';
  const available=s=>s.versions.some(v=>v.status==='PUBLISHED')&&!s.archived;
  const items=all.filter(s=>(s.name+' '+s.metadata.description).toLowerCase().includes(query)&&(filter==='published'?available(s):filter==='draft'?s.status==='DRAFT'&&!s.archived:filter==='archived'?s.archived:true));
  return `<section id="skill-directory"><div class="page-head"><div><p class="eyebrow">AGENT SKILLS</p><h1>技能 Skills</h1><p>把可复用的方法整理为标准包，为 Agent 选择合适的工作方式。</p></div><div class="toolbar"><button class="button secondary" data-skill-import>导入 ZIP</button><button id="skill-create" class="button primary" data-skill-new>${icon('plus')}创建 Skill</button></div></div>${skillManagementBanner()}${skillFeedback()}<div class="skill-catalog-summary"><span><strong>${all.filter(s=>!s.builtin&&!s.archived).length}</strong> 自定义技能包</span><span><strong>${all.filter(available).length}</strong> 可供 Agent 选择</span><span><strong>${all.filter(s=>s.builtin).length}</strong> 系统内置</span><a href="https://agentskills.io/specification" target="_blank" rel="noopener">查看 Agent Skills 规范 ↗<span class="sr-only">，在新窗口打开</span></a></div><div id="skill-directory-controls" class="hub-search resource-toolbar" role="search" aria-label="搜索 Skills"><div class="resource-search">${icon('search')}<label class="sr-only" for="skill-search">搜索 Skill 名称或适用场景</label><input id="skill-search" type="search" value="${esc(state.skillQuery||'')}" placeholder="搜索名称或适用场景"></div><label class="skill-filter-label" for="skill-filter"><span>使用状态</span><select id="skill-filter"><option value="all">全部技能包</option><option value="published" ${filter==='published'?'selected':''}>可供 Agent 选择</option><option value="draft" ${filter==='draft'?'selected':''}>最新为草稿</option><option value="archived" ${filter==='archived'?'selected':''}>已归档</option></select></label>${query||filter!=='all'?'<button class="text-button" data-skill-clear>清除筛选</button>':''}</div><p class="resource-results" role="status">${items.length} 个技能包${query?'与搜索匹配':''}<span>已发布版本可绑定 Agent；更新后由你选择是否升级。</span></p><div class="skill-catalog" aria-label="技能包目录">${items.map(skillCard).join('')||`<section class="panel resource-empty"><span class="resource-empty-icon">${icon('puzzle')}</span><h2>${query||filter!=='all'?'没有匹配的技能包':'创建你的第一个 Skill'}</h2><p>${query||filter!=='all'?'调整关键词或状态筛选，查看当前空间的技能包。':'创建包含 SKILL.md 的标准包，或导入现有 ZIP，检查后发布给 Agent 使用。'}</p>${query||filter!=='all'?'<button class="button secondary" data-skill-clear>清除筛选</button>':'<button class="button primary" data-skill-new>创建 Skill</button>'}</section>`}</div></section>`;
@@ -53,7 +56,9 @@ function skillCard(s){
  const availability=s.archived?'已暂停新绑定，历史任务保留冻结版本。':available?(published.version!==s.version?'最新 v'+s.version+' · '+skillStatus[s.status]+'；可选用 v'+published.version+'。':'已发布，可绑定 Agent。'):'最新 v'+s.version+' · '+skillStatus[s.status]+'。尚无可选用的发布版本。';
  return `<article id="skill-card-${id}" tabindex="-1" aria-labelledby="${control('title')}" class="panel skill-card ${s.archived?'is-archived':''} ${state.skillFeedback?.id===s.id?'resource-highlight':''}">
   <div class="skill-card-body"><div class="skill-card-main"><div class="skill-card-identity">${icon('puzzle')}<div><h2 id="${control('title')}">${name}</h2><small>${s.builtin?'系统内置 · 只读标准包':'当前工作空间 · 自定义包'} · ${s.files.length} 个文件</small></div></div>${skillDescription(s)}</div>
-   <div class="skill-card-status"><span class="pill ${s.archived?'':available?'good':'warn'}">${s.archived?'已归档':available?'可选用 v'+published.version:s.status==='DRAFT'?'待发布':'暂无可用版本'}</span><p class="field-help skill-availability">${esc(availability)}</p></div></div>
+   <div class="skill-card-status"><span class="pill ${s.archived?'':available?'good':'warn'}">${s.archived?'已归档':available?'可选用 v'+published.version:s.status==='DRAFT'?'待发布':'暂无可用版本'}</span><p class="field-help skill-availability">${esc(availability)}</p>
+    <span class="field-help skill-operation-progress" data-skill-progress="${id}" role="status" ${pending?'':'hidden'}>${esc(skillOperationProgress(s.id))}</span>
+   </div></div>
   <div class="skill-card-footer"><details class="skill-versions" data-key="skill-versions-${id}"><summary id="${control('versions')}">版本与管理 <span class="section-count">${s.versions.length}</span></summary><p class="field-help">Agent 固定使用选定的发布版本，历史任务始终保留冻结内容。</p>
    ${s.versions.map(v=>`<div class="skill-version-row"><button id="${control('version-'+v.version)}" class="text-button" data-skill-history="${id}" data-version="${v.version}" aria-label="查看 ${name} 版本 ${v.version}，${skillStatus[v.status]}">v${v.version} · ${skillStatus[v.status]}</button><small class="mono" title="${esc(v.hash)}">${esc(v.hash.slice(0,12))}</small>${!s.builtin&&!s.archived&&v.status==='PUBLISHED'?`<button id="${control('withdraw-'+v.version)}" class="text-button danger-text" data-skill-operation="withdraw"${pending} data-skill-id="${id}" data-version="${v.version}" aria-label="撤回 ${name} 版本 ${v.version}">撤回版本</button>`:''}${returning&&!s.archived&&v.status==='PUBLISHED'?`<button id="${control('bind-'+v.version)}" class="button secondary" data-skill-bind="${id}" data-version="${v.version}" aria-label="选用 ${name} 版本 ${v.version} 并返回 Agent">选用此版本</button>`:''}</div>`).join('')}
    <div class="skill-management-actions"><a id="${control('export')}" class="button secondary" href="${skillExportUrl(s)}" download>${icon('download')}导出 ZIP</a><button id="${control('copy')}" class="button secondary" data-skill-copy="${id}">${icon('copy')}复制为新包</button>${!s.builtin&&!s.archived?`<button id="${control('archive')}" class="text-button danger-text" data-skill-operation="archive"${pending} data-skill-id="${id}">归档技能包</button>`:''}</div></details>
@@ -279,19 +284,43 @@ function restoreSkillOperationEntry(context){
  const active=document.activeElement;if(active!==document.body&&active?.id!==context.trigger&&!active?.closest('#confirm-dialog'))return;
  const target=[document.getElementById(context.trigger),document.getElementById(context.card),$('#skill-search')].find(e=>e&&!e.disabled&&e.checkVisibility());target?.focus({preventScroll:true});target?.scrollIntoView({block:'nearest',behavior:'instant'});
 }
-function syncSkillOperationControls(){for(const button of $$('[data-skill-operation]')){const busy=skillPendingOperations.has(skillOperationKey(button.dataset.skillId));button.disabled=busy;if(busy)button.setAttribute('aria-busy','true');else button.removeAttribute('aria-busy');}}
+function skillOperationProgress(id){
+ const pending=skillPendingOperations.get(skillOperationKey(id));
+ if(!pending)return '';
+ const version=' v'+pending.version;
+ return {publish:'正在发布'+version,withdraw:'正在撤回'+version,archive:'正在归档技能包',restore:'正在恢复技能包'}[pending.operation]+'…';
+}
+function syncSkillOperationControls(){
+ for(const button of $$('[data-skill-operation]')){
+  const busy=skillPendingOperations.has(skillOperationKey(button.dataset.skillId));
+  button.disabled=busy;
+  if(busy)button.setAttribute('aria-busy','true');else button.removeAttribute('aria-busy');
+ }
+ for(const status of $$('[data-skill-progress]')){
+  const progress=skillOperationProgress(status.dataset.skillProgress);
+  status.hidden=!progress;status.textContent=progress;
+ }
+}
 async function skillOperation(id,operation,version,button=null,context=null){
  const skill=state.skills.find(s=>s.id===id);if(!skill)throw Error('技能目录已变化，请重新读取后操作。');context||=skillOperationContext(skill,version,button);
  if(!skillOperationCurrent(context,true))throw Error('工作空间或页面已变化，请重新打开操作。');
- const key=skillOperationKey(id,context);if(skillPendingOperations.has(key))throw Error('此技能包正在更新，请稍候。');skillPendingOperations.add(key);syncSkillOperationControls();let feedback=null;
+ const key=skillOperationKey(id,context);
+ if(skillPendingOperations.has(key))throw Error('此技能包正在更新，请稍候。');
+ skillPendingOperations.set(key,{skill,operation,version:context.version});syncSkillOperationControls();
+ let feedback=null;
  try{
   const data={revision:context.revision,version:context.version},saved=await api('/api/skills/'+id+'/'+operation,data,15000,true,{workspace:context.workspace,payload:JSON.stringify(data)});if(!skillOperationCurrent(context))return null;
   state.skillsRequest=(state.skillsRequest||0)+1;const latest=state.skills.find(s=>s.id===id)||skill;
   if(saved.revision>=latest.revision){const known=saved.version<latest.version?{...latest,revision:saved.revision,archived:saved.archived,versions:saved.versions,status:saved.versions.find(v=>v.version===latest.version)?.status||latest.status}:saved;state.skills=[known,...state.skills.filter(s=>s.id!==id)];}
   feedback=setSkillFeedback(saved,operation,skillOperationCurrent(context,true)&&context.query===(state.skillQuery||'')&&context.filter===(state.skillFilter||'all'));
   try{await loadSkills(()=>skillOperationCurrent(context),context.workspace);}catch(error){if(skillOperationCurrent(context)&&state.skillFeedback===feedback)feedback.refreshError=error.message;}
-  if(skillOperationCurrent(context)&&state.view==='skills')render();return feedback;
- }finally{skillPendingOperations.delete(key);if(skillOperationCurrent(context)){syncSkillOperationControls();focusSkillOperation(feedback,context);}}
+  return feedback;
+ }finally{
+  skillPendingOperations.delete(key);
+  if(skillOperationCurrent(context)&&state.view==='skills'){
+   render();syncSkillOperationControls();focusSkillOperation(feedback,context);
+  }
+ }
 }
 function confirmSkillOperation(id,operation,version,button){
  const skill=state.skills.find(s=>s.id===id);if(!skill)throw Error('技能目录已变化，请重新读取后操作。');const context=skillOperationContext(skill,version,button);

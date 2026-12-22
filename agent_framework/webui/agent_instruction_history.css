@@ -1,0 +1,70 @@
+.agent-instruction-actions,.simple-task-agent-actions {display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px}
+#instruction-history-dialog {width:min(76rem,calc(100vw - 32px));max-width:1440px;max-height:calc(100dvh - 32px);padding:0;overflow-wrap:anywhere;overflow:auto}
+#instruction-history-dialog[open] {display:flex;flex-direction:column}
+#instruction-history-dialog [hidden],#task-instruction-history[hidden] {display:none}
+#instruction-history-dialog .dialog-head,#instruction-footer,#instruction-notice {flex:none;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 24px;margin:0}
+#instruction-history-dialog .dialog-head {border-bottom:1px solid var(--border)}
+#instruction-history-dialog .dialog-head>div {min-width:0}
+#instruction-title {font-size:var(--type-dialog);line-height:1.35;margin:0}
+#instruction-context,#instruction-note,#instruction-position,#instruction-empty,#instruction-notice {font-size:var(--type-label);color:var(--muted);line-height:1.5;margin:0}
+#instruction-context {margin-top:2px;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+#instruction-history-dialog .button {flex:none;min-height:44px;font-size:var(--type-action);white-space:nowrap}
+#instruction-notice {padding-block:8px;background:var(--amber-soft);color:var(--amber)}
+#instruction-history-dialog .text-button {color:var(--blue);min-height:44px;padding:4px;flex:none;font-size:var(--type-label)}
+#instruction-history-dialog :is(button,.message-history-text):focus-visible {outline:2px solid var(--control-focus);outline-offset:2px}
+#instruction-body {display:flex;height:min(56dvh,34rem);flex:1 1 auto;min-height:12rem}
+#instruction-list {width:clamp(180px,13rem,24%);flex:none;padding:12px 10px;overflow:auto;overscroll-behavior:contain;background:var(--subtle);border-right:1px solid var(--border);scroll-padding:10px}
+#instruction-versions button {display:block;width:100%;position:relative;cursor:pointer;font:500 var(--type-label)/1.5 var(--font);color:var(--text);text-align:left;background:transparent;border:0;padding:10px 14px;border-radius:8px;margin-bottom:2px}
+#instruction-versions button:hover {background:var(--surface)}
+#instruction-versions [aria-selected=true] {background:var(--blue-soft);color:var(--blue);font-weight:600}
+#instruction-versions [aria-selected=true]::before {content:'';position:absolute;inset:12px auto 12px 0;width:3px;border-radius:2px;background:currentColor}
+#instruction-versions time {display:block;color:var(--muted);font-size:var(--type-help);font-weight:400;font-variant-numeric:tabular-nums}
+#instruction-more {width:100%}
+#instruction-panel {display:flex;flex-direction:column;flex:1;min-width:0;padding:12px 20px 20px}
+#instruction-config {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(5,max-content);column-gap:16px;flex:none;max-height:24dvh;align-content:start;overflow:auto;overscroll-behavior:contain;padding-block:4px 12px;border-bottom:1px solid var(--border)}
+#instruction-config:focus-visible {outline:2px solid var(--control-focus);outline-offset:2px}
+#instruction-config section {grid-row:span 5;min-width:0}
+@supports (grid-template-rows:subgrid) {
+ #instruction-config section {display:grid;grid-template-rows:subgrid}
+}
+#instruction-config section:only-child {grid-column:1/-1}
+#instruction-panel.config-expanded #instruction-config {max-height:none;flex:1;border-bottom:0}
+#instruction-panel.config-expanded :is(#instruction-fields,#instruction-controls,#instruction-empty) {display:none}
+#instruction-config h3 {font-size:var(--type-body);font-weight:600;line-height:1.5;margin:0 0 4px}
+#instruction-config p {display:grid;grid-template-columns:5em minmax(0,1fr);margin:0;padding:2px 0;color:var(--text);font-size:var(--type-label);line-height:1.5;overflow-wrap:anywhere}
+#instruction-config p span {color:var(--muted)}
+#instruction-config .source-changed {color:var(--blue);font-weight:500}
+#instruction-history-dialog:has(#instruction-config:not([hidden])) #instruction-body {height:min(72dvh,46rem)}
+#instruction-history-dialog.instruction-short:has(#instruction-config:not([hidden])) #instruction-body {height:min(62dvh,29rem)}
+#instruction-controls {display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none;min-height:44px;border-bottom:1px solid var(--border)}
+#instruction-controls>div {display:flex;gap:8px}
+#instruction-position {font-variant-numeric:tabular-nums}
+#instruction-empty {padding:8px 0}
+#instruction-fields {display:flex;flex:1;min-height:0;gap:16px}
+#instruction-fields h3 {font-size:var(--type-body);font-weight:600;margin:0;line-height:1.4}
+#instruction-fields .message-history-text {white-space:break-spaces;margin:0;min-height:0;max-height:none}
+#instruction-fields .history-passage {outline:none;text-decoration:none;color:var(--text)}
+#instruction-footer {border-top:1px solid var(--border)}
+#instruction-note {flex:1;min-width:0}
+#run-inspector-agent-comparison {font-size:var(--type-help);min-height:40px;padding:4px}
+#instruction-history-dialog:has(#instruction-fork:not([hidden])) #instruction-footer {gap:8px}
+#instruction-history-dialog:has(#instruction-config[hidden]):has(#instruction-empty:not([hidden])):has(#instruction-fields>section:last-child[hidden]) #instruction-body {height:auto;min-height:0}
+#instruction-history-dialog.instruction-short {width:min(62rem,calc(100vw - 32px))}
+.instruction-short #instruction-body {height:min(21rem,50dvh)}
+#instruction-history-dialog.instruction-short:has(#instruction-empty:not([hidden])) {width:min(44rem,calc(100vw - 32px))}
+@media (max-height:780px),(max-width:1100px){
+ #instruction-config {column-gap:12px;max-height:22dvh;padding-block:4px}
+ #instruction-config p {padding:0}
+ #instruction-body {height:68dvh;min-height:7rem}
+ #instruction-history-dialog .dialog-head,#instruction-footer {padding:10px 16px}
+ #instruction-panel {padding:4px 12px 12px}
+ #instruction-fields {gap:12px}
+ #instruction-fields .message-history-text {padding:8px 12px}
+ #instruction-versions button {padding:8px}
+}
+@media (max-width:740px){
+ #instruction-body {flex-direction:column;height:70dvh;min-height:280px}
+ #instruction-list {width:100%;max-height:100px;padding:6px 10px}
+ #instruction-fields {flex-direction:column}
+ #instruction-history-dialog .dialog-head,#instruction-footer {padding:8px 12px;gap:8px}
+}

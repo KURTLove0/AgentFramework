@@ -1,0 +1,62 @@
+#asset-usage-dialog.structured-dialog {width:min(58rem,calc(100vw - 32px));max-width:1100px;overflow-wrap:anywhere}
+#asset-usage-dialog [hidden] {display:none}
+#asset-usage-dialog .structured-dialog-form {height:min(51rem,calc(100dvh - 36px))}
+#asset-usage-dialog .dialog-head {padding-block:16px;border:0;gap:12px}
+#asset-usage-dialog .dialog-head>div {flex:1;min-width:0}
+#asset-usage-dialog .dialog-head .icon-button {flex:none}
+#asset-usage-dialog .usage-heading {display:flex;gap:16px;align-items:baseline}
+#asset-usage-title {font-size:var(--type-dialog);line-height:1.4;margin:0}
+#asset-usage-version {color:var(--muted);font-size:var(--type-label)}
+#asset-usage-name {font-size:var(--type-label);line-height:1.6;margin:4px 0 0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#asset-usage-filter {flex:none;display:flex;align-items:center;gap:10px;padding:0 24px;margin:0}
+#asset-usage-filter :is(input,select,button) {min-height:44px;margin:0;font-size:var(--type-label)}
+#asset-usage-filter select {width:auto;flex:none}
+#asset-usage-filter input {flex:1;min-width:0}
+#asset-usage-filter button {flex:none}
+#asset-usage-dialog .text-button {color:var(--blue);padding-inline:6px}
+#asset-usage-types {display:flex;gap:6px 18px;flex-wrap:wrap;margin:12px 24px 0;flex:none;border-bottom:1px solid var(--border)}
+#asset-usage-types button {min-height:44px;background:none;border:0;border-bottom:2px solid transparent;color:var(--muted);font-size:var(--type-label);font-weight:500;display:inline-flex;align-items:center;gap:7px;cursor:pointer;padding:6px 2px}
+#asset-usage-types button span {font-variant-numeric:tabular-nums;font-size:var(--type-help)}
+#asset-usage-types button:hover,#asset-usage-types button[aria-pressed=true] {color:var(--blue)}
+#asset-usage-types button[aria-pressed=true] {border-bottom-color:var(--blue)}
+#asset-usage-dialog .usage-summary {display:flex;justify-content:space-between;align-items:baseline;flex:none;margin:12px 24px 0;gap:4px 16px;flex-wrap:wrap;font-size:var(--type-help);line-height:1.55;color:var(--muted)}
+#asset-usage-count {font-variant-numeric:tabular-nums;color:var(--text)}
+#asset-usage-results {position:relative;min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;padding:6px 24px 16px;scroll-padding:12px;scrollbar-gutter:stable}
+#asset-usage-list li {padding-block:12px}
+#asset-usage-list .usage-kinds {display:flex;align-items:baseline;gap:4px 16px;flex-wrap:wrap;font-size:var(--type-label);line-height:1.65}
+#asset-usage-list .usage-kinds>span:first-child {color:var(--muted)}
+#asset-usage-list .task-relation-state {align-items:center}
+#asset-usage-list .task-relation-meta {min-width:0}
+#asset-usage-list .relation-goal {max-height:min(27dvh,16rem)}
+#asset-usage-list .relation-agent {flex-shrink:1;min-width:0}
+#asset-usage-list .task-relation-card dl {margin-top:4px}
+#asset-usage-unverified,#asset-usage-error {margin:8px 0 0;font-size:var(--type-help);line-height:1.6}
+#asset-usage-unverified {color:var(--amber)}
+#asset-usage-error {display:flex;gap:12px;align-items:center;justify-content:space-between;padding:6px 24px;color:var(--red);background:var(--red-soft);flex:none;max-height:21dvh;overflow:auto}
+#asset-usage-error .button {flex:none;font-size:var(--type-label);min-height:42px}
+#asset-usage-empty {text-align:center;color:var(--muted);margin:clamp(24px,9vh,96px) auto 12px;max-width:32em;font-size:var(--type-body)}
+#asset-usage-empty p {margin:0;line-height:1.7}
+#asset-usage-empty button {min-height:44px;font-size:var(--type-label)}
+#asset-usage-dialog .dialog-foot {flex-wrap:nowrap;align-items:center;justify-content:space-between;padding:12px 24px;gap:8px}
+#asset-usage-dialog .dialog-foot .button {font-size:var(--type-label);min-height:44px}
+#asset-usage-dialog .dialog-foot [role=group] {display:flex;gap:10px;align-items:center;font-size:var(--type-label);font-variant-numeric:tabular-nums}
+#asset-usage-dialog .dialog-foot .icon-button {min-width:42px;min-height:42px;border:1px solid var(--border);border-radius:9px;color:var(--blue);font-size:inherit}
+#asset-usage-dialog .dialog-foot svg {width:1.2em;height:1.2em}
+#asset-usage-prev svg {transform:rotate(180deg)}
+#asset-usage-dialog [aria-disabled=true] {opacity:.75;cursor:progress}
+#asset-usage-dialog :is(a,summary,button,[tabindex]):focus-visible {outline:2px solid var(--control-focus);outline-offset:2px}
+@media(max-height:800px) {
+ #asset-usage-dialog .dialog-head,#asset-usage-dialog .dialog-foot {padding-block:10px}
+ #asset-usage-types {margin-top:6px;column-gap:12px}
+ #asset-usage-dialog .usage-summary {margin-top:6px}
+ #asset-usage-results {padding-block:4px}
+}
+@media(max-height:680px) {
+ #asset-usage-dialog .dialog-head,#asset-usage-dialog .dialog-foot {padding-block:6px}
+ #asset-usage-dialog .dialog-head>div {display:flex;align-items:baseline;gap:18px}
+ #asset-usage-dialog .usage-heading {flex:none}
+ #asset-usage-dialog .dialog-head #asset-usage-name {margin:0;min-width:0}
+ #asset-usage-types {margin-top:4px;column-gap:10px}
+ #asset-usage-filter {gap:8px}
+ #asset-usage-list li {padding-block:6px}
+}

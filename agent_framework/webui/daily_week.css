@@ -1,0 +1,41 @@
+/* Schedule controls follow the dialog's own reading width, including text zoom. */
+.daily-weekdays {margin-block:16px 8px;min-width:0}
+.daily-days-head,.daily-day-presets,.daily-day-choices {display:flex;align-items:center;flex-wrap:wrap}
+.daily-days-head {justify-content:space-between;gap:4px 16px;font-size:var(--type-label)}
+.daily-days-head [data-repeat-summary] {margin-left:6px;color:var(--muted);font-weight:400}
+#operations-dialog [data-repeat-summary].inline-error {color:var(--red);background:none;padding:0;margin-top:0}
+.daily-day-presets {gap:4px 12px}
+#operations-dialog .daily-day-presets button {padding:0;min-width:44px;min-height:44px;font-size:var(--type-label)}
+.daily-day-choices {column-gap:8px}
+#operations-dialog .daily-day-choices label {margin:0;min-height:44px;flex:1 0 auto;gap:6px;display:flex;align-items:center;cursor:pointer;font-weight:400}
+#operations-dialog .daily-day-choices input {cursor:pointer;margin:0;scroll-margin-block:150px 110px}
+#operations-dialog .daily-day-choices label:hover {color:var(--blue)}
+#operations-dialog .daily-day-choices label:has(:disabled) {color:var(--muted);cursor:default}
+#daily-week-toggle[aria-expanded=true] {background:var(--blue-soft);color:var(--blue);border-color:var(--border-strong)}
+#daily-week {margin:0 0 20px;overflow-wrap:anywhere}
+#content #daily-week .field-help {margin:8px 0}
+.daily-week-strip {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;border-block:1px solid var(--border);padding-block:6px}
+.daily-week-strip button {display:grid;gap:3px;justify-items:center;align-content:center;cursor:pointer;font:400 var(--type-label)/var(--line-help) var(--font);font-variant-numeric:tabular-nums;border:0;border-radius:var(--radius);background:none;color:var(--muted);min-height:44px;min-width:0;padding:8px 0}
+.daily-week-strip strong {font-size:var(--type-body);color:var(--ink)}
+.daily-week-strip button:hover {background:var(--nav-hover)}
+.daily-week-strip button[aria-pressed=true] {background:var(--blue-soft);color:var(--blue);box-shadow:inset 0 -3px var(--blue)}
+.daily-week-strip button[aria-pressed=true] strong {color:inherit}
+#daily-week-details h3 {margin:16px 0 6px;font-size:var(--type-body);line-height:var(--line-body)}
+#daily-week-list {margin:0;padding:0;list-style:none}
+#daily-week-list li {display:flex;gap:16px;align-items:center;justify-content:space-between;padding:12px 0}
+#daily-week-list li+li {border-top:1px solid var(--border)}
+#daily-week-list li>div {min-width:0}
+#daily-week-list small {display:block;font-size:var(--type-label);color:var(--muted);line-height:var(--line-help);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#content #daily-week-list p {color:var(--ink);font-size:var(--type-body);line-height:var(--line-body);margin:4px 0 0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;white-space:pre-wrap}
+#daily-week-list button {flex:none;min-width:44px}
+[data-week-overlap],[data-date-overlap]:not([hidden]) {display:block;margin-top:5px;color:var(--blue);font-size:var(--type-label);line-height:var(--line-help);overflow-wrap:anywhere}
+[data-daily-overlap] {margin-top:10px;border-left:3px solid var(--blue);padding-left:12px;line-height:var(--line-body);color:var(--muted);font-size:var(--type-label);overflow-wrap:anywhere}
+[data-daily-overlap] strong {color:var(--ink);margin-right:5px;font-weight:600}
+[data-daily-overlap]>div {display:flex;align-items:center;flex-wrap:wrap;gap:10px 16px;padding-block:8px 4px}
+#operations-dialog [data-overlap-jump] {min-height:44px;max-width:100%;font-size:inherit;font-variant-numeric:tabular-nums;white-space:normal;padding-inline:0}
+@container (max-width: 30rem) {
+ .daily-week-strip {grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@container (max-width: 18rem) {
+ .daily-week-strip {grid-template-columns:repeat(2,minmax(0,1fr))}
+}

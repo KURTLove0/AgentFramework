@@ -61,17 +61,21 @@ window.addEventListener('hashchange',()=>{if(workspaceSwitchAttempt&&!workspaceS
 function workspaceContext(){return {workspace:state.workspaceId,tenant:state.meta?.tenant,principal:state.meta?.principal};}
 function workspaceContextCurrent(context){return context.workspace===state.workspaceId&&context.tenant===state.meta?.tenant&&context.principal===state.meta?.principal;}
 const linkedWorkspace=typeof URLSearchParams==='function'?new URLSearchParams(location.search||'').get('workspace_id'):null;
-state.workspaceId=linkedWorkspace&&/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/.test(linkedWorkspace)?linkedWorkspace:sessionStorage.getItem('agent-workspace')||'workspace-default';
+function rememberedWorkspace(){
+ try{return sessionStorage.getItem('agent-workspace')||'workspace-default';}
+ catch{return 'workspace-default';}
+}
+state.workspaceId=linkedWorkspace&&/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/.test(linkedWorkspace)?linkedWorkspace:rememberedWorkspace();
 function workspacePageURL(identity,hash=location.hash){const url=new URL(location.href);url.searchParams.set('workspace_id',identity);url.hash=hash||'#/workbench';return url.href;}
 function canonicalizeWorkspacePage(){if(typeof URL!=='function'||typeof history==='undefined'||!state.workspaceId)return;if(state.meta&&!state.workspaces.some(w=>w.id===state.workspaceId&&!w.deleted))return;if(linkedWorkspace&&!state.workspaces.some(w=>w.id===linkedWorkspace&&!w.deleted)&&typeof location.replace==='function'){location.replace(workspacePageURL(state.workspaceId,'#/workbench'));return;}if(state.routeKey&&state.routeKey!==routePositionKey()){state.routeKey=routePositionKey();state.routePosition={top:0};}history.replaceState(history.state,'',workspacePageURL(state.workspaceId));}
 
-async function loadWorkspaces(){
- const request=++workspaceCatalogRequest,context=workspaceContext(),current=()=>request===workspaceCatalogRequest&&workspaceContextCurrent(context);
+async function loadWorkspaces(signal){
+ const request=++workspaceCatalogRequest,context=workspaceContext(),current=()=>!signal?.aborted&&request===workspaceCatalogRequest&&workspaceContextCurrent(context);
  try{
-  const data=await api('/api/workspaces',undefined,15000,true,{workspace:context.workspace,payload:undefined});if(!current())return false;
+  const data=await api('/api/workspaces',undefined,15000,true,{workspace:context.workspace,payload:undefined,signal});if(!current())return false;
   state.workspaces=data.workspaces;
   if(!state.meta&&!data.workspaces.some(w=>w.id===state.workspaceId&&!w.deleted)){
-   const first=data.workspaces.find(w=>!w.deleted);if(first){state.workspaceId=first.id;sessionStorage.setItem('agent-workspace',state.workspaceId);}
+   const first=data.workspaces.find(w=>!w.deleted);if(first)state.workspaceId=first.id;
   }
   const selected=data.workspaces.find(w=>w.id===state.workspaceId);
   if(state.meta&&selected)state.meta={...state.meta,workspace:selected};
@@ -79,6 +83,40 @@ async function loadWorkspaces(){
   if(unavailable&&!state.workspaceUnavailable)toast('当前工作空间已不可用。本页编辑仍保留，请先处理未保存的内容，再选择其他空间。');
   state.workspaceUnavailable=unavailable;canonicalizeWorkspacePage();renderWorkspacePicker();return true;
  }catch(error){if(current())throw error;return false;}
+}
+async function refreshWorkspaceChoices(p){
+ // Keep the existing list and the user's input available while checking the catalog.
+ if(!state.meta||state.workspaceSwitching||workspaceSwitchAttempt)return;
+ if(!p.workspaceNotice){
+  const notice=document.createElement('div');
+  notice.className='workspace-picker-notice';
+  notice.innerHTML='<span role="status"></span><button type="button" class="text-button" hidden>重试</button>';
+  p.empty.after(notice);
+  notice.querySelector('button').addEventListener('click',()=>{
+   p.search.focus({preventScroll:true});
+   void refreshWorkspaceChoices(p);
+  });
+  p.workspaceNotice=notice;
+ }
+ const notice=p.workspaceNotice,request=Symbol(),context=workspaceContext();
+ p.workspaceRead=request;
+ notice.hidden=false;
+ $('button',notice).hidden=true;
+ $('span',notice).textContent='正在更新空间列表…';
+ p.list.setAttribute('aria-busy','true');
+ try{
+  await loadWorkspaces();
+  if(request===p.workspaceRead)notice.hidden=true;
+ }catch{
+  if(request!==p.workspaceRead||!workspaceContextCurrent(context))return;
+  $('span',notice).textContent='列表更新失败，当前显示上次读取的空间。';
+  $('button',notice).hidden=false;
+ }finally{
+  if(request===p.workspaceRead){
+   p.list.removeAttribute('aria-busy');
+   if(pickerOpen===p)positionPicker(p);
+  }
+ }
 }
 function applyWorkspaceRecord(saved){
  ++workspaceCatalogRequest;const prior=(state.workspaces||[]).find(w=>w.id===saved.id),current=prior?.revision>saved.revision?prior:saved;
@@ -90,9 +128,29 @@ function renderWorkspacePicker(){
  // The tab preference follows the document actually opened, never a target
  // whose navigation can still be declined by a native leave confirmation.
  if(state.meta?.workspace?.id===state.workspaceId&&!unavailable)try{sessionStorage.setItem('agent-workspace',state.workspaceId);}catch{}
- const missing=unavailable?`<option value="${esc(state.workspaceId)}" disabled>空间不可用 · ${esc(state.meta.workspace?.name||'当前空间')}</option>`:'';
- const html=missing+spaces.filter(w=>!w.deleted).map(w=>`<option value="${esc(w.id)}">${esc(w.name)}</option>`).join('');
- if(picker.innerHTML!==html)picker.innerHTML=html;picker.value=state.workspaceId;picker.disabled=!!workspaceSwitchAttempt&&workspaceSwitchAttempt.phase!=='error';if(picker.disabled)picker.setAttribute('aria-busy','true');else picker.removeAttribute('aria-busy');if(typeof refreshFormControls==='function')refreshFormControls();
+ const choices=spaces.filter(w=>!w.deleted);
+ if(unavailable)choices.unshift({id:state.workspaceId,name:'空间不可用 · '+(state.meta.workspace?.name||'当前空间'),disabled:true});
+ // Keep the live option nodes during polling. Serialising escaped labels can
+ // change quote entities even when the catalog itself has not changed.
+ const changed=choices.length!==picker.options.length||choices.some((space,index)=>{
+  const option=picker.options[index];
+  return option.value!==space.id||option.textContent!==space.name||option.disabled!==!!space.disabled||
+    option.dataset.description!==(space.business||'');
+ });
+ if(changed)picker.replaceChildren(...choices.map(space=>{
+  const option=new Option(space.name,space.id);
+  option.dataset.description=space.business||'';
+  option.disabled=!!space.disabled;
+  return option;
+ }));
+ const current=spaces.find(w=>w.id===state.workspaceId)||state.meta?.workspace;
+ const business=current?.business||'';
+ if($('#tenant').textContent!==business)$('#tenant').textContent=business;
+ picker.value=state.workspaceId;
+ const busy=!!workspaceSwitchAttempt&&workspaceSwitchAttempt.phase!=='error';
+ if(picker.disabled!==busy)picker.disabled=busy;
+ if(busy)picker.setAttribute('aria-busy','true');else picker.removeAttribute('aria-busy');
+ if(typeof refreshFormControls==='function')refreshFormControls();
 }
 function workspaceSwitchBlocked(identity){
  if(typeof assetDialogState!=='undefined'&&$('#asset-dialog')?.open&&identity!==state.workspaceId&&(assetDialogState.saving||assetDialogState.reviewing||assetHasUnsavedChanges()))return '请先保存或关闭当前资料编辑，再切换工作空间。';
@@ -121,7 +179,7 @@ async function switchWorkspace(identity){
  const context=workspaceContext(),attempt=beginWorkspaceSwitch(identity,'loading');state.busy=true;state.workspaceSwitching=true;
  try{
   // Preflight the target without changing the current context or closing editors.
-  const request={workspace:identity,payload:undefined},[session,data]=await Promise.all([api('/api/session',undefined,15000,true,request),api('/api/runs',undefined,15000,true,request)]);
+  const request={workspace:identity,payload:undefined,switchFrom:context.workspace},[session,data]=await Promise.all([api('/api/session',undefined,15000,true,request),api('/api/runs',undefined,15000,true,request)]);
   if(!workspaceSwitchOwned(attempt))return;
   if(!workspaceSwitchRouteCurrent(attempt)){cancelWorkspaceSwitch(false);return;}
   if(!workspaceContextCurrent(context))throw Error('工作空间或身份已变化，请在当前页面重新选择空间。');
@@ -134,8 +192,8 @@ async function switchWorkspace(identity){
   // cache. Clearing its content first would also erase its scroll position.
   if(typeof URL==='function'&&typeof location.assign==='function'){clearTimeout(attempt.timer);attempt.phase='navigating';renderWorkspaceSwitch(attempt);location.assign(workspacePageURL(identity,'#/workbench'));return;}
   cancelWorkspaceSwitch(false,false);
-  $$('dialog[open]').forEach(d=>d.close());state.workspaceId=identity;sessionStorage.setItem('agent-workspace',identity);state.meta=session;state.workspaceUnavailable=false;state.runtimeConfig=session.runtime_config;
-  state.selected=null;state.detail=null;state.runs=data.runs;state.counts=data.counts;state.limit=data.limit;state.agents=[];state.library=null;state.fingerprint='';state.search='';state.filter='all';state.runAgent='';state.runDomain='';state.runSort='created_desc';state.runAfter='';state.runBefore='';state.runCursor=null;state.runCursorStack=[];state.runPage=null;state.agentRuns=null;state.commandResources=null;state.commandRunResults=null;state.roleCatalog=null;state.agentDomains=null;state.domainCatalog=null;state.domainQuery='';state.domainStatus='active';state.domainFeedback=null;state.domainManagementReturn=null;state.domainCatalogRequest=(state.domainCatalogRequest||0)+1;state.agentProcessingDomain=null;state.flows=null;state.flowDetail=null;state.flowChat=null;state.flowChats=[];state.libraryQuery='';state.librarySearch='';state.libraryStatus='';state.skills=null;state.skillCatalog=null;state.skillQuery='';state.skillFilter='all';state.libraryFeedback=null;state.skillFeedback=null;state.workspaceFeedback=null;state.dailyOperations=null;state.evaluations=null;state.operationStatus=null;state.attention=null;state.savedTaskDraft=null;state.taskKnowledge=null;state.taskKnowledgeError='';state.skillManagementReturn=null;state.renderedRouteKey='';if(typeof taskJourney!=='undefined'){taskJourney.initial='';taskJourney.returnToTask=false;taskJourney.workspace=null;taskJourney.serverRevision=0;taskJourney.ownsDraft=false;taskJourney.sourceRun=null;}state.libraryRequest=(state.libraryRequest||0)+1;state.skillsRequest=(state.skillsRequest||0)+1;
+  $$('dialog[open]').forEach(d=>d.close());state.workspaceId=identity;state.meta=session;state.workspaceUnavailable=false;state.runtimeConfig=session.runtime_config;
+  state.selected=null;state.detail=null;state.runs=data.runs;state.counts=data.counts;state.runStatusCounts=data.status_counts;state.limit=data.limit;state.agents=[];state.library=null;state.fingerprint='';state.search='';state.filter='all';state.runAgent='';state.runDomain='';state.runSort='created_desc';state.runAfter='';state.runBefore='';state.runCursor=null;state.runCursorStack=[];state.runPage=null;state.agentRuns=null;state.commandResources=null;state.commandRunResults=null;state.roleCatalog=null;state.agentDomains=null;state.domainCatalog=null;state.domainQuery='';state.domainStatus='active';state.domainFeedback=null;state.domainManagementReturn=null;state.domainCatalogRequest=(state.domainCatalogRequest||0)+1;state.agentProcessingDomain=null;state.flows=null;state.flowDetail=null;state.flowChat=null;state.flowChats=[];state.libraryQuery='';state.librarySearch='';state.libraryStatus='';state.skills=null;state.skillCatalog=null;state.skillQuery='';state.skillFilter='all';state.libraryFeedback=null;state.skillFeedback=null;state.workspaceFeedback=null;state.dailyOperations=null;state.evaluations=null;state.operationStatus=null;state.attention=null;state.savedTaskDraft=null;state.taskKnowledge=null;state.taskKnowledgeError='';state.skillManagementReturn=null;state.renderedRouteKey='';if(typeof taskJourney!=='undefined'){taskJourney.initial='';taskJourney.returnToTask=false;taskJourney.workspace=null;taskJourney.agentOptions=null;taskJourney.serverRevision=0;taskJourney.ownsDraft=false;taskJourney.sourceRun=null;}state.libraryRequest=(state.libraryRequest||0)+1;state.skillsRequest=(state.skillsRequest||0)+1;
   if(typeof initForm==='function')initForm();renderWorkspacePicker();$('#content').innerHTML='<div class="loading" role="status">正在打开工作空间…</div>';location.hash='#/workbench';
  }catch(error){if(!workspaceSwitchOwned(attempt))return;clearTimeout(attempt.timer);if(workspaceContextCurrent(context)){attempt.phase='error';attempt.error=error.message||'暂时无法读取目标空间，请重试。';renderWorkspaceSwitch(attempt,true);}else cancelWorkspaceSwitch(false,false);renderWorkspacePicker();throw error;}finally{if(workspaceSwitchOwned(attempt)){state.busy=false;state.workspaceSwitching=false;releaseWorkspaceSwitchSource(attempt);renderWorkspacePicker();}}
  await refresh();const selected=state.workspaces.find(w=>w.id===identity);toast('已进入“'+(selected?.name||'工作空间')+'”');
@@ -177,7 +235,7 @@ function workspacesPage(){
  const compare=(a,b)=>directory.sort==='updated'?(b.updated_at||0)-(a.updated_at||0)||a.name.localeCompare(b.name,'zh-CN'):directory.sort==='current'?(Number(b.id===state.workspaceId)-Number(a.id===state.workspaceId))||a.name.localeCompare(b.name,'zh-CN'):a.name.localeCompare(b.name,'zh-CN');
  filtered.sort(compare);const active=filtered.filter(w=>!w.deleted),deleted=filtered.filter(w=>w.deleted),searching=Boolean(directory.query.trim()),narrowed=searching||directory.status!=='all';
  const empty=`<section class="panel resource-empty"><h2>${spaces.length?'没有匹配的工作空间':'创建第一个工作空间'}</h2><p>${spaces.length?'尝试其他关键词，或清除筛选查看可用和已删除的空间。':'按业务和场景组织你的智能体、任务与知识。'}</p>${spaces.length?'<button id="workspace-directory-empty-clear" class="button secondary" data-workspace-directory-clear>清除筛选</button>':'<button class="button primary" data-action="new-workspace">创建工作空间</button>'}</section>`;
- return `<div class="workspace-directory"><div class="page-head"><div><p class="eyebrow">WORKSPACES</p><h1>工作空间管理</h1><p>为不同业务和场景建立独立空间，分别管理智能体、任务与知识。</p></div><button id="workspace-create" class="button primary" data-action="new-workspace">${icon('plus')}创建工作空间</button></div>${workspaceAvailabilityNotice()}${workspaceFeedback()}
+ return `<div class="workspace-directory"><div class="page-head"><div><p class="eyebrow">WORKSPACES</p><h1>工作空间管理</h1><p>为不同业务和场景建立独立空间，分别管理智能体、任务与知识。</p></div><button id="workspace-create" class="button primary" data-action="new-workspace">${icon('plus')}创建工作空间</button></div>${workspaceAvailabilityNotice()}${workspaceFeedback()}${directoryDrafts.banner('workspace')}
  <div class="workspace-directory-toolbar" role="search" aria-label="查找工作空间"><label for="workspace-directory-search">搜索空间<input id="workspace-directory-search" type="search" maxlength="2000" autocomplete="off" value="${esc(directory.query)}" placeholder="名称、业务、场景、说明或标识"></label><label for="workspace-directory-status">空间状态<select id="workspace-directory-status">${[['all','全部空间'],['active','可用空间'],['deleted','已删除的空间']].map(([value,label])=>`<option value="${value}" ${directory.status===value?'selected':''}>${label}</option>`).join('')}</select></label><label for="workspace-directory-sort">排序<select id="workspace-directory-sort">${[['current','当前空间优先'],['name','按名称'],['updated','最近更新']].map(([value,label])=>`<option value="${value}" ${directory.sort===value?'selected':''}>${label}</option>`).join('')}</select></label>${narrowed?'<button id="workspace-directory-clear" class="text-button" data-workspace-directory-clear>清除筛选</button>':''}</div>
  <p class="workspace-directory-results" role="status">显示 ${active.length} 个可用空间、${deleted.length} 个已删除空间 / 共 ${spaces.length} 个${searching?' · 匹配“'+esc(directory.query.trim())+'”':''}。</p>
  ${active.length?`<div class="workspace-grid">${active.map(workspaceDirectoryCard).join('')}</div>`:!filtered.length?empty:''}
@@ -201,7 +259,7 @@ document.addEventListener('click',event=>{
  const locate=event.target.closest('[data-workspace-locate]');if(!locate)return;const workspace=(state.workspaces||[]).find(w=>w.id===locate.dataset.workspaceLocate);if(!workspace)return;
  Object.assign(workspaceDirectoryState(),{query:'',status:workspace.deleted?'deleted':'active'});render();const target=document.getElementById((workspace.deleted?'workspace-deleted-':'workspace-card-')+workspace.id);target?.focus({preventScroll:true});target?.scrollIntoView({block:'center',behavior:'instant'});
 });
-function openWorkspace(identity=null){if(workspaceDialogState.saving){toast('空间信息正在保存，请稍候。');return;}const w=(state.workspaces||[]).find(w=>w.id===identity),form=$('#workspace-form');form.reset();form.dataset.id=w?.id||'';form.dataset.revision=w?.revision||0;$('#workspace-dialog-title').textContent=w?'编辑工作空间':'创建工作空间';$('#workspace-save').textContent=w?'保存更改':'创建工作空间';for(const field of ['name','business','scenario','description'])$('#workspace-'+field).value=w?.[field]||'';$('#workspace-error').hidden=true;workspaceDialogState.initial=workspaceFormSnapshot();workspaceDialogState.context=workspaceContext();workspaceDialogState.saving=false;workspaceDialogState.focus=null;rememberWorkspaceDirectoryOpener($('#workspace-dialog'));$('#workspace-dialog').showModal();$('#workspace-name').focus();}
+function openWorkspace(identity=null,draft=null){if(workspaceDialogState.saving){toast('空间信息正在保存，请稍候。');return;}const w=(state.workspaces||[]).find(w=>w.id===identity),form=$('#workspace-form');form.reset();form.dataset.id=w?.id||'';form.dataset.revision=w?.revision||0;$('#workspace-dialog-title').textContent=w?'编辑工作空间':'创建工作空间';directoryReset('workspace');for(const field of ['name','business','scenario','description'])$('#workspace-'+field).value=w?.[field]||'';$('#workspace-error').hidden=true;workspaceDialogState.initial=workspaceFormSnapshot();workspaceDialogState.context=workspaceContext();workspaceDialogState.saving=false;workspaceDialogState.focus=null;rememberWorkspaceDirectoryOpener($('#workspace-dialog'));$('#workspace-dialog').showModal();$('#workspace-name').focus();directoryDrafts.start('workspace',draft);}
 const workspaceLifecycleRequests=new Map();
 async function workspaceLifecycle(identity,deleted,revision){
  if(deleted&&state.domainManagementReturn?.workspace===identity)throw Error('请先返回智能体配置，处理保留的编辑后再删除空间。');
@@ -225,7 +283,7 @@ async function workspaceLifecycle(identity,deleted,revision){
     const blocked=fallback?workspaceSwitchBlocked(fallback.id):'';
     if(blocked){state.workspaceFeedback={id:saved.id,name:saved.name,operation:'delete'};state.fingerprint='';renderWorkspacePicker();render();toast('空间已删除，本页编辑仍保留。'+blocked);return saved;}
     if(fallback&&typeof URL==='function'&&typeof location.assign==='function'){
-     sessionStorage.setItem('agent-workspace',fallback.id);toast(message);location.assign(workspacePageURL(fallback.id,'#/workspaces'));return saved;
+     toast(message);location.assign(workspacePageURL(fallback.id,'#/workspaces'));return saved;
     }
     try{if(fallback)await switchWorkspace(fallback.id);}catch(error){toast(message+' 打开其他空间失败，请刷新页面：'+error.message);return saved;}
    }
@@ -278,25 +336,63 @@ async function confirmWorkspaceDelete(identity){
  await inspect();
 }
 $('#workspace-picker').addEventListener('change',e=>switchWorkspace(e.target.value).catch(reportWorkspaceSwitchError));
-$('#workspace-form').addEventListener('submit',async e=>{
- e.preventDefault();if(workspaceDialogState.saving)return;for(const key of ['name','business','scenario']){const field=$('#workspace-'+key);if(!field.value.trim()){showStructuredFieldError(field,'请填写'+structuredFieldLabel(field)+'，不能只包含空格。');field.focus();return;}}const route=state.routeVersion;const context=workspaceDialogState.context||workspaceContext();if(!workspaceContextCurrent(context)){toast('工作空间或身份已变化，请重新打开空间信息后保存。');return;}workspaceDialogState.saving=true;++workspaceCatalogRequest;$('#workspace-form').setAttribute('aria-busy','true');const form=e.target,button=$('#workspace-save'),label=button.textContent;button.disabled=true;button.textContent='正在保存…';button.setAttribute('aria-busy','true');$('#workspace-error').hidden=true;const unlock=typeof lockFormSubmission==='function'?lockFormSubmission(form):()=>{};
- try{
-  const data={revision:Number(form.dataset.revision)},created=!form.dataset.id;for(const key of ['name','business','scenario','description'])data[key]=$('#workspace-'+key).value;
-  const saved=await api('/api/workspaces'+(form.dataset.id?'/'+form.dataset.id:''),data,15000,true,{workspace:context.workspace,payload:JSON.stringify(data)});if(!workspaceContextCurrent(context))return;
-  const current=applyWorkspaceRecord(saved);renderWorkspacePicker();workspaceDialogState.initial=workspaceFormSnapshot();$('#workspace-dialog').directoryOpening=null;$('#workspace-dialog').close();state.workspaceFeedback=current.revision>saved.revision?null:{id:saved.id,name:saved.name,operation:created?'create':'save'};if(state.routeVersion===route){if(state.view!=='workspaces')navigate('workspaces');state.fingerprint='';render();focusWorkspaceFeedback();}toast(current.revision>saved.revision?'空间信息已保存，随后又被更新；已保留当前状态。':created?'工作空间已创建，可继续进入配置':'工作空间已保存');
-  const savedRoute=state.routeVersion;void loadWorkspaces().then(()=>{if(workspaceContextCurrent(context)&&state.view==='workspaces'&&state.routeVersion===savedRoute){state.fingerprint='';render();}}).catch(error=>{if(workspaceContextCurrent(context)&&state.view==='workspaces'&&state.routeVersion===savedRoute)toast('工作空间已保存，列表刷新失败：'+error.message);});
- }catch(error){unlock();if(!workspaceContextCurrent(context))return;if(/同名/.test(error.message)&&typeof showStructuredFieldError==='function'){const field=$('#workspace-name');showStructuredFieldError(field,error.message+'，请换一个名称。');field.focus();}else{$('#workspace-error').textContent=error.message;$('#workspace-error').hidden=false;$('#workspace-error').focus();}}finally{unlock();workspaceDialogState.saving=false;$('#workspace-form').removeAttribute('aria-busy');button.disabled=false;button.textContent=label;button.removeAttribute('aria-busy');}
+$('#workspace-form').addEventListener('submit',async event=>{
+ event.preventDefault();
+ if(workspaceDialogState.saving)return;
+ const route=state.routeVersion,context=workspaceDialogState.context;
+ const active=()=>context===workspaceDialogState.context&&workspaceContextCurrent(context);
+ if(!active()){toast('工作空间或身份已变化，请重新打开空间信息后保存。');return;}
+ await submitDirectoryEditor('workspace',{
+  active,
+  valid(){
+   for(const key of ['name','business','scenario']){
+    const field=$('#workspace-'+key);
+    if(!field.value.trim()){
+     showStructuredFieldError(field,'请填写'+structuredFieldLabel(field)+'，不能只包含空格。');
+     field.focus();return false;
+    }
+   }
+   return true;
+  },
+  setBusy(busy){workspaceDialogState.saving=busy;if(busy)++workspaceCatalogRequest;},
+  initial:workspaceDialogState.initial,
+  setInitial(snapshot){workspaceDialogState.initial=snapshot;},
+  apply(record){
+   const latest=applyWorkspaceRecord(record);renderWorkspacePicker();return latest;
+  },
+  complete(saved,current,created){
+   workspaceDialogState.initial=workspaceFormSnapshot();
+   $('#workspace-dialog').directoryOpening=null;$('#workspace-dialog').close();
+   const newer=current.revision>saved.revision;
+   state.workspaceFeedback=newer?null:{id:saved.id,name:saved.name,operation:created?'create':'save'};
+   if(state.routeVersion===route){
+    if(state.view!=='workspaces')navigate('workspaces');
+    state.fingerprint='';render();focusWorkspaceFeedback();
+   }
+   toast(newer?'空间信息已保存，随后又被更新。已保留当前状态。':created?'工作空间已创建，可继续进入配置':'工作空间已保存');
+   const savedRoute=state.routeVersion;
+   const visible=()=>workspaceContextCurrent(context)&&state.view==='workspaces'&&state.routeVersion===savedRoute;
+   void loadWorkspaces().then(()=>{if(visible()){state.fingerprint='';render();}})
+    .catch(error=>{if(visible())toast('工作空间已保存，列表刷新失败：'+error.message);});
+  }
+ });
 });
 document.addEventListener('click',async e=>{if(e.target.closest('[data-workspace-feedback-close]')){state.workspaceFeedback=null;render();$('#workspace-directory-search')?.focus({preventScroll:true});return;}if(e.target.closest('[data-action="new-workspace"]'))openWorkspace();const edit=e.target.closest('[data-edit-workspace]');if(edit)openWorkspace(edit.dataset.editWorkspace);const enter=e.target.closest('[data-switch-workspace]');if(enter){try{await switchWorkspace(enter.dataset.switchWorkspace);}catch(error){reportWorkspaceSwitchError(error);}}const del=e.target.closest('[data-delete-workspace]');if(del)confirmWorkspaceDelete(del.dataset.deleteWorkspace);const restore=e.target.closest('[data-restore-workspace]');if(restore){restore.disabled=true;restore.setAttribute('aria-busy','true');try{await workspaceLifecycle(restore.dataset.restoreWorkspace,false);}catch(error){toast(error.message);}finally{restore.disabled=false;restore.removeAttribute('aria-busy');}}});
 
-function workspaceFormSnapshot(){return JSON.stringify(['name','business','scenario','description'].map(id=>$('#workspace-'+id).value));}
-function workspaceHasUnsavedChanges(){return workspaceFormSnapshot()!==workspaceDialogState.initial;}
+function workspaceFormSnapshot(){return directorySubmittedValues('workspace',directoryValues('workspace'));}
+function workspaceHasUnsavedChanges(){return !!$('#workspace-form').pendingSave||workspaceFormSnapshot()!==workspaceDialogState.initial;}
+window.addEventListener('beforeunload',event=>{
+ if($('#workspace-dialog').open&&(workspaceDialogState.saving||workspaceHasUnsavedChanges())&&!directoryDrafts.persist('workspace',{force:true})){event.preventDefault();event.returnValue='';}
+});
 function captureWorkspaceEditingFocus(){const field=document.activeElement;if(!field?.matches('#workspace-form input,#workspace-form textarea'))return workspaceDialogState.focus;return {id:field.id,selection:[field.selectionStart,field.selectionEnd,field.selectionDirection],top:field.scrollTop,left:field.scrollLeft,bodyTop:$('#workspace-form .dialog-body').scrollTop};}
 function restoreWorkspaceEditingFocus(saved=workspaceDialogState.focus){const field=saved?.id?$('#'+saved.id):$('#workspace-name');field?.focus({preventScroll:true});if(saved?.selection&&field?.setSelectionRange)field.setSelectionRange(...saved.selection);if(field&&saved){field.scrollTop=saved.top||0;field.scrollLeft=saved.left||0;}if(saved?.bodyTop!==undefined)$('#workspace-form .dialog-body').scrollTop=saved.bodyTop;}
 function requestWorkspaceDialogClose(){
  if(workspaceDialogState.saving){toast('工作空间正在保存，请稍候。');return;}
  const editor=$('#workspace-dialog');if(!workspaceHasUnsavedChanges()){editor.close();return;}
- const editingFocus=captureWorkspaceEditingFocus(),dialog=$('#confirm-dialog'),submit=$('#confirm-submit');$('#confirm-title').textContent='放弃未保存的空间更改？';$('#confirm-body').innerHTML='<p>工作空间的更改尚未保存。返回可继续编辑，放弃后不会保存本次更改。</p>';$('#confirm-error').hidden=true;submit.disabled=false;submit.removeAttribute('aria-busy');submit.textContent='放弃更改';submit.className='button danger';let discarded=false;dialog.addEventListener('close',()=>{if(!discarded&&editor.open)restoreWorkspaceEditingFocus(editingFocus);},{once:true});submit.onclick=()=>{discarded=true;dialog.close();editor.close();};dialog.showModal();dialog.querySelector('[data-close]')?.focus();
+ const editingFocus=captureWorkspaceEditingFocus(),dialog=$('#confirm-dialog'),submit=$('#confirm-submit');const pending=$('#workspace-form').pendingSave;
+ $('#confirm-title').textContent=pending?'保存结果还未核对，确定关闭？':'放弃未保存的空间更改？';
+ $('#confirm-body').textContent=pending?'原提交可能已保存。放弃会移除本页草稿和核对入口，无法撤回已保存的内容。返回后可选择「保留草稿并关闭」。':'放弃会移除本页草稿。返回后可继续编辑，或选择「保留草稿并关闭」。';
+ $('#confirm-error').hidden=true;submit.disabled=false;submit.removeAttribute('aria-busy');submit.textContent=pending?'放弃草稿':'放弃更改';submit.className='button danger';let discarded=false;dialog.addEventListener('close',()=>{if(!discarded&&editor.open)restoreWorkspaceEditingFocus(editingFocus);},{once:true});submit.onclick=()=>{discarded=true;directoryDrafts.discard('workspace');dialog.close();editor.close();};dialog.showModal();dialog.querySelector('[data-close]')?.focus();
 }
 $('#workspace-form').addEventListener('focusin',e=>{if(['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName))workspaceDialogState.focus={id:e.target.id,selection:typeof e.target.selectionStart==='number'?[e.target.selectionStart,e.target.selectionEnd,e.target.selectionDirection]:null};});
 $('#workspace-form').addEventListener('focusout',e=>{if(workspaceDialogState.focus?.id===e.target.id&&typeof e.target.selectionStart==='number')Object.assign(workspaceDialogState.focus,{selection:[e.target.selectionStart,e.target.selectionEnd,e.target.selectionDirection],top:e.target.scrollTop,left:e.target.scrollLeft,bodyTop:$('#workspace-form .dialog-body').scrollTop});});

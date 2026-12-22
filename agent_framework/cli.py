@@ -58,6 +58,10 @@ def parser():
                              description='完整校验后恢复到尚不存在的目录，保留原数据和备份，恢复后使用原租户与主体启动。')
     restore.add_argument('file', type=Path, help='来源备份 ZIP 文件')
     restore.add_argument('directory', type=Path, help='尚不存在的数据目录，上级目录须已存在')
+    check = sub.add_parser('verify-restore', help='首次启动前，离线复核恢复目录与原备份是否一致',
+                           description='只读比对恢复回执、运行库与模拟业务库。请在首次启动前执行，正常运行产生的写入也会改变校验结果。')
+    check.add_argument('file', type=Path, help='恢复时使用的备份 ZIP 文件')
+    check.add_argument('directory', type=Path, help='已恢复且尚未启用的数据目录')
     verify_export=sub.add_parser('verify-export',help='只读校验任务导出目录或 ZIP 的完整性与快照边界')
     verify_export.add_argument('path',type=Path)
     for command in ("demo", "submit"):
@@ -96,12 +100,14 @@ def main(argv=None):
             from .exports import verify_export
             dump(verify_export(args.path))
             return 0
-        if args.command in {'backup', 'verify-backup', 'restore-backup'}:
-            from .backups import create_backup, verify_backup, restore_backup
+        if args.command in {'backup', 'verify-backup', 'restore-backup', 'verify-restore'}:
+            from .backups import create_backup, verify_backup, restore_backup, verify_restore
             if args.command == 'backup':
                 result = create_backup(args.data_dir, args.file, timeout=args.timeout)
             elif args.command == 'verify-backup':
                 result = verify_backup(args.file,workspace_offset=args.workspace_offset)
+            elif args.command == 'verify-restore':
+                result = verify_restore(args.file, args.directory)
             else:
                 result = restore_backup(args.file, args.directory)
             dump(result)

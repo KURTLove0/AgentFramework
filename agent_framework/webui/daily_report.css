@@ -1,0 +1,92 @@
+#daily-report-open {display:inline-flex;align-items:center;gap:8px;margin:0}
+#daily-report-open svg {width:1.2em;height:1.2em;flex:none}
+#daily-progress-dialog #daily-progress-report {margin-left:auto}
+#daily-progress-dialog #daily-progress-refresh {margin-left:0}
+#daily-report-dialog {
+ --report-pad:24px;
+ width:min(60rem,calc(100vw - 48px));max-width:1120px;
+ height:min(48rem,calc(100dvh - 48px));max-height:calc(100dvh - 32px);
+ padding:0;overflow:hidden
+}
+#daily-report-dialog[open] {display:flex;flex-direction:column}
+#daily-report-dialog :is(.dialog-head,.dialog-foot,.daily-report-dates,.daily-report-options) {
+ display:flex;align-items:center;justify-content:flex-start;flex-wrap:nowrap;gap:14px;
+ padding:12px var(--report-pad);margin:0;flex:none
+}
+#daily-report-dialog .dialog-head h2 {flex:none;margin:0}
+#daily-report-dialog #daily-report-close {margin:0 0 0 auto}
+#daily-report-dialog :is(small,#daily-report-status) {color:var(--muted);font-size:var(--type-help);line-height:var(--line-help)}
+#daily-report-dialog :is(button,select,input[type=date]) {
+ min-height:44px;font-size:var(--type-label);line-height:1.5;margin:0;white-space:nowrap
+}
+#daily-report-dialog :is(select,input[type=date]) {
+ background:var(--control-background);color:var(--ink);border:1px solid var(--control-border);
+ border-radius:var(--control-radius);width:auto;padding:6px 10px
+}
+#daily-report-dialog label {
+ display:flex;align-items:center;gap:8px;flex-direction:row;min-width:0;margin:0;min-height:44px;
+ color:var(--ink);font:500 var(--type-label)/1.5 var(--font);white-space:nowrap
+}
+#daily-report-dialog .daily-report-dates {border-top:1px solid var(--border);padding-bottom:0}
+#daily-report-dialog .daily-report-dates label {flex:1}
+#daily-report-dialog .daily-report-dates input {flex:1;min-width:0;font-variant-numeric:tabular-nums}
+#daily-report-dialog input[aria-invalid=true] {border-color:var(--amber)}
+#daily-report-dialog .daily-report-options {gap:24px}
+#daily-report-dialog .daily-report-options label {cursor:pointer}
+#daily-report-dialog .daily-report-options input {margin:0;flex:none;width:1.25em;height:1.25em;font-size:inherit;accent-color:var(--blue)}
+#daily-report-dialog #daily-report-format {margin-left:auto}
+#daily-report-summary:not([hidden]) {
+ display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 22px;padding:10px var(--report-pad);
+ background:var(--subtle);font-size:var(--type-label);line-height:1.5;font-variant-numeric:tabular-nums
+}
+#daily-report-summary b {font-size:var(--type-body);color:var(--ink)}
+#daily-report-summary small {margin-left:auto}
+#daily-report-dialog #daily-report-preview {
+ display:block;flex:1;resize:none;min-height:0;width:auto;margin:8px var(--report-pad) 0;padding:10px 12px;
+ color:var(--ink);line-height:var(--line-reading);font-size:var(--type-body);font-family:var(--font);
+ font-variant-numeric:tabular-nums;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere
+}
+#daily-report-dialog #daily-report-preview[hidden] {display:none}
+#daily-report-dialog #daily-report-view:not([hidden]) {margin-left:auto}
+#daily-report-dialog #daily-report-view:not([hidden])+#daily-report-format {margin-left:0}
+#daily-report-pager:not([hidden]) {margin-left:auto;display:flex;align-items:center;gap:8px;align-self:center}
+#daily-report-dialog #daily-report-pager button {min-width:44px;min-height:44px;padding:6px}
+#daily-report-prev svg {transform:rotate(180deg)}
+#daily-report-table:not([hidden]) {
+ flex:1;overflow:auto;min-height:0;overscroll-behavior:contain;margin:8px var(--report-pad) 0;
+ border:1px solid var(--control-border);border-radius:var(--control-radius);font-variant-numeric:tabular-nums
+}
+#daily-report-table table {width:max-content;min-width:100%;border-collapse:separate;border-spacing:0}
+#daily-report-table :is(th,td) {
+ padding:9px 14px;font-size:var(--type-label);line-height:1.5;letter-spacing:normal;text-align:left;
+ border:0;border-bottom:1px solid var(--border);width:auto;vertical-align:top;color:var(--ink)
+}
+#daily-report-table th {font-weight:500}
+#daily-report-table thead th {position:sticky;top:0;z-index:2;background:var(--subtle)}
+#daily-report-table tr {cursor:auto;background:var(--surface)}
+#daily-report-table tbody tr:hover {background:var(--nav-hover)}
+#daily-report-table tbody th {background:inherit}
+#daily-report-table tr th:first-child {position:sticky;left:0;z-index:1;border-right:1px solid var(--border)}
+#daily-report-table thead th:first-child {z-index:3}
+#daily-report-table .report-total :is(th,td) {background:var(--blue-soft);font-weight:600;color:var(--blue)}
+#daily-report-table .report-days :is(th,td):nth-child(n+3):nth-child(-n+13) {text-align:right}
+#daily-report-table td {white-space:pre-wrap;overflow-wrap:anywhere;max-width:min(28em,46vw)}
+#daily-report-table td:nth-last-child(-n+2) {white-space:nowrap}
+#daily-report-table tbody tr:last-child :is(th,td) {border-bottom:none}
+#daily-report-notice:not([hidden]) {flex:1;min-height:0;padding:20px var(--report-pad);margin:0;line-height:1.6;font-size:var(--type-body);color:var(--muted);overflow:auto}
+#daily-report-dialog #daily-report-hint {padding:8px var(--report-pad)}
+#daily-report-dialog:has(#daily-report-detail:checked) #daily-report-hint {color:var(--amber)}
+#daily-report-dialog .dialog-foot {border-top:1px solid var(--border)}
+#daily-report-status {flex:1;overflow:auto;max-height:12vh;font-variant-numeric:tabular-nums}
+#daily-report-dialog :focus-visible {outline:2px solid var(--control-focus);outline-offset:2px}
+@media(max-height:720px),(max-width:1120px) {
+ #daily-report-dialog {--report-pad:16px;width:calc(100vw - 32px);height:calc(100dvh - 32px)}
+ #daily-report-dialog :is(.dialog-head,.dialog-foot,.daily-report-dates,.daily-report-options) {padding-block:6px;gap:10px}
+ #daily-report-dialog .daily-report-dates {padding-bottom:0}
+ #daily-report-dialog .daily-report-options {gap:18px}
+ #daily-report-dialog #daily-report-hint,#daily-report-summary:not([hidden]) {padding-block:5px}
+ #daily-report-dialog :is(select,input[type=date]) {padding:4px 6px}
+ #daily-report-dialog label {gap:6px}
+ #daily-report-summary:has(#daily-report-pager:not([hidden])) {gap:4px 14px;align-items:center;padding-block:2px}
+ #daily-report-table :is(th,td) {padding:6px 10px}
+}

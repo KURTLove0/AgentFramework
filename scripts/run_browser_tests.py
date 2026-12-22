@@ -178,8 +178,14 @@ def main():
     output=args.output or Path(tempfile.mkdtemp(prefix='agent-browser-tests-'))
     output.mkdir(parents=True,exist_ok=True)
     results=[]
+    missing=set()
     for name in args.suite or [s for s in SUITES if s!='legacy-modules']:
         fixture,port_key,script,url_key,output_key=SUITES[name]
+        absent=['tests/'+path for path in (fixture,script) if not (ROOT/'tests'/path).is_file()]
+        if absent:
+            missing.update(absent)
+            results.append({'suite':name,'passed':False,'error':'missing test files','missing':absent})
+            continue
         with socket.socket() as sock:
             sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
         env={**os.environ,'PYTHONPATH':str(ROOT),port_key:str(port),url_key:f'http://127.0.0.1:{port}',output_key:str(output/name)}
@@ -207,6 +213,11 @@ def main():
                     except subprocess.TimeoutExpired:server.kill();server.wait()
         print(('PASS ' if results[-1]['passed'] else 'FAIL ')+name,flush=True)
     (output/'results.json').write_text(json.dumps({'results':results},indent=2))
+    if missing:
+        print(f'{sum("missing" in row for row in results)} browser suites could not run. '
+              f'{len(missing)} legacy test files missing, including '+', '.join(sorted(missing)[:3])+'. '
+              'See results.json for the full list. Use npm run test:ui for the standalone source checks.',
+              file=sys.stderr)
     print('results='+str(output/'results.json'))
     return 0 if all(r['passed'] for r in results) else 1
 

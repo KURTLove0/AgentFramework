@@ -1,0 +1,53 @@
+/* Date exceptions share the settings dialog and its fixed action bar. */
+.daily-date-heading,.daily-date-tools,.daily-date-picker,.daily-date-presets,.daily-date-range-fields {
+ display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;min-width:0
+}
+.daily-date-tools,.daily-date-heading {justify-content:space-between}
+.daily-date-heading {margin:12px 0 4px}
+#daily-week-details .daily-date-heading h3 {margin:0}
+.daily-date-flag {display:block;color:var(--blue);font-size:var(--type-help);font-weight:500}
+.daily-week-strip:has(.daily-date-flag) button {align-content:start}
+.daily-template-dates {margin-top:8px;font-size:var(--type-label);line-height:var(--line-body)}
+.daily-template-dates summary,#daily-date-range summary {color:var(--blue);cursor:pointer;min-height:44px;align-content:center}
+.daily-template-dates p {margin:6px 0;overflow-wrap:anywhere}
+#operations-dialog.structured-dialog:has(#daily-date-editor) {width:min(940px,calc(100vw - 32px));max-width:none}
+#operations-dialog:has(#daily-date-editor) .dialog-head h2 {font-size:var(--type-dialog)}
+#operations-dialog:has(#daily-date-editor) :is(button:not(.icon-button,.daily-date-move),summary) {font-size:var(--type-label);line-height:var(--line-help);min-height:44px}
+#daily-date-editor {font-size:var(--type-body);min-width:0;line-height:var(--line-body);overflow-wrap:anywhere}
+#daily-date-editor .field-help {margin:10px 0 14px}
+#daily-date-editor :is(.text-button,.daily-date-move) {min-width:44px;cursor:pointer}
+#daily-date-editor button:disabled {cursor:default}
+#daily-date-editor .text-button:disabled {color:var(--muted);opacity:.7}
+#operations-dialog #daily-date-editor h3 {margin:0;font-size:var(--type-card-title);line-height:var(--line-body)}
+#daily-date-editor .daily-date-picker {gap:4px}
+#daily-date-editor input[type=date] {width:11em;max-width:100%;min-height:44px;padding-inline:10px;color-scheme:inherit;margin:0}
+#daily-date-editor input[type=date]::-webkit-calendar-picker-indicator {cursor:pointer}
+#daily-date-editor .daily-date-move svg {width:1.2em;height:1.2em}
+.daily-date-zone,.daily-date-state,.daily-date-task-meta {font-size:var(--type-label);color:var(--muted);line-height:var(--line-help)}
+.daily-date-actions {border-top:1px solid var(--border);padding-top:12px}
+#daily-date-tasks,#daily-date-changes {list-style:none;margin:4px 0 0;padding:0}
+#daily-date-tasks li {display:flex;align-items:center;flex-wrap:wrap;gap:6px 20px;padding:14px 0;border-bottom:1px solid var(--border)}
+#operations-dialog #daily-date-tasks label {display:flex;align-items:flex-start;gap:12px;flex:1 1 19rem;cursor:pointer;min-width:0;min-height:44px;margin:0;line-height:var(--line-body);font-weight:400}
+#daily-date-tasks input {margin:4px 0 0;cursor:pointer}
+#daily-date-tasks label:has(:disabled),#daily-date-tasks input:disabled {cursor:default}
+.daily-date-task-copy,.daily-date-task-meta,.daily-date-goal {display:block;min-width:0;max-width:100%;overflow-wrap:anywhere}
+.daily-date-goal {font-size:var(--type-body);margin-top:4px;white-space:pre-wrap}
+.daily-date-state {display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap;justify-content:end;margin-left:auto}
+.daily-date-state .is-adjusted {color:var(--ink);font-weight:500}
+.daily-date-full {flex-basis:100%;margin-left:30px;min-width:0}
+.daily-date-full summary {color:var(--blue);cursor:pointer;align-content:center}
+.daily-date-full p {white-space:pre-wrap;max-height:14rem;overflow:auto;overflow-wrap:anywhere;margin:4px 0}
+#daily-date-range {margin:8px 0 16px}
+.daily-date-range-fields {align-items:flex-end}
+#operations-dialog #daily-date-range label {display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-top:4px}
+#daily-date-range label span {font-size:var(--type-label)}
+#daily-date-error {margin:12px 0;scroll-margin:18px}
+#daily-date-changes:not(:empty) {max-height:18rem;overflow:auto;border-block:1px solid var(--border);scroll-padding:6px}
+#daily-date-changes li+li {border-top:1px solid var(--border)}
+#daily-date-changes button {width:100%;text-align:left;font:inherit;color:var(--ink);border:none;background:none;padding:9px 8px;display:flex;align-items:center;flex-wrap:wrap;gap:8px 22px;cursor:pointer;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#daily-date-changes button:focus-visible {outline-offset:-3px}
+#daily-date-changes button[aria-current=date] {background:var(--blue-soft)}
+#daily-date-changes button:hover {background:var(--nav-hover)}
+#daily-date-changes button span:first-child {color:var(--blue)}
+#daily-date-changes button span+span {flex:1 1 14rem}
+#daily-date-changes button strong {font-weight:500}

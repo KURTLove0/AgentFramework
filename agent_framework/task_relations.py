@@ -1,5 +1,6 @@
 """Read-only direct task provenance, with stable insertion-order pagination."""
 import base64
+import hashlib
 import json
 import time
 
@@ -47,7 +48,13 @@ def relations(app,identity,params=None,*,store=None):
     store=store or app.control_store;params=params or {}
     def option(key,default=None):
         value=params.get(key,default)
+        if isinstance(value,list) and len(value)>1:raise ValueError('关联任务查询参数重复')
         return (value[0] if value else default) if isinstance(value,list) else value
+    text=option('query','')
+    visibility=option('visibility','all')
+    if not isinstance(text,str) or len(text)>120:raise ValueError('关联任务关键词请控制在 120 字以内')
+    if visibility not in ('all','active','archived'):raise ValueError('关联任务的归档筛选无效')
+    text=text.strip()
     try:
         raw=option('limit',20)
         if isinstance(raw,bool) or not isinstance(raw,(str,int)):raise ValueError()
@@ -55,7 +62,11 @@ def relations(app,identity,params=None,*,store=None):
         if not 1<=limit<=50:raise ValueError()
     except (ValueError,TypeError):raise ValueError('关联任务每页须为 1–50 项') from None
     with store.read_snapshot() as db:
-        identity,source,_=_root(app,db,identity);scope=digest([app.tenant,app.workspace['id'],app.workspace['project_id'],app.principal,identity]);captured=time.time()
+        identity,source,_=_root(app,db,identity)
+        scope_key=[app.tenant,app.workspace['id'],app.workspace['project_id'],app.principal,identity]
+        filtered=bool(text) or visibility!='all'
+        if filtered:scope_key.extend([text,visibility])
+        scope=digest(scope_key);captured=time.time()
         # Followup/retry runs share source_run_id but are not independent tasks.
         # Bound candidates to this root and its turns before inspecting task JSON.
         # Include the root explicitly for older, unregistered conversations.
@@ -72,23 +83,75 @@ def relations(app,identity,params=None,*,store=None):
             AND COALESCE(json_extract(r.state,'$.task.conversation_context.turn'),1)=1 AND (member.number IS NULL OR member.number=1)
             AND (c.id IS NULL OR (c.workspace=? AND c.project=? AND c.principal=?))
             AND json_extract(origin.state,'$.task.project_id')=? AND json_extract(origin.state,'$.task.principal')=?
-            AND COALESCE(origin_turn.task_id,origin.id)=? AND r.id!=?) '''
+            AND COALESCE(origin_turn.task_id,origin.id)=? AND r.id!=? '''
         values=(identity,app.tenant,identity,app.tenant,app.workspace['project_id'],app.principal,app.workspace['id'],app.workspace['project_id'],app.principal,app.workspace['project_id'],app.principal,identity,identity)
+        # Filter authorized direct children before counting or paging. The
+        # upstream source is still read independently, even for zero matches.
+        if text:
+            needle=text.casefold()
+            db.create_function('relation_match',1,lambda value:isinstance(value,str) and needle in value.casefold(),deterministic=True)
+            pool+=''' AND (relation_match(r.id) OR relation_match(json_extract(r.state,'$.task.goal'))
+                OR relation_match(COALESCE(json_extract(r.state,'$.snapshot.agent_profile.name'),json_extract(r.state,'$.snapshot.agent.identity.name')))'''
+            if store._optional_table_available(db,'task_names'):
+                pool+=''' OR EXISTS (SELECT 1 FROM task_names n WHERE n.tenant=r.tenant_id AND n.workspace=?
+                    AND n.principal=? AND n.run_id=r.id AND relation_match(n.name))'''
+                values+=(app.workspace['id'],app.principal)
+            pool+=')'
+        if visibility!='all':
+            if store._optional_table_available(db,'task_archives'):
+                pool+=''' AND EXISTS (SELECT 1 FROM task_archives a WHERE a.tenant=r.tenant_id AND a.workspace=?
+                    AND a.principal=? AND a.run_id=r.id AND a.archived=1)=?'''
+                values+=(app.workspace['id'],app.principal,visibility=='archived')
+            elif visibility=='archived':pool+=' AND 0'
+        pool+=') '
         def query(sql,args=()):return db.execute(pool+sql,(*values,*args))
-        ceiling=query('SELECT position,id FROM linked ORDER BY position DESC LIMIT 1').fetchone();through=ceiling['position'] if ceiling else 0;head=ceiling['id'] if ceiling else None;before=through+1
         cursor=option('cursor')
+        changed='关联任务分页位置已变化，请刷新关联'
+        through=head=before=None
         if cursor:
             try:
                 if not isinstance(cursor,str) or len(cursor)>2048:raise ValueError()
                 value=parse_json(base64.b64decode(cursor+'='*(-len(cursor)%4),altchars=b'-_',validate=True).decode())
-                if (not isinstance(value,dict) or set(value)!={'v','scope','through','head','before','anchor'} or type(value['v']) is not int or value['v']!=1 or value['scope']!=scope
-                        or type(value['through']) is not int or type(value['before']) is not int or not 0<value['before']<=value['through']<=through):raise ValueError()
+                keys={'v','scope','through','head','before','anchor'}
+                if filtered:keys.add('snapshot')
+                if (not isinstance(value,dict) or set(value)!=keys or type(value['v']) is not int or value['v']!=1 or value['scope']!=scope
+                        or type(value['through']) is not int or type(value['before']) is not int or not 0<value['before']<=value['through']<2**63):raise ValueError()
                 through,head,before=value['through'],identifier(value['head']),value['before'];anchor=identifier(value['anchor'])
-                if query('SELECT id FROM linked WHERE position=?',(through,)).fetchone()['id']!=head or query('SELECT id FROM linked WHERE position=?',(before,)).fetchone()['id']!=anchor:raise ValueError()
-            except (ValueError,TypeError,KeyError,UnicodeError):raise ValueError('关联任务分页位置已变化，请刷新关联') from None
-        total=query('SELECT COUNT(*) FROM linked WHERE position<=?',(through,)).fetchone()[0]
-        new_count=query('SELECT COUNT(*) FROM linked WHERE position>?',(through,)).fetchone()[0]
-        rows=query('SELECT * FROM linked WHERE position<=? AND position<? ORDER BY position DESC LIMIT ?',(through,before,limit+1)).fetchall();more=len(rows)>limit;rows=rows[:limit]
+            except (ValueError,TypeError,KeyError,UnicodeError):raise ValueError(changed) from None
+        if filtered:
+            # A rename or archive change can swap matches without changing the
+            # count. Hash the ordered membership in one pass, retaining one page.
+            members=hashlib.sha256()
+            total=new_count=0
+            rows=[]
+            found_head=found_anchor=False
+            for row in query('SELECT * FROM linked ORDER BY position DESC'):
+                pos=row['position']
+                if through is None:through,head,before=pos,row['id'],pos+1
+                if pos>through:
+                    new_count+=1
+                    continue
+                if pos==through:found_head=row['id']==head
+                if cursor and pos==before:found_anchor=row['id']==anchor
+                members.update(canonical([pos,row['id']]).encode())
+                total+=1
+                if pos<before and len(rows)<=limit:rows.append(row)
+            snapshot=digest([scope,through,head,members.hexdigest()])
+            if cursor and (not found_head or not found_anchor or snapshot!=value['snapshot']):raise ValueError(changed)
+        else:
+            if cursor:
+                positions={row['position']:row['id'] for row in query('SELECT position,id FROM linked WHERE position IN (?,?)',(through,before))}
+                if positions.get(through)!=head or positions.get(before)!=anchor:raise ValueError(changed)
+            else:
+                ceiling=query('SELECT position,id FROM linked ORDER BY position DESC LIMIT 1').fetchone()
+                through,head=(ceiling['position'],ceiling['id']) if ceiling else (0,None)
+                before=through+1
+            snapshot=digest([scope,through,head])
+            total=query('SELECT COUNT(*) FROM linked WHERE position<=?',(through,)).fetchone()[0]
+            new_count=query('SELECT COUNT(*) FROM linked WHERE position>?',(through,)).fetchone()[0] if cursor else 0
+            rows=query('SELECT * FROM linked WHERE position<=? AND position<? ORDER BY position DESC LIMIT ?',(through,before,limit+1)).fetchall()
+        more=len(rows)>limit
+        rows=rows[:limit]
         parent={'state':'none'};parent_id=None
         if source:
             parent={'state':'unavailable'}
@@ -102,5 +165,10 @@ def relations(app,identity,params=None,*,store=None):
         headers=_summaries(app,store,db,list(dict.fromkeys([row['id'] for row in rows]+([parent_id] if parent_id else []))))
         if parent_id:parent['task']=headers[parent_id]
         items=[{**headers[row['id']],'source_run_id':row['source_run_id'],'source_turn':row['source_turn']} for row in rows]
-        next_cursor=base64.urlsafe_b64encode(canonical({'v':1,'scope':scope,'through':through,'head':head,'before':rows[-1]['position'],'anchor':rows[-1]['id']}).encode()).decode().rstrip('=') if more else None
-        return {'task_id':identity,'source':parent,'items':items,'total':total,'new_count':new_count,'limit':limit,'next_cursor':next_cursor,'snapshot':digest([scope,through,head]),'captured_at':captured}
+        next_cursor=None
+        if more:
+            position={'v':1,'scope':scope,'through':through,'head':head,'before':rows[-1]['position'],'anchor':rows[-1]['id']}
+            if filtered:position['snapshot']=snapshot
+            next_cursor=base64.urlsafe_b64encode(canonical(position).encode()).decode().rstrip('=')
+        return {'task_id':identity,'source':parent,'items':items,'total':total,'new_count':new_count,'limit':limit,'next_cursor':next_cursor,
+                'query':text,'visibility':visibility,'snapshot':snapshot,'captured_at':captured}

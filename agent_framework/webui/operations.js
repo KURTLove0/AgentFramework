@@ -1,13 +1,25 @@
 'use strict';
 let evaluationRecordState=null,evaluationRecordRequest=0;
 // Daily planning and evidence-based Agent evaluation share the current workspace.
-async function loadOperationStatus(){state.operationStatus=await api('/api/operation-status');}
-async function loadOperations({force=false}={}){
+async function loadOperationStatus(signal){
+ const workspace=state.workspaceId,scope=runTextScope(),version=state.attentionInbox?.reminderVersion;
+ const data=await api('/api/operation-status',undefined,15000,true,{workspace,requireSession:true,signal});
+ if(signal?.aborted||scope!==runTextScope())return;
+ if(version!==state.attentionInbox?.reminderVersion&&state.attentionInbox?.scope===scope&&state.attentionInbox.reminderCount!=null)
+  data.due_reminder_count=state.attentionInbox.reminderCount;
+ state.operationStatus=data;
+}
+async function loadOperations({force=false,signal}={}){
  const workspace=state.workspaceId,view=state.view,selected=state.selected,route=state.routeVersion,scope=operationSettingsScope(),request=(state.operationsRequest||0)+1;state.operationsRequest=request;
- const [data,agents]=await Promise.all([view==='daily'?api('/api/workspace-schedule'):loadEvaluationHistory({background:!force}),api('/api/agents?view=catalog'),view==='evaluations'?loadEvaluationAlerts():null]);
+ const [data,agents]=await Promise.all([
+  view==='daily'?api('/api/workspace-schedule',undefined,15000,true,{workspace,requireSession:true,signal}):loadEvaluationHistory({background:!force,signal}),
+  api('/api/agents?view=catalog',undefined,15000,true,{workspace,signal}),
+  view==='evaluations'?loadEvaluationAlerts({background:!force,signal}):null
+ ]);
+ if(signal?.aborted)return;
  if(view==='daily'&&selected&&!data.plans.some(plan=>plan.id===selected)){
-  try{const plan=await api('/api/daily-plans/'+encodeURIComponent(selected),undefined,15000,true,{workspace,payload:undefined});data.plans=[plan,...data.plans];}
-  catch(error){data.selected_plan_error=error.message||'读取未完成';}
+  try{const plan=await api('/api/daily-plans/'+encodeURIComponent(selected)+'?adjacent=1',undefined,15000,true,{workspace,requireSession:true,signal});data.plans=[plan,...data.plans];}
+  catch(error){data.selected_plan_error=pageReadMessage(error);}
  }
  if(workspace!==state.workspaceId||view!==state.view||request!==state.operationsRequest||route!==state.routeVersion||scope!==operationSettingsScope()||selected!==state.selected)return;
  state.agents=agents.agents;
@@ -20,7 +32,7 @@ function dailyPlanNavigation(){
 }
 function dailyPlanView(id){
  const navigation=dailyPlanNavigation();
- if(!navigation.plans.has(id))navigation.plans.set(id,{query:'',status:'all',expanded:new Set()});
+ if(!navigation.plans.has(id))navigation.plans.set(id,{query:'',status:'all',expanded:new Set(),pendingQuery:'',pendingOffset:0});
  return navigation.plans.get(id);
 }
 function captureDailyPlanDetails(){
@@ -32,74 +44,294 @@ function captureDailyPlanDetails(){
   for(const detail of card.querySelectorAll('details[data-daily-detail]')){const key=detail.dataset.dailyDetail;if(detail.open)view.expanded.add(key);else view.expanded.delete(key);}
  }
 }
+function dailyItemLabels({current,stale,request}){
+ const ready=request==='FAILED'?'待重试':request==='PENDING'?'待派发':!current||stale?'未派发':'可派发';
+ return {all:'全部',READY:ready,BLOCKED:'受阻',DISPATCHED:'已派发',SKIPPED:'复用待办'};
+}
+function dailyItemText(item){
+ return [item.task.goal,item.agent_name,dailyItemAgentName(item),item.reason].join(' ').toLocaleLowerCase();
+}
+function dailyTextMatches(text,tokens){
+ return tokens.every(token=>text.includes(token));
+}
+function dailyTokens(value){return value.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);}
 function dailyPlanMatches(item,view){
- const tokens=view.query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean),text=[item.task.goal,item.agent_name,dailyItemAgentName(item),item.reason].join(' ').toLocaleLowerCase();
- return (view.status==='all'||item.status===view.status)&&tokens.every(token=>text.includes(token));
+ return (view.status==='all'||item.status===view.status)&&(!view.query||dailyTextMatches(dailyItemText(item),dailyTokens(view.query)));
 }
 function dailyItemAgentName(item){if(item.agent_name!==item.task.agent_id)return item.agent_name;const current=(state.agents||[]).find(a=>a.id===item.task.agent_id);return current?.name?'当前名称：'+current.name:item.agent_name;}
 function dailyPlanControl(plan,kind,item=''){return 'daily-'+kind+'-'+plan+(item?'-'+item:'');}
 function dailyPlanReturnFocus(run){
  const navigation=dailyPlanNavigation(),back=navigation.returnFocus;
  if(!back||back.run!==run||back.route!==location.hash)return null;
+ navigation.returnFocus=null;
+ if(back.progress)navigation.progressReturn={...back.progress,route:state.routeVersion};
  state.dailyPlanReturnRoute=state.routeVersion;state.routePosition={top:back.top};
  return back.control;
 }
-function dailyGoalContent(goal,plan,key,agent=''){
+function dailyGoalContent(goal,plan,key,agent='',savedName=agent){
  const original=String(goal||''),view=dailyPlanView(plan);
- return '<strong class="daily-goal-preview">'+esc(original)+'</strong><details class="daily-goal-detail" data-key="'+esc(dailyPlanControl(plan,'goal',key))+'" data-daily-detail="'+esc(key)+'" '+(view.expanded.has(key)?'open':'')+'><summary id="'+esc(dailyPlanControl(plan,'goal',key))+'">完整目标与智能体</summary><p class="daily-goal-copy daily-reading" id="'+esc(dailyPlanControl(plan,'reading',key))+'" tabindex="0" role="region" aria-label="完整任务目标">'+esc(original)+'</p><p class="daily-reading" id="'+esc(dailyPlanControl(plan,'agent-reading',key))+'" tabindex="0" role="region" aria-label="完整智能体名称">'+esc(agent)+'</p></details>';
+ const term=dailyTokens(view.query).find(token=>original.toLocaleLowerCase().includes(token));
+ const preview=term?commandMatch(original,term)?.html:null;
+ return '<strong class="daily-goal-preview">'+(preview||esc(original))+'</strong><details class="daily-goal-detail" data-key="'+esc(dailyPlanControl(plan,'goal',key))+'" data-daily-detail="'+esc(key)+'" '+(view.expanded.has(key)?'open':'')+'><summary id="'+esc(dailyPlanControl(plan,'goal',key))+'">完整目标与智能体</summary><p class="daily-goal-copy daily-reading" id="'+esc(dailyPlanControl(plan,'reading',key))+'" tabindex="0" role="region" aria-label="完整任务目标">'+esc(original)+'</p><p class="daily-reading" id="'+esc(dailyPlanControl(plan,'agent-reading',key))+'" tabindex="0" role="region" aria-label="完整智能体名称">'+esc(agent)+'</p>'+(savedName&&savedName!==agent?'<p class="daily-reading" id="'+esc(dailyPlanControl(plan,'saved-reading',key))+'" tabindex="0" role="region" aria-label="计划记录的智能体标识">'+esc(savedName)+'</p>':'')+'</details>';
 }
-function dailyItemCard(plan,item,index){
- const labels={READY:'可派发',BLOCKED:'受阻',SKIPPED:'复用待办',DISPATCHED:'已派发'},run=item.run_id||item.existing_run_id,agentName=dailyItemAgentName(item);
+function dailyItemCard(plan,item,index,labels){
+ const run=item.run_id||item.existing_run_id,agentName=dailyItemAgentName(item);
+ const number=/^daily-task-(\d+)$/.exec(item.id)?.[1]||index+1;
+ const repeat=item.task.weekdays?.length<7?' · '+dailyRepeatLabel(item.task.weekdays):'';
  const status=item.run_id?statusPill(plan.auto_start&&plan.dispatch?.state==='PENDING'&&(item.run_status||'CREATED')==='CREATED'?'QUEUED':item.run_status||'CREATED'):'<span class="pill '+(item.status==='BLOCKED'?'warn':'')+'">'+esc(labels[item.status]||item.status)+'</span>';
- return '<section class="operations-item daily-plan-item" data-daily-item="'+esc(item.id)+'"><header class="daily-item-heading"><p class="daily-item-number">任务 '+(index+1)+'</p>'+status+'</header><div class="daily-item-main">'+dailyGoalContent(item.task.goal,plan.id,item.id,agentName)+'<p class="daily-agent-preview field-help">'+esc(agentName)+'</p><p class="field-help">固定 v'+esc(item.task.agent_revision)+(item.task.execution_mode==='conversation'?' · 按目标执行':item.task.grant?' · 已授予草稿创建权限':' · 业务写入需逐项授权')+'</p>'+(item.reason?'<p class="operations-reason">'+esc(item.reason)+'</p>':'')+'</div>'+(run?'<div class="daily-item-actions"><a id="'+esc(dailyPlanControl(plan.id,'link',item.id))+'" data-daily-run="'+esc(run)+'" class="button secondary" href="#/workbench/'+encodeURIComponent(run)+'">'+(item.run_id?'查看任务':'处理原任务')+'</a></div>':'')+'</section>';
+ return '<section class="operations-item daily-plan-item" data-daily-item="'+esc(item.id)+'"><header class="daily-item-heading"><p class="daily-item-number">任务 '+number+'</p>'+(item.run_id?'<span class="daily-first-status">首轮 '+status+'</span>':status)+'</header><div class="daily-item-main">'+dailyGoalContent(item.task.goal,plan.id,item.id,agentName,item.agent_name)+'<p class="daily-agent-preview field-help">'+esc(agentName)+'</p><p class="field-help">固定 v'+esc(item.task.agent_revision)+repeat+(item.task.execution_mode==='conversation'?' · 按目标执行':item.task.grant?' · 已授予草稿创建权限':' · 业务写入需逐项授权')+'</p>'+(item.reason?'<p class="operations-reason" id="'+esc(dailyPlanControl(plan.id,'reason',item.id))+'" tabindex="-1">'+(item.existing_run_id?'当时的原因 · ':'')+esc(item.reason)+'</p>':'')+'</div>'+(item.status==='BLOCKED'?dailyRepairButton(plan,item):'')+(run?'<div class="daily-item-actions"><a id="'+esc(dailyPlanControl(plan.id,'link',item.id))+'" data-daily-run="'+esc(run)+'" class="button secondary" href="#/workbench/'+encodeURIComponent(run)+'">'+(item.run_id?'查看任务':'处理原任务')+'</a></div>':'')+'</section>';
 }
-function captureDailyReading(){const selection=document.getSelection();return $$('.daily-reading').filter(e=>e.checkVisibility()).map(e=>({id:e.id,text:e.textContent,top:e.scrollTop,left:e.scrollLeft,selection:!$('dialog[open]')&&selection&&!selection.isCollapsed&&selection.anchorNode===e.firstChild&&selection.focusNode===e.firstChild?[selection.anchorOffset,selection.focusOffset]:null}));}
+function captureDailyReading(){const selection=document.getSelection();return $$('.daily-reading,.daily-plan .operations-reason[id]').filter(e=>e.checkVisibility()).map(e=>({id:e.id,text:e.textContent,top:e.scrollTop,left:e.scrollLeft,selection:!$('dialog[open]')&&selection&&!selection.isCollapsed&&selection.anchorNode===e.firstChild&&selection.focusNode===e.firstChild?[selection.anchorOffset,selection.focusOffset]:null}));}
 function restoreDailyReading(saved){for(const item of saved||[]){const e=document.getElementById(item.id);if(!e?.checkVisibility()||e.textContent!==item.text)continue;const selection=document.getSelection();if(item.selection&&!$('dialog[open]')&&selection?.isCollapsed){const top=scrollY;selection.setBaseAndExtent(e.firstChild,item.selection[0],e.firstChild,item.selection[1]);window.scrollTo({top,behavior:'instant'});}e.scrollTop=item.top;e.scrollLeft=item.left;}}
-function dailyPlanItems(plan){
- const view=dailyPlanView(plan.id),matches=plan.items.map((item,index)=>({item,index})).filter(({item})=>dailyPlanMatches(item,view)),filtered=!!view.query||view.status!=='all';
- if(!plan.items.length)return '<div class="operations-items"><p class="muted">尚未配置任务模板。保存设置后重新生成今日计划。</p></div>';
- return '<div class="daily-plan-tools"><label for="'+esc(dailyPlanControl(plan.id,'search'))+'">查找计划内任务<input type="search" id="'+esc(dailyPlanControl(plan.id,'search'))+'" data-daily-search="'+esc(plan.id)+'" maxlength="2000" placeholder="搜索目标、Agent 或受阻原因" value="'+esc(view.query)+'"></label><div class="daily-plan-filters" role="group" aria-label="条目状态">'+[['all','全部'],['READY','可派发'],['BLOCKED','受阻'],['DISPATCHED','已派发'],['SKIPPED','复用待办']].map(([value,label])=>'<button type="button" id="'+esc(dailyPlanControl(plan.id,'filter',value))+'" class="button '+(view.status===value?'secondary':'text-button')+'" aria-pressed="'+(view.status===value)+'" data-daily-filter="'+value+'">'+label+' <span>'+ (value==='all'?plan.items.length:plan.items.filter(item=>item.status===value).length)+'</span></button>').join('')+'</div><div class="daily-plan-match"><p role="status" aria-live="polite">显示 '+matches.length+' / '+plan.items.length+' 项'+(filtered?' · 已应用查看条件':'')+'</p>'+(filtered?'<button type="button" class="text-button" id="'+esc(dailyPlanControl(plan.id,'clear'))+'" data-daily-clear>清除条件</button>':'')+'</div></div><div class="operations-items">'+(matches.length?matches.map(({item,index})=>dailyItemCard(plan,item,index)).join(''):'<div class="daily-plan-empty"><p>没有符合条件的任务</p><p class="field-help">可更换关键词或条目状态，清除条件可查看整份计划。</p><button class="button secondary" data-daily-clear id="'+esc(dailyPlanControl(plan.id,'clear-empty'))+'">查看全部任务</button></div>')+'</div>';
+function dailyPlanItems(plan,{counts},labels){
+ if(!plan.items.length)return dailyNoTemplates(plan);
+ const view=dailyPlanView(plan.id),tokens=dailyTokens(view.query);
+ const hits=plan.items.map((item,index)=>({item,index})).filter(({item})=>!tokens.length||dailyTextMatches(dailyItemText(item),tokens));
+ const matches=hits.filter(({item})=>view.status==='all'||item.status===view.status);
+ const filtered=!!view.query||view.status!=='all',control=(kind,item)=>esc(dailyPlanControl(plan.id,kind,item));
+ const filters=Object.entries(labels).map(([value,label])=>{
+  const count=value==='all'?hits.length:hits.filter(({item})=>item.status===value).length;
+  return `<button type="button" id="${control('filter',value)}" class="daily-count" aria-pressed="${view.status===value}" data-daily-filter="${value}">${label} <span>${count}</span></button>`;
+ });
+ const clear=filtered?`<button type="button" class="text-button" id="${control('clear')}" data-daily-clear>清除条件</button>`:'';
+ const relax=tokens.length&&view.status!=='all'?(hits.length?'status':counts[view.status]?'query':''):'';
+ const suggestion=relax==='status'?'保留关键词，查看全部状态':relax==='query'?'清空关键词，保留状态':'查看全部任务';
+ const empty=`<div class="daily-plan-empty"><h3>没有符合条件的任务</h3><button type="button" class="button secondary" data-daily-clear="${relax}" id="${control('clear-empty')}">${suggestion}</button></div>`;
+ return `<div class="daily-plan-tools">
+   <label class="filter-input">${icon('search')}<input type="search" aria-label="查找计划内任务" id="${control('search')}" data-daily-search="${esc(plan.id)}" maxlength="2000" placeholder="搜索目标、智能体或受阻原因" value="${esc(view.query)}"></label>
+   <div class="daily-plan-match"><p role="status">显示 ${matches.length} / ${plan.items.length} 项</p>
+    ${tokens.length&&matches.length?`<button type="button" class="text-button" id="${control('locate')}" data-daily-locate="${esc(plan.id)}" aria-haspopup="dialog">定位原文</button>`:''}${clear}
+   </div>
+   <div class="daily-plan-filters" role="group" aria-label="条目状态">${filters.join('')}</div>
+  </div>
+  <div class="operations-items">${matches.length?matches.map(({item,index})=>dailyItemCard(plan,item,index,labels)).join(''):empty}</div>`;
 }
 function changeDailyPlanQuery(target){
+ if(target.matches?.('[data-daily-pending-search]')){
+  const view=dailyPlanView(target.dataset.dailyPendingSearch);
+  view.pendingQuery=target.value;view.pendingOffset=0;
+  updateDailyPending(target);return;
+ }
  if(!target.matches?.('[data-daily-search]'))return;
- dailyPlanView(target.dataset.dailySearch).query=target.value;render();
+ const view=dailyPlanView(target.dataset.dailySearch);
+ if(view.query!==target.value){view.query=target.value;render();}
 }
 document.addEventListener('input',event=>{if(!event.isComposing)changeDailyPlanQuery(event.target);});
 document.addEventListener('compositionend',event=>changeDailyPlanQuery(event.target));
 document.addEventListener('click',event=>{
  const card=event.target.closest('[data-daily-plan]');if(!card||state.view!=='daily')return;
- const filter=event.target.closest('[data-daily-filter]'),clear=event.target.closest('[data-daily-clear]');
- if(filter||clear){const view=dailyPlanView(card.dataset.dailyPlan);if(clear){view.query='';view.status='all';}else view.status=filter.dataset.dailyFilter;render();document.getElementById(clear?dailyPlanControl(card.dataset.dailyPlan,'search'):filter.id)?.focus({preventScroll:true});return;}
+ const step=event.target.closest('[data-pending-step]');
+ if(step){
+  const view=dailyPlanView(card.dataset.dailyPlan);
+  if(step.dataset.pendingStep==='clear'){
+   view.pendingQuery='';view.pendingOffset=0;
+   const search=card.querySelector('[data-daily-pending-search]');
+   search.value='';search.focus();
+   updateDailyPending(search);
+  }else{
+   view.pendingOffset+=Number(step.dataset.pendingStep)*dailyPendingPageSize;
+   updateDailyPending(step,true);
+  }
+  return;
+ }
+ const filter=event.target.closest('[data-daily-filter]'),clear=event.target.closest('[data-daily-clear]'),review=event.target.closest('[data-daily-review]');
+ if(filter||clear||review){
+  const id=card.dataset.dailyPlan,view=dailyPlanView(id);
+  if(clear){
+   if(clear.dataset.dailyClear!=='status')view.query='';
+   if(clear.dataset.dailyClear!=='query')view.status='all';
+  }else if(review){view.query='';view.status='READY';}
+  else view.status=filter.dataset.dailyFilter;
+  render();
+  const focus=filter?.id||(review?dailyPlanControl(id,'filter','READY'):dailyPlanControl(id,'search'));
+  const target=document.getElementById(focus);
+  target?.focus({preventScroll:true});target?.scrollIntoView({block:'nearest',behavior:'instant'});return;
+ }
  const link=event.target.closest('a[data-daily-run]');if(!link||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
  captureDailyPlanDetails();dailyPlanNavigation().returnFocus={route:state.routeHash,run:link.dataset.dailyRun,control:link.id,plan:card.dataset.dailyPlan,top:window.scrollY};
 });
 function focusDailyPlan(){
- if(state.view!=='daily'||!state.selected)return;
- const target=document.getElementById('daily-plan-'+state.selected)||document.getElementById('daily-plan-unavailable');if(!target)return;
+ if(state.view!=='daily')return;
+ const fromHistory=dailyPlanNavigation().openFromHistory;
+ if(!state.selected&&!fromHistory)return;
+ const target=$('.daily-plan')||$('#daily-plan-unavailable');if(!target)return;
+ dailyPlanNavigation().openFromHistory=false;
  const key=JSON.stringify([state.workspaceId,state.routeVersion,state.selected,target.id]);if(state.dailyPlanFocused===key)return;
- state.dailyPlanFocused=key;if(state.dailyPlanReturnRoute!=null&&state.dailyPlanReturnRoute===state.routeVersion)return;if(document.activeElement&&document.activeElement!==document.body&&document.activeElement!==$('#content')&&!document.activeElement.closest('#content'))return;target.focus({preventScroll:true});target.scrollIntoView({block:'start',behavior:'instant'});
+ state.dailyPlanFocused=key;
+ if(state.dailyPlanReturnRoute===state.routeVersion||$('dialog[open]'))return;
+ const active=document.activeElement;
+ if(active&&active!==document.body&&active!==$('#content')&&active!==target)return;
+ target.focus({preventScroll:true});
+ const calendar=$('.daily-calendar');
+ (calendar&&calendar.offsetHeight<innerHeight/3?calendar:target).scrollIntoView({block:'start',behavior:'instant'});
+}
+function dailySummary(plan){
+ const counts={READY:0,BLOCKED:0,DISPATCHED:0,SKIPPED:0};
+ for(const item of plan.items)if(Object.hasOwn(counts,item.status))counts[item.status]++;
+ const request=plan.dispatch?.state;
+ const current=plan.day===state.dailyOperations.today;
+ const stale=plan.schedule_revision!==state.dailyOperations.settings.revision;
+ let status='待派发',tone='';
+ if(request==='FAILED'){status='派发中断';tone='warn';}
+ else if(request==='PENDING')status=plan.status==='QUEUED'?'排队中':'核对中';
+ else if(!plan.items.length)status=plan.excluded_count?'当日无安排':'无任务模板';
+ else if(counts.BLOCKED){status=counts.BLOCKED===plan.items.length?'全部受阻':'部分受阻';tone='warn';}
+ else if(counts.READY)status=!current?'未派发':stale?'设置已更新':'待派发';
+ else if(counts.DISPATCHED){status='已派发';tone='good';}
+ else if(counts.SKIPPED===plan.items.length)status='复用待办';
+ return {counts,request,current,stale,status,tone};
+}
+function dailyPlanHref(plan,today=state.dailyOperations.today){
+ return plan&&plan.day!==today?'#/daily/'+encodeURIComponent(plan.id):'#/daily';
+}
+function dailyDateSwitcher(data,plan){
+ const {today,plans}=data;
+ const day=plan?.day||today;
+ // An interrupted plan can sit years outside the 60-day overview. Prefer
+ // the actual neighbors, including for a day opened through a deep link.
+ const nearby=data.adjacent_days?.[day]||plan?.adjacent;
+ const dates=nearby?[nearby.older,nearby.newer].filter(Boolean):plans;
+ // Keep today's entry between the two nearest saved dates, even without a plan.
+ const history=[...dates.filter(p=>p.day!==today),{day:today}].sort((a,b)=>b.day.localeCompare(a.day));
+ const older=history.find(p=>p.day<day),newer=history.findLast(p=>p.day>day);
+ if(!older&&!newer&&!state.selected)return '';
+ const move=(direction,target,available,label)=>{
+  const content=icon('arrow'),title=label+(available?' '+(target?.day||today):'');
+  const attrs=`class="daily-date-move ${direction}" aria-label="${esc(title)}" title="${esc(title)}"`;
+  return available?`<a ${attrs} href="${dailyPlanHref(target,today)}">${content}</a>`:`<button ${attrs} disabled>${content}</button>`;
+ };
+ const failed=plans.filter(p=>p.dispatch?.state==='FAILED').length;
+ const pending=plans.filter(p=>p.dispatch?.state==='PENDING').length;
+ const quick=(key,n,label)=>n?`<button type="button" id="daily-history-${key}" data-daily-history="${key}" aria-haspopup="dialog" class="text-button">${label} ${n}</button>`:'';
+ return `<nav class="daily-calendar" aria-label="切换每日计划">
+  <div class="daily-dates">${move('older',older,!!older,'上一份计划')}
+   <span class="daily-date-label">${!plan&&state.selected?'指定计划':(day===today?'今天 · ':'')+esc(day)}</span>
+   ${move('newer',newer,!!newer,'下一份计划')}
+   ${state.selected&&plan?.day!==today?'<a class="text-button" href="#/daily">回到今天</a>':''}
+  </div>
+  <div class="daily-history-actions">${quick('failed',failed,'派发中断')}${quick('pending',pending,'处理中')}
+   <button type="button" class="text-button" data-daily-history="all" id="daily-history" aria-haspopup="dialog">${icon('clock')}计划历史 ${dailyHistoryTotal(data)}</button>
+  </div></nav>`;
+}
+function dailyScheduleOverview(data,historical){
+ const config=data.settings;
+ let next='';
+ if(data.catch_up_pending)next='今日计划等待补执行';
+ else if(data.next_run_at){
+  try{
+   next='下次 '+new Intl.DateTimeFormat('zh-CN',{timeZone:config.timezone,month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(data.next_run_at*1000);
+  }catch{next='下次（本机时间）'+time(data.next_run_at,true);}
+ }
+ return `<details class="daily-schedule-info" data-key="daily-schedule-${esc(operationSettingsScope())}">
+  <summary>${icon('clock')}<span>${historical?'当前设置 · ':''}${config.enabled?dailyScheduleDays(config)+' '+esc(config.daily_time)+' 汇总并派发':'手动生成'} · ${esc(config.timezone)} · ${config.tasks.length} 项模板</span>
+  <span>${config.auto_start?'派发后自动启动':'派发后手动启动'}${next?' · '+next:''}</span>${icon('chevron')}</summary>
+  <p>${config.enabled?'定时执行需要本地服务保持运行。恢复服务后只补当天的计划。':'自动定时未开启，可在计划设置中调整。'}${config.auto_start?'需要授权或补充材料时，任务会暂停。':'派发后可在工作台逐项启动任务。'}</p>
+  <p>修改设置或关闭定时不会取消已接受的派发。跨日后服务仍会继续处理，可在任务详情停止执行。</p>
+ </details>`;
+}
+function dailyTemplateStart(){
+ const available=state.agents.some(agent=>!agent.archived);
+ const draft=!available&&typeof readAgentDraft==='function'&&readAgentDraft();
+ if(available)return '<button type="button" class="button primary" id="daily-template-start" data-operation="schedule-start">添加任务模板</button>';
+ if(draft?.invalid||draft?.identity)return '<a class="button primary" href="#/agents">查看智能体草稿</a>';
+ return `<button id="daily-create-agent" data-daily-agent type="button" class="button primary" ${draft?'data-agent-draft-resume':'data-action="new-agent"'}>${draft?'继续创建智能体':'创建执行智能体'}${icon('arrow')}</button>`;
+}
+function dailyNoTemplates(plan){
+ const data=state.dailyOperations,current=plan.day===data.today;
+ const count=data.settings.tasks.length;
+ const message=plan.excluded_count?'生成时，'+plan.excluded_count+' 项模板均未安排在当天。'+(current&&plan.schedule_revision!==data.settings.revision?'设置已变化，可重新生成今日计划。':''):
+  !current?'生成这份计划时没有配置任务模板。':count?
+  '已设置 '+count+' 项任务模板。重新生成今日计划后，就能核对这些任务。':
+  '添加任务模板并重新生成今日计划，即可安排每天要执行的任务。';
+ return `<div class="operations-items daily-no-template"><p class="muted">${message}</p>
+  ${current&&!count?dailyTemplateStart():''}</div>`;
+}
+function dailyTodayEmpty(data){
+ const configured=data.settings.tasks.length>0;
+ const text=dailyOffDay(data)?'计划会跳过今天。你仍可手动汇总工作空间中尚未结束的任务。':configured?'核对模板后生成今日计划。生成会同时汇总工作空间中尚未结束的任务。':state.agents.some(a=>!a.archived)?'选好智能体，写下每天要完成的目标。生成计划后，可以逐项核对再派发。':'先创建一个可用的智能体。保存后将回到这里填写每日目标。';
+ return `<section class="panel empty daily-empty">
+  ${icon(configured?'list':'sliders')}<h2>${dailyOffDay(data)?'今天没有安排任务':configured?'今天还没有计划':'设置第一份每日计划'}</h2><p>${text}</p>
+  ${configured?'':dailyTemplateStart()}
+  ${data.plans.length?`<a href="${dailyPlanHref(data.plans[0])}" class="text-button">查看最近计划 · ${esc(data.plans[0].day)}${icon('arrow')}</a>`:''}
+ </section>`;
 }
 function dailyPage(){
  const data=state.dailyOperations;if(!data)return '<div class="loading" role="status">正在载入每日计划…</div>';
- captureDailyPlanDetails();const config=data.settings;
- return `<div class="page-head"><div><p class="eyebrow">DAILY PLANNING</p><h1 id="daily-heading" tabindex="-1">每日任务</h1><p>汇总空间待办，按岗位与任务模板生成每日计划，再派发给 Agent。</p></div><div class="toolbar"><button class="button secondary" data-operation="schedule-edit">${icon('sliders')}计划设置</button><button id="daily-generate" class="button primary" data-operation="plan-generate">${icon('plus')}生成今日计划</button></div></div>${operationSettingsFeedback()}${dailyActionFeedback()}${data.selected_plan_error?`<section id="daily-plan-unavailable" class="notice bad" role="alert" tabindex="-1"><p>所选计划暂不可读：${esc(data.selected_plan_error)}</p><button type="button" class="button secondary" data-action="refresh">重试读取</button><a class="text-button" href="#/daily">查看近期计划</a></section>`:''}<section class="panel operations-overview"><div><h2>${config.enabled?'自动定时已开启':'自动定时未开启'}</h2><p class="muted">每天 ${esc(config.daily_time)} · ${esc(config.timezone)} · ${config.tasks.length} 项任务模板</p><p>${config.auto_start?'派发后自动启动任务':'派发为待启动任务，可在工作台逐项启动'}${data.catch_up_pending?' · 今日计划等待后台补执行':data.next_run_at?' · 下次 '+time(data.next_run_at,true):''}</p></div><span class="pill ${config.enabled?'good':''}">${config.enabled?'定时运行中':'可手动生成'}</span></section><p class="field-help operations-note">定时执行需要本地服务保持运行。服务恢复后只为当日生成新计划；已接受的派发跨日继续，修改或关闭定时不取消原任务。可在任务详情停止执行，等待授权或材料时仍会停下。</p>${data.plans.length?data.plans.map(dailyPlanCard).join(''):`<section class="panel resource-empty"><h2>从每日可执行的工作开始</h2><p>在计划设置中选择 Agent、填写每日目标。生成计划后核对任务列表，再派发任务。</p><button class="button primary" data-operation="schedule-edit">配置每日计划</button></section>`}`;
+ captureDailyPlanDetails();
+ const today=data.plans.find(p=>p.day===data.today);
+ const plan=state.selected?data.plans.find(p=>p.id===state.selected):today;
+ // Only the initial inbox visit takes precedence over a saved search.
+ const back=state.attentionInbox?.returnFocus,nav=dailyPlanNavigation();
+ if(plan&&back?.view==='daily'&&back.id===plan.id&&back.fromRoute===state.routeVersion-1&&nav.inboxRoute!==state.routeVersion){
+  nav.inboxRoute=state.routeVersion;
+  const blocked=plan.dispatch?.state!=='FAILED'&&plan.items.some(item=>item.status==='BLOCKED');
+  Object.assign(dailyPlanView(plan.id),{query:'',status:blocked?'BLOCKED':'all'});
+ }
+ const configured=data.settings.tasks.length>0;
+ const frozen=dailyPlanFrozen(today);
+ const canGenerate=!today||(!frozen&&today.schedule_revision!==data.settings.revision);
+ const generate=!today?(configured&&!dailyOffDay(data)?'生成今日计划':'汇总今日待办'):canGenerate?'重新生成今日计划':'核对今日计划';
+ const unavailable=`<section id="daily-plan-unavailable" class="notice bad" role="alert" tabindex="-1"><p>所选计划暂不可读。${esc(data.selected_plan_error)}</p><button type="button" class="button secondary" data-action="refresh">重试读取</button><a class="text-button" href="#/daily">查看今日计划</a></section>`;
+ return `<div class="daily-page">
+  <div class="page-head"><div><h1 id="daily-heading" tabindex="-1">每日任务</h1></div>
+   <div class="toolbar"><button class="text-button" id="daily-report-open" type="button" aria-haspopup="dialog">${icon('file')}进展报告</button>
+    ${dailyWeekToggle(data)}<button class="button secondary" id="daily-settings" data-operation="schedule-edit">${icon('sliders')}计划设置</button>
+    ${state.selected&&plan?.day!==data.today?'':`<button id="daily-generate" class="button ${configured&&canGenerate?'primary':'secondary'}" data-operation="plan-generate">${icon(today?'refresh':'plus')}${generate}</button>`}
+   </div>
+  </div>
+  ${dailyDrafts.panel()}
+  <div class="daily-schedule-tools">
+   ${dailyScheduleOverview(data,!!state.selected&&plan!==today)}
+   <button type="button" id="daily-draft-transfer" aria-haspopup="dialog" class="text-button">草稿备份与恢复</button>
+  </div>
+  ${operationSettingsFeedback()}${dailyActionFeedback()}
+  ${dailyWeekPreview(data)}
+  ${dailyDateSwitcher(data,plan)}
+  ${plan?dailyPlanCard(plan):state.selected?unavailable:dailyTodayEmpty(data)}
+ </div>`;
 }
-function dailyDispatchControl(plan){
- const request=plan.dispatch?.state;
+function dailyDispatchControl(plan,scope,{request,current,stale,counts}){
+ const attrs=`id="daily-dispatch-${esc(plan.id)}" data-dispatch-plan="${esc(plan.id)}"${Array.isArray(state.dailyOperations.upcoming)?' data-plan-revision="'+esc(plan.schedule_revision)+'"':''}${scope?' aria-describedby="'+esc(dailyPlanControl(plan.id,'scope'))+'"':''}`;
  if(request==='PENDING')return `<button class="button secondary" disabled aria-busy="true">${plan.status==='QUEUED'?'正在排队':'正在核对任务'}</button>`;
- if(request==='FAILED')return `<button id="daily-dispatch-${esc(plan.id)}" class="button secondary" data-dispatch-plan="${esc(plan.id)}">重试原计划</button>`;
- const current=plan.day===state.dailyOperations.today,stale=plan.schedule_revision!==state.dailyOperations.settings.revision;
- const ready=plan.items.some(item=>item.status==='READY'),dispatched=plan.items.some(item=>item.run_id),blocked=plan.items.some(item=>item.status==='BLOCKED');
- if(current&&!stale&&(ready||dispatched))return `<button id="daily-dispatch-${esc(plan.id)}" class="button ${plan.status==='PLANNED'?'primary':'secondary'}" data-dispatch-plan="${esc(plan.id)}">${ready?(blocked?'派发可执行任务':'派发今日任务'):'核对已派发任务'}</button>`;
- return stale?'<span class="field-help">配置已更新；已派发计划保持冻结，未派发预览可重新生成。</span>':'';
+ if(request==='FAILED')return `<button ${attrs} class="button secondary">重试原计划</button>`;
+ if(!current)return '';
+ if(!plan.items.length)return '';
+ if(stale)return '<span class="field-help">'+(counts.DISPATCHED?'今天的任务保留原设置，新设置用于后续计划。':'设置已更新，请重新生成今日计划。')+'</span>';
+ if(counts.READY)return `<button ${attrs} class="button primary">派发 ${counts.READY} 项任务</button>`;
+ return '';
 }
 const dailyOperationsPending=new Set();
 function dailyOperationKey(kind,id=''){return operationSettingsScope()+':'+kind+':'+id;}
-function syncDailyOperations(){for(const button of $$('[data-operation="plan-generate"],[data-dispatch-plan]')){const busy=dailyOperationsPending.has(dailyOperationKey(button.dataset.dispatchPlan?'dispatch':'generate',button.dataset.dispatchPlan||''));button.setAttribute('aria-disabled',String(busy));if(busy)button.setAttribute('aria-busy','true');else button.removeAttribute('aria-busy');}}
+function syncDailyOperations(){
+ syncDailyMatch();
+ syncDailyPreview();
+ syncDailyProgress();
+ dailyReport.sync();
+ syncDailyHistory();
+ for(const button of $$('[data-operation="plan-generate"],[data-dispatch-plan]')){
+  const busy=dailyOperationsPending.has(dailyOperationKey(button.dataset.dispatchPlan?'dispatch':'generate',button.dataset.dispatchPlan||''));
+  button.setAttribute('aria-disabled',String(busy));
+  if(busy)button.setAttribute('aria-busy','true');else button.removeAttribute('aria-busy');
+ }
+}
+function dailyReceiptMessage(f,plan){
+ if(f.phase==='pending')return '正在处理，请稍候。';
+ if(f.error)return f.error;
+ if(f.phase==='observed'||!plan)return '请核对当前计划与条目状态，再决定下一步。';
+ const {request,counts,stale}=dailySummary(plan);
+ if(request==='FAILED')return '派发已中断，请查看原因。重试会复用已创建的任务。';
+ if(request==='PENDING')return '派发正在处理中，无需重复提交。';
+ if(!plan.items.length)return '生成时共有 '+plan.pending_runs.length+' 项空间待办。'+(plan.excluded_count?'当天没有安排任务。':'此计划没有任务模板。');
+ if(stale)return '计划保留了原设置，请核对任务和版本。';
+ if(counts.READY)return '有 '+counts.READY+' 项任务可以派发。请先核对目标和智能体版本。';
+ if(counts.BLOCKED)return '有 '+counts.BLOCKED+' 项任务受阻，请查看原因。';
+ return '已派发 '+counts.DISPATCHED+' 项，复用待办 '+counts.SKIPPED+' 项。可从计划中查看任务进度。';
+}
 function dailyActionFeedback(){
- const f=state.dailyActionFeedback;if(!f||f.scope!==operationSettingsScope())return '';
- const title=f.phase==='pending'?(f.kind==='generate'?'正在生成今日计划':'正在派发计划'):f.phase==='confirmed'?(f.kind==='generate'?'今日计划已保存':'派发结果已保存'):f.phase==='observed'?'已重新读取当前计划':'计划操作尚未确认';
- const message=f.phase==='pending'?'正在处理，请稍候。':f.error?f.error:f.phase==='observed'?'请核对当前计划与条目状态，再决定下一步。':f.kind==='generate'?'核对计划内的目标、固定版本与受阻原因后，可以派发可执行任务。':'已创建的任务继续复用；受阻条目保留原因，可逐项处理。';
+ const f=state.dailyActionFeedback;if(!f||!operationSettingsContextCurrent(f))return '';
+ const plan=state.dailyOperations.plans.find(p=>p.id===f.identity);
+ const title=f.phase==='pending'?(f.kind==='generate'?'正在核对今日计划':'正在派发计划'):f.phase==='confirmed'?(f.kind==='generate'?'已读取今日计划':'派发结果已保存'):f.phase==='observed'?'已重新读取当前计划':'计划操作尚未确认';
+ const message=dailyReceiptMessage(f,plan);
  return `<section id="daily-action-feedback" class="resource-feedback" tabindex="-1" role="status"><div><strong>${title}</strong><p>${esc(message)}</p></div><div class="resource-next-step">${f.phase!=='pending'&&f.error?`<button id="daily-action-refresh" type="button" class="button secondary" data-daily-action-refresh ${f.reading?'aria-disabled="true" aria-busy="true"':''}>${f.reading?'正在读取…':'重新读取计划'}</button>`:''}${f.identity?`<a id="daily-action-plan" class="button secondary" href="#/daily/${encodeURIComponent(f.identity)}">查看计划</a>`:''}${f.phase!=='pending'?'<button id="daily-action-dismiss" type="button" class="text-button" data-daily-action-dismiss>收起</button>':''}</div></section>`;
 }
 function applyDailyPlanReceipt(saved){
@@ -109,7 +341,8 @@ function applyDailyPlanReceipt(saved){
  // A preflight response must not replace a plan already known to be dispatched.
  const newer=prior&&(prior.schedule_revision>saved.schedule_revision||prior.schedule_revision===saved.schedule_revision&&(prior.items.some(item=>item.run_id&&!saved.items.some(n=>n.id===item.id&&n.run_id))||prior.dispatch&&!saved.dispatch));
  const plan=newer?prior:{...saved,items:saved.items.map(item=>{const known=prior?.items.find(previous=>previous.run_id&&previous.run_id===item.run_id);return known?.run_status&&!item.run_status?{...item,run_status:known.run_status}:item;})};
- state.dailyOperations.plans=[plan,...state.dailyOperations.plans.filter(p=>p.id!==saved.id)].sort((a,b)=>b.day.localeCompare(a.day));
+ const data=state.dailyOperations;
+ state.dailyOperations={...data,plan_count:dailyHistoryTotal(data)+(prior?0:1),plans:[plan,...data.plans.filter(p=>p.id!==saved.id)].sort((a,b)=>b.day.localeCompare(a.day))};
 }
 async function readDailyActionFeedback(f){
  if(!f||f!==state.dailyActionFeedback||!operationSettingsContextCurrent(f)||f.reading)return;
@@ -118,30 +351,146 @@ async function readDailyActionFeedback(f){
  catch(error){if(f===state.dailyActionFeedback&&operationSettingsContextCurrent(f))f.error=(f.phase==='confirmed'?'结果已保存，列表读取失败；无需重复提交。':'读取未完成，请保留当前计划并重试读取。')+' '+error.message;}
  finally{f.reading=false;if(f===state.dailyActionFeedback&&operationSettingsContextCurrent(f)){const returnFocus=document.activeElement?.id==='daily-action-refresh';state.fingerprint='';render();if(returnFocus)focusDailyActionFeedback();}}
 }
-async function performDailyOperation(button,kind,identity=''){
+async function performDailyOperation(button,kind,identity='',previewId=null){
+ const body=kind==='dispatch'&&button.hasAttribute('data-plan-revision')?{schedule_revision:Number(button.dataset.planRevision)}:{};
+ if(previewId)body.preview_id=previewId;
  const key=dailyOperationKey(kind,identity);if(dailyOperationsPending.has(key)||button.disabled)return;
  const f={...operationSettingsContext(),kind,identity,phase:'pending',error:'',reading:false,source:button.id};state.dailyActionFeedback=f;dailyOperationsPending.add(key);render();
  try{
-  const saved=await api(kind==='generate'?'/api/daily-plans/generate':'/api/daily-plans/'+identity+'/dispatch',{},60000,true,{workspace:f.workspace,payload:'{}'});
+  const saved=await api(kind==='generate'?'/api/daily-plans/generate':'/api/daily-plans/'+identity+'/dispatch',body,60000,true,{workspace:f.workspace,payload:JSON.stringify(body)});
   if(f.scope!==operationSettingsScope())return;applyDailyPlanReceipt(saved);f.identity=saved.id;f.phase='confirmed';
- }catch(error){if(f.scope!==operationSettingsScope())return;f.phase='unconfirmed';f.error='未能确认本次结果，请重新读取计划并核对状态。'+error.message;}
+  const settings=state.operationSettingsFeedback;
+  if(kind==='generate'&&settings&&operationSettingsContextCurrent(f)&&operationSettingsContextCurrent(settings)&&!settings.error&&!settings.refreshing&&settings.revision===saved.schedule_revision)state.operationSettingsFeedback=null;
+ }catch(error){if(f.scope!==operationSettingsScope())return;f.phase='unconfirmed';f.error=error.status===409?error.message+' 请重新读取计划后再核对。':'未能确认本次结果，请重新读取计划并核对状态。'+error.message;}
  finally{dailyOperationsPending.delete(key);if(f.scope===operationSettingsScope()&&state.view==='daily'){render();if(f===state.dailyActionFeedback&&operationSettingsContextCurrent(f)&&!$('dialog[open]')&&(!document.activeElement?.id||document.activeElement.id===f.source))focusDailyActionFeedback();}}
  if(f.phase==='confirmed')await readDailyActionFeedback(f);
 }
 function focusDailyActionFeedback(){const target=$('#daily-action-feedback');target?.focus({preventScroll:true});target?.scrollIntoView({block:'nearest',behavior:'instant'});}
-function dispatchDailyPlan(button){return performDailyOperation(button,'dispatch',button.dataset.dispatchPlan);}
-document.addEventListener('click',event=>{if(event.target.closest('[data-daily-action-refresh]'))void readDailyActionFeedback(state.dailyActionFeedback);if(event.target.closest('[data-daily-action-dismiss]')){state.dailyActionFeedback=null;render();$('#daily-generate')?.focus({preventScroll:true});}});
-function dailyPlanProgress(plan){
- const items=plan.items||[],total=items.length;if(!total)return '';
- const counts={READY:0,BLOCKED:0,DISPATCHED:0,SKIPPED:0};for(const item of items)if(item.status in counts)counts[item.status]++;
- const entries=[['已派发',counts.DISPATCHED,'green'],['待派发',counts.READY,'blue'],['受阻',counts.BLOCKED,'amber'],['复用待办',counts.SKIPPED,'neutral']];
- return `<section class="daily-plan-progress" aria-label="计划条目状态分布"><div class="daily-plan-progress-heading"><strong>${counts.DISPATCHED} / ${total} 项已派发</strong><span>${counts.READY} 项待派发 · ${counts.BLOCKED} 项受阻</span></div>${statusTrack(entries,total)}<div class="run-composition-legend daily-plan-progress-legend">${entries.map(([label,count,color])=>`<span class="run-composition-item ${color}"><span class="run-composition-dot" aria-hidden="true"></span><span>${label}</span><strong>${count}</strong><small>${Math.round(count/total*100)}%</small></span>`).join('')}</div></section>`;
+function dispatchDailyPlan(button){
+ const plan=currentDailyPlan(button);
+ if(!plan||plan.id!==button.dataset.dispatchPlan||!button.isConnected||button.disabled||dailyPreviewSession)return;
+ if(plan.auto_start||plan.dispatch?.state==='FAILED'||
+    plan.items.some(item=>item.status==='READY'&&!dailyPlanMatches(item,dailyPlanView(plan.id)))){
+  openDailyPreview(button);
+  return;
+ }
+ return performDailyOperation(button,'dispatch',plan.id);
+}
+document.addEventListener('click',event=>{
+ if(event.target.closest('[data-daily-action-refresh]'))void readDailyActionFeedback(state.dailyActionFeedback);
+ const link=event.target.closest('#daily-action-plan');
+ if(link&&link.hash===location.hash&&!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey){
+  event.preventDefault();
+  $('.daily-plan')?.focus();
+  $('.daily-plan')?.scrollIntoView({block:'start',behavior:'instant'});
+ }
+ if(event.target.closest('[data-daily-action-dismiss]')){
+  const source=state.dailyActionFeedback?.source;
+  state.dailyActionFeedback=null;render();
+  const target=document.getElementById(source)||$('#daily-generate')||$('.daily-plan')||$('#daily-heading');
+  target?.focus({preventScroll:true});target?.scrollIntoView({block:'nearest',behavior:'instant'});
+ }
+});
+function dailyPlanProgress(plan,{counts},labels){
+ const total=plan.items.length;if(!total)return '';
+ const entries=[['已派发',counts.DISPATCHED,'green'],[labels.READY,counts.READY,'blue'],['受阻',counts.BLOCKED,'amber'],['复用待办',counts.SKIPPED,'neutral']];
+ const summary=entries.filter(([,n])=>n).map(([label,n])=>label+' '+n+' 项').join('，');
+ return `<div class="daily-plan-progress" role="img" aria-label="整份计划共 ${total} 项，${summary}" title="${summary}">${statusTrack(entries,total)}</div>`;
+}
+const dailyPendingPageSize=8;
+function dailyPendingResults(plan,view){
+ const tokens=dailyTokens(view.pendingQuery);
+ const matches=tokens.length?plan.pending_runs.filter(run=>
+  dailyTextMatches([run.goal,run.run_id,labels[run.status]||run.status].join(' ').toLocaleLowerCase(),tokens)):plan.pending_runs;
+ const total=matches.length,size=dailyPendingPageSize;
+ const start=Math.max(0,Math.min(view.pendingOffset,Math.floor((total-1)/size)*size));
+ view.pendingOffset=start;
+ const end=Math.min(total,start+size),control=kind=>esc(dailyPlanControl(plan.id,kind));
+ const rows=matches.slice(start,end).map(run=>{
+  const term=tokens.find(token=>run.goal.toLocaleLowerCase().includes(token));
+  const preview=term&&commandMatch(run.goal,term)?.html||esc(run.goal);
+  return `<li><a id="${esc(dailyPlanControl(plan.id,'link-pending',run.run_id))}" data-daily-run="${esc(run.run_id)}" href="#/workbench/${encodeURIComponent(run.run_id)}" aria-label="${esc(run.goal)}">
+   <span>${preview}</span>${icon('arrow')}</a>${statusPill(run.status)}</li>`;
+ });
+ const count=total>size?`${start+1}–${end} / ${total} 项`:`${total} 项${tokens.length?'匹配':''}`;
+ const step=(kind,n,disabled,title)=>`<button type="button" class="text-button" data-pending-step="${n}" id="${control(kind)}" ${disabled?'disabled':''}>${title}</button>`;
+ return `<div class="daily-pending-nav">
+   <span class="field-help" role="status">${total?count:'没有符合条件的待办'}</span>
+   ${view.pendingQuery?step('pending-clear','clear',false,'清除搜索'):''}
+   ${total>size?`<div>${step('pending-prev',-1,!start,'上一页')}${step('pending-next',1,end===total,'下一页')} </div>`:''}
+  </div>${rows.length?`<ul>${rows.join('')}</ul>`:''}`;
+}
+function updateDailyPending(target,focusFirst=false){
+ const panel=target.closest('.operations-pending'),id=panel.closest('[data-daily-plan]').dataset.dailyPlan;
+ const plan=state.dailyOperations.plans.find(p=>p.id===id);if(!plan)return;
+ const results=panel.querySelector('.daily-pending-results');
+ results.innerHTML=dailyPendingResults(plan,dailyPlanView(id));
+ if(focusFirst){
+  const link=results.querySelector('a');
+  link?.focus({preventScroll:true});link?.scrollIntoView({block:'nearest',behavior:'instant'});
+ }
+}
+function dailyPendingRuns(plan,view){
+ if(!plan.pending_runs.length)return '';
+ return `<details class="operations-pending" data-key="pending-${esc(plan.id)}" data-daily-detail="pending" ${view.expanded.has('pending')?'open':''}>
+   <summary id="${esc(dailyPlanControl(plan.id,'pending'))}">生成时的空间待办 · ${plan.pending_runs.length} 项</summary>
+   <p class="field-help">这里保留生成时的任务状态，打开任务可查看最新进度。</p>
+   <label class="filter-input">${icon('search')}<input type="search" data-daily-pending-search="${esc(plan.id)}" id="${esc(dailyPlanControl(plan.id,'pending-search'))}" maxlength="200" placeholder="搜索待办目标、任务编号或状态" aria-label="搜索生成时的空间待办" value="${esc(view.pendingQuery)}"></label>
+   <div class="daily-pending-results">${dailyPendingResults(plan,view)}</div>
+  </details>`;
+}
+function dailyPlanRecovery(plan,info){
+ const {counts,current,request,stale}=info;
+ if(!current||!counts.BLOCKED)return '';
+ const accepted=counts.DISPATCHED||['PENDING','FAILED'].includes(request);
+ const message=accepted?'已接受的派发保留原目标和版本。修改设置会用于后续计划。今天需要更换智能体时，请新建任务。':
+  stale?'计划设置已更新。请重新生成今日计划，再检查受阻项。':'请修正任务模板并保存设置，再重新生成今日计划。重复派发不会修复受阻任务。';
+ return `<div class="operations-recovery"><p class="field-help">${message}</p><div class="toolbar">
+  <button class="button secondary" data-operation="schedule-edit">调整计划设置</button><a class="button secondary" href="#/agents">检查智能体</a>
+  ${accepted?'<button class="button secondary" data-action="new">新建今日任务</button>':''}
+ </div></div>`;
+}
+function dailyDispatchScope(plan,info,view){
+ if(!view.query&&view.status==='all')return '';
+ const {counts,current,request,stale}=info;
+ if(request==='PENDING'||(request!=='FAILED'&&(!current||stale)))return '';
+ const ready=counts.READY,shown=plan.items.filter(item=>item.status==='READY'&&dailyPlanMatches(item,view)).length;
+ const hidden=ready-shown;
+ const message=ready?`派发范围为整份计划的 ${ready} 项可执行任务${hidden?'，其中 '+hidden+' 项未在当前列表显示':''}。${plan.auto_start?'派发后将自动启动。':'派发后需手动启动。'}`:
+  '筛选只影响当前列表，核对时会检查整份计划中的已派发任务。';
+ if(!ready&&!counts.DISPATCHED)return '';
+ return `<p class="daily-dispatch-scope field-help" id="${esc(dailyPlanControl(plan.id,'scope'))}">${message}
+  ${hidden?'<button class="text-button" type="button" data-daily-review>查看全部可派发任务</button>':''}</p>`;
 }
 function dailyPlanCard(plan){
- const labels={PLANNED:'待派发',PARTIAL:'部分阻塞',DISPATCHED:'已派发',QUEUED:'排队中',READY:'可派发',BLOCKED:'受阻',SKIPPED:'复用待办'},request=plan.dispatch?.state;
- const current=plan.day===state.dailyOperations.today,stale=plan.schedule_revision!==state.dailyOperations.settings.revision;
- const blocked=plan.items.some(item=>item.status==='BLOCKED'),dispatched=plan.items.some(item=>item.run_id);
- return `<article id="daily-plan-${esc(plan.id)}" tabindex="-1" class="panel daily-plan" data-daily-plan="${esc(plan.id)}" data-daily-scope="${esc(operationSettingsScope())}"><div class="panel-heading"><div><h2>${esc(plan.day)} <small>${esc(plan.timezone)}</small></h2><p>${plan.items.length} 项任务 · 固定计划目标与岗位版本</p></div><span class="pill ${plan.status==='PARTIAL'||request==='FAILED'?'warn':plan.status==='DISPATCHED'?'good':''}">${request==='FAILED'?'派发中断':labels[plan.status]||esc(plan.status)}</span></div>${plan.error?`<p class="notice bad" role="alert">${esc(plan.error)}。自动重试已暂停，可重试原计划，已创建的任务继续复用。</p>`:''}${request==='PENDING'?`<p class="notice" role="status">${plan.status==='QUEUED'?'自动启动请求已保存，正在排队。服务运行时会继续原任务，无需重复派发。':'派发请求已保存，服务会继续核对原任务，等待授权或材料时会停下。'}</p>`:''}${stale&&['PENDING','FAILED'].includes(request)?'<p class="field-help">已接受的计划保留原目标与版本，新设置用于后续计划。</p>':''}${dailyPlanProgress(plan)}${dailyPlanItems(plan)}${plan.pending_runs.length?`<details class="operations-pending" data-key="pending-${esc(plan.id)}" data-daily-detail="pending" ${dailyPlanView(plan.id).expanded.has('pending')?'open':''}><summary id="${esc(dailyPlanControl(plan.id,'pending'))}">生成时的空间待办 · ${plan.pending_runs.length} 项</summary>${plan.pending_runs.map(r=>`<p><a id="${esc(dailyPlanControl(plan.id,'link-pending',r.run_id))}" data-daily-run="${esc(r.run_id)}" class="text-button" href="#/workbench/${encodeURIComponent(r.run_id)}">${esc(r.goal)}</a> ${statusPill(r.status)}</p>`).join('')}</details>`:''}<div class="operations-footer">${dailyPlanView(plan.id).query||dailyPlanView(plan.id).status!=='all'?'<p class="daily-dispatch-scope field-help">查看条件只影响列表；派发仍处理整份计划中的可执行任务。</p>':''}<small class="field-help">配置 v${plan.schedule_revision} · ${time(plan.created_at)}</small>${blocked&&current?`<div class="operations-recovery"><p class="field-help">${dispatched?'已派发部分保留原版本。调整设置用于后续计划；今日需更换岗位时，请新建任务并重新审查许可。':'请修正任务模板并保存设置，再重新生成今日计划。受阻条目不会因重复派发而自动修复。'}</p><div class="toolbar"><button class="button secondary" data-operation="schedule-edit">调整计划设置</button><a class="button secondary" href="#/agents">检查 Agent</a>${dispatched?'<button class="button secondary" data-action="new">新建今日任务</button>':''}</div></div>`:''}${dailyDispatchControl(plan)}</div></article>`;
+ const view=dailyPlanView(plan.id),info=dailySummary(plan),{counts,request,status,tone,stale}=info;
+ const labels=dailyItemLabels(info);
+ const overview=plan.items.length?`${plan.items.length} 项任务 · ${counts.DISPATCHED} 项已派发 · ${plan.auto_start?'派发后自动启动':'派发后手动启动'}`:
+  plan.pending_runs.length?'生成时有 '+plan.pending_runs.length+' 项空间待办':'生成时没有未完成的空间待办';
+ const pending=request==='PENDING'?(plan.status==='QUEUED'?'自动启动请求已保存，正在排队。服务会继续原任务，无需重复派发。':'派发请求已保存，服务会继续核对原任务，等待授权或材料时会停下。'):'';
+ const scope=dailyDispatchScope(plan,info,view);
+ const control=dailyDispatchControl(plan,scope,info);
+ const title=esc(dailyPlanControl(plan.id,'title'));
+ return `<article id="daily-plan-${esc(plan.id)}" tabindex="-1" aria-labelledby="${title}" class="panel daily-plan" data-daily-plan="${esc(plan.id)}" data-daily-scope="${esc(operationSettingsScope())}">
+  <div class="panel-heading">
+   <div><h2 id="${title}">${info.current?'今日计划':'历史计划'} <small>${esc(plan.day)} · ${esc(plan.timezone)}</small></h2>
+    <p>${overview}${plan.items.length&&plan.excluded_count?' · 另有 '+plan.excluded_count+' 项未安排在当天':''}</p>
+    ${plan.date_adjustments?`<p>${esc(dailyDateAdjustmentText(plan.date_adjustments))}</p>`:''}</div>
+   <div class="daily-plan-heading-actions">
+    <span class="pill ${tone}">${status}</span>
+    ${plan.pending_runs.length||plan.items.some(item=>item.run_id||item.existing_run_id)?'<button class="text-button" type="button" id="daily-progress-open" aria-haspopup="dialog">查看任务进展</button>':''}
+   </div>
+  </div>
+  ${plan.error?`<p class="notice bad" role="alert">${esc(plan.error)}。自动重试已暂停，可重试原计划，已创建的任务继续复用。</p>`:''}
+  ${pending?`<p class="notice" role="status">${pending}</p>`:''}
+  ${stale&&['PENDING','FAILED'].includes(request)?'<p class="field-help">已接受的计划保留原目标与版本，新设置用于后续计划。</p>':''}
+  ${dailyPlanProgress(plan,info,labels)}${dailyPlanItems(plan,info,labels)}${dailyPendingRuns(plan,view)}
+  <div class="operations-footer">
+   ${dailyPlanRecovery(plan,info)}${scope}
+   <small class="field-help">配置 v${plan.schedule_revision} · ${time(plan.created_at)} 生成</small>
+   ${dailyPreviewControl(plan,info)}${control}
+  </div>
+ </article>`;
 }
 function evaluationScoreCard(a,threshold){
  const limit=Math.max(0,Math.min(100,Number(threshold)||0)),score=typeof a.score==='number'?a.score:null,samples=Math.max(0,Number(a.sample_count)||0),failed=Math.max(0,Number(a.failed)||0),passed=Math.max(0,samples-failed),rate=samples?Math.round(passed/samples*100):null;
@@ -182,13 +531,24 @@ function operationSettingsValues(s,data){return s.spec.kind==='role'?{revision:d
 function operationSettingsSummary(kind,data){
  const line=(name,value)=>`<dt>${esc(name)}</dt><dd>${esc(value)}</dd>`,yes=value=>value?'开启':'关闭';
  if(kind==='policy')return `<dl class="facts">${line('基础阈值',data.threshold+' 分')}${line('历史窗口',data.window_days+' 天')}${line('自动评测',yes(data.automatic))}</dl>`;
- if(kind==='schedule')return `<dl class="facts">${line('定时派发',yes(data.enabled))}${line('每日时间',data.daily_time+' · '+data.timezone)}${line('自动启动',yes(data.auto_start))}</dl>${(data.tasks||[]).map((t,i)=>`<section class="operation-current-task"><h4>模板 ${i+1} · ${esc(t.goal)}</h4><dl class="facts">${line('智能体',t.agent_id+' · v'+t.agent_revision)}${line('业务对象',t.change_id)}${line('执行方式',t.execution_mode==='conversation'?'按目标执行':'兼容任务')}${line('业务写入授权',yes(t.grant))}${line('允许发送上下文',yes(t.consent))}${line('允许受控读取',yes(t.mcp_consent))}</dl></section>`).join('')}`;
+ if(kind==='schedule')return `<dl class="facts">${line('定时派发',yes(data.enabled))}${line('每日时间',data.daily_time+' · '+data.timezone)}${line('自动启动',yes(data.auto_start))}</dl>${(data.tasks||[]).map((t,i)=>`<section class="operation-current-task"><h4>模板 ${i+1} · ${esc(t.goal)}</h4><dl class="facts">${line('智能体',t.agent_id+' · v'+t.agent_revision)}${line('重复日期',dailyRepeatLabel(t.weekdays))}${line('日期调整',dailyTemplateDateLabel(t)||'无')}${line('业务对象',t.change_id)}${line('执行方式',t.execution_mode==='conversation'?'按目标执行':'兼容任务')}${line('业务写入授权',yes(t.grant))}${line('允许发送上下文',yes(t.consent))}${line('允许受控读取',yes(t.mcp_consent))}</dl></section>`).join('')}`;
  const c=data.config,names={identity:'身份与边界',responsibilities:'职责履行',standards:'标准达成',delivery:'任务交付'};
  return `<dl class="facts">${line('岗位阈值',c.threshold??'跟随空间')}${Object.entries(c.weights).map(([key,value])=>line(names[key]||key,value+' 分')).join('')}</dl>${['responsibilities','standards'].map(key=>Object.entries(c[key]||{}).map(([id,value])=>`<p>${esc(id)} · 权重 ${esc(value.weight)} · 最低分 ${esc(value.minimum_score)}</p>`).join('')).join('')}`;
 }
+function savedSettingsGuidance(feedback){
+ if(feedback.kind==='schedule'&&state.dailyOperations){
+  const data=state.dailyOperations,plan=data.plans.find(p=>p.day===data.today);
+  if(data.settings.revision>feedback.revision)return '其他窗口又更新了设置，请核对当前版本。';
+  if(dailyPlanFrozen(plan))return '今天已接受的任务保留原目标和版本。修改会用于后续计划。';
+  if(plan&&plan.schedule_revision!==feedback.revision)
+   return data.settings.enabled?'定时派发仍开启。请核对今天的执行时间和使用的模板版本。':
+    '今天的计划仍使用原设置。点击「重新生成今日计划」后核对新版本，生成不会派发任务。';
+ }
+ return '后续任务将使用当前设置，已提交的任务保留原版本。';
+}
 function operationSettingsFeedback(){
  const f=state.operationSettingsFeedback;if(!f||!operationSettingsContextCurrent(f))return '';
- return `<section id="operation-settings-feedback" class="resource-feedback" role="status" tabindex="-1"><div><strong>${esc(f.title)} · ${f.observed?'当前设置与本次修改一致':'已保存'} · v${esc(f.revision)}</strong><p>${f.refreshing?'正在更新页面…':f.error?'设置结果已确认，页面读取未完成。可以重试读取，无需再次保存。':'后续任务将使用当前设置；已提交的任务保留原版本。'}</p></div><div class="toolbar">${f.error?'<button type="button" class="button secondary" data-operation-settings-refresh>重试读取</button>':''}<button type="button" class="text-button" data-operation-settings-dismiss>收起</button></div></section>`;
+ return `<section id="operation-settings-feedback" class="resource-feedback" role="status" tabindex="-1"><div><strong>${esc(f.title)} · ${f.observed?'当前设置与本次修改一致':'已保存'} · v${esc(f.revision)}</strong><p>${f.refreshing?'正在更新页面…':f.error?'设置结果已确认，页面读取未完成。可以重试读取，无需再次保存。':esc(savedSettingsGuidance(f))}</p></div><div class="toolbar">${f.error?'<button type="button" class="button secondary" data-operation-settings-refresh>重试读取</button>':''}<button type="button" class="text-button" data-operation-settings-dismiss>收起</button></div></section>`;
 }
 async function refreshOperationSettingsFeedback(f){
  if(f!==state.operationSettingsFeedback||!operationSettingsContextCurrent(f)||f.refreshing)return;
@@ -202,7 +562,12 @@ async function acceptOperationSettings(s,saved,observed=false){
  // The write (or a read of matching current settings) is already confirmed.
  // Accept it before attempting any independent page reads.
  state.operationsRequest=(state.operationsRequest||0)+1;
- if(s.spec.kind==='schedule'&&state.dailyOperations){state.dailyOperations={...state.dailyOperations,settings:saved,next_run_at:null,catch_up_pending:false};}
+ if(s.spec.kind==='schedule'&&state.dailyOperations&&state.dailyOperations.settings.revision<=saved.revision){
+  const upcoming=Array.isArray(state.dailyOperations.upcoming)?[]:undefined;
+  state.dailyOperations={...state.dailyOperations,settings:saved,upcoming,next_run_at:null,catch_up_pending:false};
+  const action=state.dailyActionFeedback;
+  if(action?.phase==='confirmed'&&!action.reading&&!action.error)state.dailyActionFeedback=null;
+ }
  if(s.spec.kind==='policy'){
   if(typeof invalidateEvaluationHistory==='function')invalidateEvaluationHistory(evaluationHistoryScope());
   // A changed window invalidates the aggregate as well as the report page.
@@ -212,8 +577,9 @@ async function acceptOperationSettings(s,saved,observed=false){
   state.agentListRequest=(state.agentListRequest||0)+1;
   state.agents=(state.agents||[]).map(a=>a.id===saved.agent_id?{...a,revision:saved.revision,evaluation_config:saved.config}:a);
  }
+ if(s.spec.base)dailyDrafts.finish(s);
  s.phase='saved';s.form.dataset.initialSnapshot=operationFormSnapshot(s.form);s.dialog.close();
- const f={...operationSettingsContext(),title:s.title,revision:saved.revision,observed,error:'',refreshing:false};state.operationSettingsFeedback=f;
+ const f={...operationSettingsContext(),title:s.title,revision:saved.revision,kind:s.spec.kind,observed,error:'',refreshing:false};state.operationSettingsFeedback=f;
  state.fingerprint='';if(typeof render==='function')render();$('#operation-settings-feedback')?.focus({preventScroll:true});
  await refreshOperationSettingsFeedback(f);
 }
@@ -221,19 +587,46 @@ function operationSettingsError(s,message){s.error.textContent=message;s.error.h
 function operationSettingsFreeze(s){
  if(s.phase==='editing'){for(const field of s.frozen||[])field.disabled=false;s.frozen=[];return;}
  s.frozen=s.frozen||[];
- for(const field of s.form.querySelectorAll('input,select,textarea,#daily-task-add,#daily-task-undo,[data-remove-daily-task]'))if(!field.disabled){field.disabled=true;s.frozen.push(field);}
+ for(const field of s.form.querySelectorAll('input,select,textarea,#daily-task-add,#daily-task-undo,[data-remove-daily-task],[data-days-preset],#daily-date-editor button'))if(!field.disabled){field.disabled=true;s.frozen.push(field);}
 }
-async function checkOperationSettings(s){
+async function checkOperationSettings(s,applyMerge=false){
  if(!operationSettingsCurrent(s)||s.busy||!s.attempt)return;
  s.busy=true;s.dialog.dataset.saving='true';s.check.disabled=true;s.check.setAttribute('aria-busy','true');
+ if(s.merge)updateDailyMergeActions(s);
+ let focusAfterCheck;
  try{
-  const packet=await api(s.spec.path,undefined,15000,true,{workspace:s.workspace,payload:undefined});if(!operationSettingsCurrent(s))return;
+  const packet=await api(s.spec.path,undefined,15000,true,{workspace:s.workspace,requireSession:s.spec.kind==='schedule'});if(!operationSettingsCurrent(s))return;
   const current=s.spec.kind==='schedule'?packet.settings:packet,data=operationSettingsValues(s,current);
-  if(operationSettingsComparable(data)===operationSettingsComparable(s.attempt)&&data.revision>s.attempt.revision){await acceptOperationSettings(s,current,true);return;}
-  if(data.revision===s.attempt.revision){s.phase='editing';s.check.hidden=true;s.latest.hidden=true;operationSettingsError(s,'当前仍为原版本，本次输入已保留，可以再次保存。若原请求随后完成，版本检查会阻止重复写入。');}
+  if(s.spec.base)checkDailyMergeRevision(s,current);
+  if(!s.spec.recovery?.incoming&&operationSettingsComparable(data)===operationSettingsComparable(s.attempt)&&data.revision>s.attempt.revision){await acceptOperationSettings(s,current,true);return;}
+  if(s.spec.base&&data.revision>s.attempt.revision){
+   focusAfterCheck=await reviewDailyMerge(s,packet,applyMerge);
+  }else if(data.revision===s.attempt.revision){
+   const issue=s.spec.kind==='schedule'&&s.form.querySelector('#daily-task-fields')?await refreshDailyPins(s):-1;
+   if(!operationSettingsCurrent(s))return;
+   s.phase='editing';s.check.hidden=true;s.latest.hidden=true;
+   operationSettingsError(s,issue<0?'当前仍为原版本，本次输入已保留，可以再次保存。若原请求随后完成，版本检查会阻止重复写入。':
+    '本次输入已保留。任务 '+(issue+1)+' 的固定版本已不可用，请重新选择智能体并核对授权。');
+   if(issue>=0)queueMicrotask(()=>{if(operationSettingsCurrent(s))focusDailyAgent(issue);});
+  }
   else{s.phase='conflict';s.latest.innerHTML=`<h3>当前设置 · v${esc(data.revision)}</h3><p>上方保留本次输入。请核对差异，关闭后重新打开设置可载入当前版本。</p>${operationSettingsSummary(s.spec.kind,current)}`;s.latest.hidden=false;operationSettingsError(s,'当前设置已变化，请先核对下方当前版本。本次输入仍保留，尚未覆盖当前设置。');}
- }catch(error){if(operationSettingsCurrent(s))operationSettingsError(s,'核对未完成，本次输入已保留。请重试核对当前设置。'+(error.message||''));}
- finally{s.busy=false;s.check.disabled=false;s.check.removeAttribute('aria-busy');if(operationSettingsCurrent(s)){operationSettingsFreeze(s);s.button.disabled=s.phase!=='editing';s.dialog.dataset.saving='false';}}
+ }catch(error){
+  if(operationSettingsCurrent(s))operationSettingsError(s,
+   (s.merge?'核对未完成，已保留本页草稿和选择。请再次点「合并后继续编辑」。':'核对未完成，本次输入已保留。请重试核对当前设置。')+(error.message||''));
+ }
+ finally{
+  s.busy=false;
+  s.check.disabled=false;
+  s.check.removeAttribute('aria-busy');
+  if(operationSettingsCurrent(s)){
+   if(s.merge)updateDailyMergeActions(s);
+   operationSettingsFreeze(s);
+   s.button.disabled=s.phase!=='editing';
+   s.dialog.dataset.saving='false';
+   focusAfterCheck?.();
+   if(s.spec.base)dailyDrafts.afterCheck(s);
+  }
+ }
 }
 function operationDialog(title,body,saveLabel,collect,spec={}){
  const dialog=ensureOperationDialog();if(dialog.open&&dialog.dataset.mode==='settings'){toast('请先完成或关闭当前设置。');return false;}
@@ -241,16 +634,21 @@ function operationDialog(title,body,saveLabel,collect,spec={}){
  dialog.setAttribute('aria-labelledby','operations-dialog-title');dialog.innerHTML=`<form id="operations-form"><div class="dialog-head"><h2 id="operations-dialog-title">${esc(title)}</h2><button type="button" class="icon-button" data-close aria-label="关闭">${icon('close')}</button></div>${body}<p id="operations-error" class="inline-error" role="alert" tabindex="-1" hidden></p><button type="button" class="button secondary" id="operations-check" hidden>核对当前设置</button><section id="operations-current" class="operation-current" aria-label="当前已保存设置" hidden></section><div class="dialog-foot"><button type="button" class="button secondary" data-close>取消</button><button type="submit" class="button primary">${esc(saveLabel)}</button></div></form>`;
  const form=$('#operations-form'),s={...operationSettingsContext(),id:++operationSettingsSequence,title,dialog,form,spec,phase:'editing',busy:false,attempt:null,button:form.querySelector('[type="submit"]'),error:$('#operations-error'),check:$('#operations-check'),latest:$('#operations-current')};operationSettingsSession=s;
  s.check.onclick=()=>checkOperationSettings(s);
+ if(spec.base)dailyDrafts.attach(s);
  form.onsubmit=async event=>{
   event.preventDefault();if(operationSettingsSession!==s||!dialog.open||dialog.dataset.mode!=='settings')return;
   if(!operationSettingsContextCurrent(s)){operationSettingsError(s,'页面、工作空间或身份已变化。请关闭此窗口后重新打开设置。');return;}
-  if(s.busy||s.phase!=='editing')return;
+  if(s.busy||s.phase!=='editing'||(s.rebased||s.spec.recovery)&&s.spec.snapshot()===form.dataset.initialSnapshot)return;
   s.busy=true;s.button.disabled=true;s.button.setAttribute('aria-busy','true');s.error.hidden=true;dialog.dataset.saving='true';let unlock=()=>{},submitted=false;
   try{
    s.attempt=structuredClone(collect(form));
    unlock=typeof lockFormSubmission==='function'?lockFormSubmission(form):()=>{};
-   const payload=JSON.stringify(s.attempt);submitted=true;
+   const payload=JSON.stringify(s.attempt);
+   if(spec.base)dailyDrafts.pending(s);
+   submitted=true;
    const saved=await api(spec.path,s.attempt,15000,true,{workspace:s.workspace,payload});
+   if(spec.kind==='schedule'&&(saved?.revision!==s.attempt.revision+1||
+      operationSettingsComparable(saved)!==operationSettingsComparable(s.attempt)))throw Error('保存回执与本次设置不一致。');
    if(operationSettingsCurrent(s))await acceptOperationSettings(s,saved);
   }catch(error){
    if(!operationSettingsCurrent(s))return;
@@ -259,20 +657,66 @@ function operationDialog(title,body,saveLabel,collect,spec={}){
    operationSettingsError(s,uncertain?'保存结果未确认，本次输入已保留。请先核对当前设置，再决定是否保存。':error.message||'设置未保存，请检查输入。');
   }finally{
    unlock();s.busy=false;s.button.disabled=s.phase!=='editing';s.button.removeAttribute('aria-busy');if(operationSettingsSession===s&&dialog.dataset.mode==='settings'){operationSettingsFreeze(s);dialog.dataset.saving='false';}
+   if(spec.base&&operationSettingsCurrent(s))dailyDrafts.afterCheck(s);
   }
  };
- dialog.oncancel=e=>{e.preventDefault();requestOperationClose();};Promise.resolve().then(()=>{if(operationSettingsSession===s)form.dataset.initialSnapshot=operationFormSnapshot(form);});dialog.showModal();dialog.querySelector('input,select,textarea,button')?.focus();return true;
+ dialog.oncancel=e=>{e.preventDefault();requestOperationClose();};queueMicrotask(()=>{
+  if(operationSettingsSession!==s||!dialog.open)return;
+  form.dataset.initialSnapshot=spec.initialSnapshot??operationFormSnapshot(form);
+  if(spec.base)dailyDrafts.ready(s);
+ });dialog.showModal();dialog.querySelector('input,select,textarea,button')?.focus();return true;
 }
-function openScheduleSettings(){
+function startDailyTemplate(agentId){
+ if(state.view!=='daily'||!state.dailyOperations||state.routeHash!==location.hash||$('dialog[open]'))return;
+ if(!state.agents.some(a=>!a.archived&&(!agentId||a.id===agentId)))return toast('智能体已变化，请先检查当前可用的智能体。');
+ openScheduleSettings();
+ if(!state.dailyTaskDraft.length){
+  addDailyTemplate(agentId);
+  // The shared dialog layout moves these fields into its scrollable body.
+  // Restore focus after that move, while the same settings session is open.
+  const editor=operationSettingsSession;
+  queueMicrotask(()=>{if(operationSettingsCurrent(editor)&&canEditDailyTemplates())focusDailyTemplate(0);});
+ }
+}
+function openScheduleSettings(repair=null,recovery=null){
  if($('#operations-dialog')?.open&&$('#operations-dialog').dataset.mode==='settings')return toast('请先完成或关闭当前设置。');
- const config=state.dailyOperations.settings;state.dailyTaskDraft=structuredClone(config.tasks);state.dailyTaskRemoval=null;
- operationDialog('每日计划设置',`<p class="field-help">填写每日目标，并选择执行智能体的固定版本。</p><details id="daily-schedule-options"><summary>执行时间与启动设置 <small>${config.enabled?config.daily_time+' · '+esc(config.timezone):'手动生成计划'}</small></summary><div class="form-grid"><label for="schedule-time">每日执行时间<input id="schedule-time" type="time" value="${esc(config.daily_time)}" required></label><label for="schedule-zone">时区<input id="schedule-zone" value="${esc(config.timezone)}" required maxlength="80"></label></div><label class="check-label"><input id="schedule-enabled" type="checkbox" ${config.enabled?'checked':''}><span>开启每日定时汇总与派发<small>本地服务需保持运行；关闭后停止生成后续计划，已接受的派发仍会继续。需要停止时请进入原任务。</small></span></label><label class="check-label"><input id="schedule-autostart" type="checkbox" ${config.auto_start?'checked':''}><span>派发后自动启动任务<small>未选中时，任务进入工作台，等待手动启动。</small></span></label></details><section class="daily-template-editor" aria-labelledby="daily-template-title"><div class="daily-template-toolbar"><div class="mini-heading"><h3 id="daily-template-title">每日任务模板 <small id="daily-template-count"></small></h3><button class="button secondary" type="button" id="daily-task-add">${icon('plus')}添加任务</button></div><label for="daily-template-jump" class="sr-only">查找并定位每日任务</label><select id="daily-template-jump" data-picker-search="true" aria-label="查找并定位每日任务"></select></div><div id="daily-task-fields"></div></section><p class="field-help">Agent 编辑后需重新选择并保存版本。相同目标已有未完成任务时会跳过新建。保存后将按目标和所选智能体的固定版本执行；模型会接收任务与该智能体范围内的上下文。</p>`, '保存计划设置',()=>{
-  captureDailyTasks();return {revision:config.revision,enabled:$('#schedule-enabled').checked,daily_time:$('#schedule-time').value,timezone:$('#schedule-zone').value,auto_start:$('#schedule-autostart').checked,tasks:state.dailyTaskDraft};
- },{path:'/api/workspace-schedule',kind:'schedule'});
- $('#daily-task-add').onclick=addDailyTemplate;renderDailyTaskFields();
+ const config=recovery?.draft||state.dailyOperations.settings;
+ const spec={path:'/api/workspace-schedule',kind:'schedule',base:structuredClone(recovery?.base||config),recovery,
+  opener:recovery?'resume-'+recovery.entry.key:repair?.opener||document.activeElement?.closest('.daily-page button')?.id};
+ spec.snapshot=()=>dailyTemplateSnapshot(readDailyTemplateSettings(spec));
+ if(recovery)spec.initialSnapshot=dailyTemplateSnapshot(spec.base);
+ state.dailyTaskDraft=structuredClone(config.tasks);state.dailyTaskRemoval=null;
+ operationDialog('每日计划设置',`<p class="field-help">填写目标，选择执行智能体的固定版本。${Array.isArray(state.dailyOperations.upcoming)?'重复日期按计划时区计算。':''}</p><details id="daily-schedule-options"><summary>执行时间与启动设置 <small>${config.enabled?config.daily_time+' · '+esc(config.timezone):'手动生成计划'}</small></summary><div class="form-grid"><label for="schedule-time">每日执行时间<input id="schedule-time" type="time" value="${esc(config.daily_time)}" required></label><label for="schedule-zone">时区<input id="schedule-zone" value="${esc(config.timezone)}" required maxlength="80"></label></div><label class="check-label"><input id="schedule-enabled" type="checkbox" ${config.enabled?'checked':''}><span>开启定时汇总与派发<small>设有模板时，跳过没有安排任务的日期。本地服务需保持运行。关闭后已接受的派发仍会继续。需要停止时请进入原任务。</small></span></label><label class="check-label"><input id="schedule-autostart" type="checkbox" ${config.auto_start?'checked':''}><span>派发后自动启动任务<small>未选中时，任务进入工作台，等待手动启动。</small></span></label></details><section class="daily-template-editor" aria-labelledby="daily-template-title"><div class="daily-template-toolbar"><div class="mini-heading"><h3 id="daily-template-title">每日任务模板 <small id="daily-template-count"></small></h3><button class="button secondary" type="button" id="daily-task-add">${icon('plus')}添加任务</button></div><label for="daily-template-jump" class="sr-only">查找并定位每日任务</label><select id="daily-template-jump" data-picker-search="true" aria-label="查找并定位每日任务"></select></div><div id="daily-task-fields"></div></section><p class="field-help">Agent 编辑后需重新选择并保存版本。相同目标已有未完成任务时会跳过新建。保存后将按目标和所选智能体的固定版本执行；模型会接收任务与该智能体范围内的上下文。</p>`, '保存计划设置',()=>readDailyTemplateSettings(spec),spec);
+ $('#daily-task-add').onclick=()=>addDailyTemplate();renderDailyTaskFields();
+ if(repair){
+  const s=operationSettingsSession;
+  if(repair.future)$('#operations-dialog-title').append(' · 仅用于后续计划');
+  refreshFormControls();
+  queueMicrotask(()=>{if(operationSettingsCurrent(s))focusDailyAgent(repair.index);});
+ }
 }
 function captureDailyTasks(){
- $$('#daily-task-fields [data-daily-task]').forEach(row=>{const item=state.dailyTaskDraft[Number(row.dataset.dailyTask)];if(!item)return;for(const key of ['agent_id','goal','change_id']){const field=row.querySelector('[data-task-field="'+key+'"]');if(field)item[key]=field.value;}const select=row.querySelector('select');item.agent_revision=Number(select.selectedOptions[0]?.dataset.revision||item.agent_revision);for(const key of ['grant','consent','mcp_consent'])item[key]=item.execution_mode==='conversation'?key!=='grant':Boolean(row.querySelector('[data-task-field="'+key+'"]')?.checked);});
+ $$('#daily-task-fields [data-daily-task]').forEach(row=>{const item=state.dailyTaskDraft[Number(row.dataset.dailyTask)];if(!item)return;
+  const group=row.querySelector('.daily-weekdays');if(group)item.weekdays=dailyCheckedDays(group);
+  if(state.dailyOperations.date_override_limit)item.date_overrides??={};
+  for(const key of ['goal','change_id']){
+   const field=row.querySelector('[data-task-field="'+key+'"]');
+   if(field)item[key]=field.value;
+  }
+  const select=row.querySelector('select[data-task-field="agent_id"]');
+  // An empty selection denotes an unavailable pinned revision.
+  const revision=Number(select.selectedOptions[0]?.dataset.revision);
+  const changed=select.value&&(item.agent_id!==select.value||item.agent_revision!==revision);
+  if(changed){
+   item.agent_id=select.value;
+   item.agent_revision=revision;
+  }
+  for(const key of ['grant','consent','mcp_consent']){
+   const field=row.querySelector('[data-task-field="'+key+'"]');
+   if(changed)item[key]=false;
+   else if(field)item[key]=field.checked;
+  }
+ });
 }
 function canEditDailyTemplates(){const s=operationSettingsSession;return !!(s&&operationSettingsCurrent(s)&&s.spec.kind==='schedule'&&s.phase==='editing'&&!s.busy);}
 function focusDailyTemplate(index){
@@ -281,19 +725,25 @@ function focusDailyTemplate(index){
 }
 function refreshDailyTemplateNavigation(){
  const select=$('#daily-template-jump');if(!select)return;
- const tasks=state.dailyTaskDraft||[],options='<option value="">查找或跳转到任务…</option><option value="settings">执行时间与启动设置</option>'+tasks.map((task,index)=>{
+ const tasks=state.dailyTaskDraft||[],overlaps=syncDailyOverlaps(tasks);
+ const options='<option value="">查找或跳转到任务…</option><option value="settings">执行时间与启动设置</option>'+tasks.map((task,index)=>{
   const goal=$('#daily-goal-'+index)?.value??task.goal,title=goal.trim().replace(/\s+/g,' ');
-  return `<option value="${index}">任务 ${index+1} · ${esc(title||'尚未填写目标')}</option>`;
+  return `<option value="${index}">任务 ${index+1}${!$('#daily-agent-'+index)?.value?' · 待重选':overlaps[index].length?' · 同日同目标':''} · ${esc(title||'尚未填写目标')}</option>`;
  }).join('');
  if(select.innerHTML!==options)select.innerHTML=options;select.value='';
  const count=$('#daily-template-count');if(count)count.textContent=tasks.length+' / 16';
- const add=$('#daily-task-add');if(add){add.disabled=tasks.length>=16;add.textContent=tasks.length>=16?'已达 16 项上限':'添加任务';}
+ const add=$('#daily-task-add');
+ if(add){
+  const available=state.agents.some(a=>!a.archived);
+  add.disabled=tasks.length>=16||!available;
+  add.textContent=tasks.length>=16?'已达 16 项上限':available?'添加任务':'暂无可用智能体';
+ }
 }
-function addDailyTemplate(){
+function addDailyTemplate(agentId){
  if(!canEditDailyTemplates())return;captureDailyTasks();if(state.dailyTaskDraft.length>=16)return;
- const agent=state.agents.find(a=>!a.archived);if(!agent)return toast('请先创建一个可用 Agent');
+ const agent=state.agents.find(a=>!a.archived&&(!agentId||a.id===agentId));if(!agent)return toast('请先创建一个可用的智能体。');
  state.dailyTaskRemoval=null;
- state.dailyTaskDraft.push({agent_id:agent.id,agent_revision:agent.revision,goal:'',change_id:'daily-'+crypto.randomUUID(),grant:false,consent:true,mcp_consent:true,execution_mode:'conversation'});
+ state.dailyTaskDraft.push({agent_id:agent.id,agent_revision:agent.revision,goal:'',change_id:'daily-'+crypto.randomUUID(),grant:false,consent:false,mcp_consent:false,execution_mode:'conversation'});
  renderDailyTaskFields();focusDailyTemplate(state.dailyTaskDraft.length-1);
 }
 function removeDailyTemplate(index){
@@ -308,11 +758,22 @@ function undoDailyTemplateRemoval(){
 }
 function renderDailyTaskFields(){
  $('#daily-task-fields').innerHTML=state.dailyTaskDraft.map((t,index)=>{
-  const found=state.agents.find(a=>a.id===t.agent_id&&a.revision===t.agent_revision&&!a.archived),agent=state.agents.find(a=>a.id===t.agent_id)||found;
-  if(t.execution_mode==='conversation')return `<fieldset class="daily-task-field" data-daily-task="${index}"><legend>任务 ${index+1}</legend><div class="mini-heading"><label for="daily-agent-${index}">执行智能体<select id="daily-agent-${index}" data-task-field="agent_id" required>${!found?`<option value="${esc(t.agent_id)}" data-revision="${t.agent_revision}" selected>原版本已变化，请重新选择</option>`:''}${state.agents.filter(a=>!a.archived).map(a=>`<option value="${esc(a.id)}" data-revision="${a.revision}" ${found&&a.id===t.agent_id?'selected':''}>${esc(a.name)} · v${a.revision}</option>`).join('')}</select></label><button class="text-button danger-text" type="button" data-remove-daily-task="${index}" aria-label="删除任务 ${index+1}">删除</button></div><label for="daily-goal-${index}">每日任务目标<textarea id="daily-goal-${index}" data-task-field="goal" maxlength="2000" required rows="3" placeholder="描述每天需要完成的事情和期望结果">${esc(t.goal)}</textarea></label><p class="field-help">${agent?.runtime==='mock'?'此智能体使用离线运行，结果仅用于验证执行流程。':'使用智能体已保存的模型与读取能力，按此目标直接执行。'}运行后可在原任务继续对话。</p></fieldset>`;
-  const readOnly=agent?.definition?.domain_pack_ref==='knowledge-answer@1.0.0',live=agent?.runtime!=='mock',needsMcp=Boolean(agent?.definition?.native_read_refs?.length||agent?.mcp_servers?.some(s=>s.enabled));
-  return `<fieldset class="daily-task-field" data-daily-task="${index}"><legend>任务 ${index+1}</legend><div class="mini-heading"><label for="daily-agent-${index}">执行 Agent<select id="daily-agent-${index}" data-task-field="agent_id" required>${!found?`<option value="${esc(t.agent_id)}" data-revision="${t.agent_revision}" selected>原固定版本 v${t.agent_revision} 已变化，请重新选择</option>`:''}${state.agents.filter(a=>!a.archived).map(a=>`<option value="${esc(a.id)}" data-revision="${a.revision}" ${found&&a.id===t.agent_id?'selected':''}>${esc(a.name)} · v${a.revision} · ${esc(runtimeLabel(a.runtime))}</option>`).join('')}</select></label><button class="text-button danger-text" type="button" data-remove-daily-task="${index}" aria-label="删除任务 ${index+1}">删除</button></div><label for="daily-goal-${index}">每日目标<textarea id="daily-goal-${index}" data-task-field="goal" maxlength="2000" required rows="2">${esc(t.goal)}</textarea></label><label for="daily-change-${index}">变更 / 对象标识<input id="daily-change-${index}" data-task-field="change_id" value="${esc(t.change_id)}" required maxlength="100" pattern="[A-Za-z0-9][A-Za-z0-9_.\\-]*"></label>${readOnly?'':`<label class="check-label"><input data-task-field="grant" type="checkbox" ${t.grant?'checked':''}><span>允许此模板每日任务创建模拟草稿<small>限当前空间、指定对象与 test 环境。只读岗位无需选择。</small></span></label>`}${live?`<label class="check-label"><input data-task-field="consent" type="checkbox" ${t.consent?'checked':''}><span>允许真实模型接收任务、证据、范围内知识与本人记忆<small>仅真实模型 Agent 需要；使用所选 CLI 的模型服务和登录态。</small></span></label>`:''}${needsMcp?`<label class="check-label"><input data-task-field="mcp_consent" type="checkbox" ${t.mcp_consent?'checked':''}><span>允许该 Agent 的受控 MCP 读取<small>仅配置了受控读取能力的 Agent 需要。</small></span></label>`:''}</fieldset>`;
- }).join('')||'<p class="muted">暂无任务模板。添加任务后可每日派发；空计划仍可汇总空间待办。</p>';
+  const agent=state.agents.find(a=>a.id===t.agent_id);
+  const conversation=t.execution_mode==='conversation';
+  const helper=conversation&&!dailyPinWarning(t,agent)?
+   `<p class="field-help">${agent.runtime==='mock'?'此智能体使用离线运行，结果仅用于验证执行流程。':'按所选智能体的设置执行。'}运行后可在原任务继续对话。</p>`:'';
+  return `<fieldset class="daily-task-field" data-daily-task="${index}">
+   <legend>任务 ${index+1}</legend>
+   ${dailyAgentField(t,index,agent)}
+   <label for="daily-goal-${index}">${conversation?'每日任务目标':'每日目标'}
+    <textarea id="daily-goal-${index}" data-task-field="goal" maxlength="2000" required rows="${conversation?3:2}" placeholder="描述需要完成的事情和期望结果">${esc(t.goal)}</textarea></label>
+   ${conversation?'':`<label for="daily-change-${index}">变更 / 对象标识<input id="daily-change-${index}" data-task-field="change_id" value="${esc(t.change_id)}" required maxlength="100" pattern="[A-Za-z0-9][A-Za-z0-9_.\\-]*"></label>`}
+   ${dailyAgentPermissions(t,agent)}${helper}
+  </fieldset>`;
+ }).join('')||(state.agents.some(a=>!a.archived)?'<p class="muted">添加模板后可按计划派发任务。没有模板时仍可汇总空间待办。</p>':'<p class="muted">请先关闭设置，创建智能体或恢复已归档的智能体，再添加每日任务。</p>');
+ if(Array.isArray(state.dailyOperations.upcoming)){
+  for(const row of $$('#daily-task-fields [data-daily-task]'))addDailyWeekdayFields(row,state.dailyTaskDraft[Number(row.dataset.dailyTask)]);
+ }
  const removed=state.dailyTaskRemoval;if(removed){
   const chars=Array.from(removed.task.goal||'尚未填写目标'),title=chars.slice(0,100).join('')+(chars.length>100?'…':'');
   const notice=`<div id="daily-task-removal" class="daily-task-removal" role="status"><div><strong>已移除任务 ${removed.index+1}</strong><p>${esc(title)}</p><small>保存后生效；下次新增或移除任务前，可以撤销。</small></div><button id="daily-task-undo" type="button" class="button secondary" ${state.dailyTaskDraft.length>=16?'disabled':''}>撤销移除</button></div>`;
@@ -325,7 +786,7 @@ document.addEventListener('click',e=>{
  const close=e.target.closest('#operations-dialog [data-close]');if(close&&$('#operations-dialog').dataset.saving==='true'){e.preventDefault();return;}
  if(e.target.closest('#daily-task-undo')){undoDailyTemplateRemoval();return;}
  const remove=e.target.closest('[data-remove-daily-task]');if(remove){removeDailyTemplate(Number(remove.dataset.removeDailyTask));return;}
- const action=e.target.closest('[data-operation]');if(action){if(action.dataset.operation==='schedule-edit')openScheduleSettings();if(action.dataset.operation==='role-evaluation-edit')openRoleEvaluationSettings(state.selected||state.agents.find(a=>!a.archived)?.id).catch(error=>toast(error.message));if(action.dataset.operation==='policy-edit')openEvaluationPolicy();if(action.dataset.operation==='plan-generate')performDailyOperation(action,'generate');if(action.dataset.operation==='evaluate-history')performEvaluationHistory(action);return;}
+ const action=e.target.closest('[data-operation]');if(action){if(action.dataset.operation==='schedule-start')startDailyTemplate();if(action.dataset.operation==='schedule-edit')openScheduleSettings();if(action.dataset.operation==='role-evaluation-edit')openRoleEvaluationSettings(state.selected||state.agents.find(a=>!a.archived)?.id).catch(error=>toast(error.message));if(action.dataset.operation==='policy-edit')openEvaluationPolicy();if(action.dataset.operation==='plan-generate')performDailyOperation(action,'generate');if(action.dataset.operation==='evaluate-history')performEvaluationHistory(action);return;}
  const dispatch=e.target.closest('[data-dispatch-plan]');if(dispatch)dispatchDailyPlan(dispatch);
  const record=e.target.closest('[data-view-evaluation]');if(record)openEvaluationRecord(record).catch(error=>toast(error.message));
  const acknowledge=e.target.closest('[data-acknowledge-alert]');if(acknowledge)acknowledgeEvaluationAlert(acknowledge);
@@ -345,10 +806,12 @@ document.addEventListener('change',e=>{
  if(e.target.closest('#daily-task-fields select')){
   const row=e.target.closest('[data-daily-task]'),index=Number(row.dataset.dailyTask);
   for(const key of ['grant','consent','mcp_consent']){const field=row.querySelector('[data-task-field="'+key+'"]');if(field)field.checked=false;}
-  captureDailyTasks();renderDailyTaskFields();$('#daily-goal-'+index)?.focus({preventScroll:true});
+  captureDailyTasks();renderDailyTaskFields();focusDailyTemplate(index);
  }
 });
-document.addEventListener('input',event=>{if(event.target.matches?.('#daily-task-fields [data-task-field="goal"]')&&canEditDailyTemplates())refreshDailyTemplateNavigation();});
+document.addEventListener('input',event=>{
+ if(event.target.matches?.('#schedule-zone,#daily-task-fields [data-task-field="goal"],#daily-task-fields [data-task-field="change_id"]')&&canEditDailyTemplates())refreshDailyTemplateNavigation();
+});
 
 document.addEventListener('click',e=>{if(e.target.closest('#operations-dialog [data-close]')){e.preventDefault();e.stopImmediatePropagation();requestOperationClose();}},true);
 
@@ -360,7 +823,17 @@ function ensureOperationDialog(){
  if(!dialog.operationReadLifecycle){
   dialog.operationReadLifecycle=true;
   dialog.addEventListener('close',()=>{
-   if(dialog.open)return;const view=evaluationRecordState;evaluationRecordState=null;evaluationRecordRequest++;
+   if(dialog.open)return;
+   if(dialog.dataset.mode==='settings'&&operationSettingsSession?.spec.base)dailyDrafts.closed(operationSettingsSession);
+   const view=evaluationRecordState;evaluationRecordState=null;evaluationRecordRequest++;
+   const s=operationSettingsSession;
+   // A background refresh may have replaced the native dialog's return target.
+   if(dialog.dataset.mode==='settings'&&s?.spec.kind==='schedule'&&s.phase!=='saved'&&
+      operationSettingsContextCurrent(s)&&!$('dialog[open]')&&
+      (document.activeElement===document.body||dialog.contains(document.activeElement))){
+    const opener=document.getElementById(s.spec.opener||'');
+    (opener?.checkVisibility()?opener:$('#daily-settings'))?.focus({preventScroll:true});
+   }
    if(view?.restoreFocus&&evaluationRecordRouteCurrent(view)&&!$$('dialog[open]').length)(view.opener?.isConnected?view.opener:$$('[data-view-evaluation]').find(button=>button.dataset.viewEvaluation===view.identity&&(button.dataset.evaluationOrigin||'alert')===view.origin)||$(view.origin==='history'?'#evaluation-history-title':'#evaluation-alert-title')||$('#content'))?.focus({preventScroll:true});
   });
  }
@@ -402,7 +875,12 @@ function invalidateDailyTaskPermissions(target){
  const field=target.dataset?.taskField;
  if(!['goal','change_id'].includes(field))return;
  const row=target.closest('[data-daily-task]');if(!row)return;
- for(const key of ['grant','consent','mcp_consent']){const permission=row.querySelector('[data-task-field="'+key+'"]');if(permission)permission.checked=false;}
+ const task=state.dailyTaskDraft?.[Number(row.dataset.dailyTask)];
+ for(const key of ['grant','consent','mcp_consent']){
+  const permission=row.querySelector('[data-task-field="'+key+'"]');
+  if(permission)permission.checked=false;
+  if(task)task[key]=false;
+ }
 }
 document.addEventListener('input',e=>invalidateDailyTaskPermissions(e.target));
 document.addEventListener('compositionend',e=>invalidateDailyTaskPermissions(e.target));
@@ -426,14 +904,25 @@ async function openRoleEvaluationSettings(identity){
 }
 document.addEventListener('input',e=>{if(e.target.matches?.('[data-job-weight]')){const sum=$$('[data-job-weight]').reduce((total,field)=>total+Number(field.value),0);$('#job-weight-total').textContent=String(sum);}});
 
-function operationFormSnapshot(form){return JSON.stringify([...form.elements].filter(el=>['INPUT','SELECT','TEXTAREA'].includes(el.tagName)&&el.id!=='daily-template-jump'&&!el.closest?.('.select-popover')).map(el=>[el.id||el.name,el.type==='checkbox'?el.checked:el.value]));}
+function operationFormSnapshot(form){
+ if(operationSettingsSession?.form===form&&operationSettingsSession.spec.snapshot)return operationSettingsSession.spec.snapshot();
+ return JSON.stringify([...form.elements].filter(el=>['INPUT','SELECT','TEXTAREA'].includes(el.tagName)&&el.id!=='daily-template-jump'&&!el.closest?.('.select-popover')).map(el=>[el.id||el.name,el.type==='checkbox'?el.checked:el.value]));}
 function requestOperationClose(){
  const dialog=$('#operations-dialog');if(!dialog?.open||dialog.dataset.saving==='true')return;
  if(dialog.dataset.mode==='evaluation-record'){evaluationRecordRequest++;dialog.close();return;}
- const session=operationSettingsSession,uncertain=session?.phase==='uncertain',form=$('#operations-form');if(!uncertain&&(!form||!form.dataset.initialSnapshot||operationFormSnapshot(form)===form.dataset.initialSnapshot)){dialog.close();return;}
+ const session=operationSettingsSession,uncertain=session?.phase==='uncertain'||session?.copy?.awaiting,form=$('#operations-form');if(!uncertain&&(!form||!form.dataset.initialSnapshot||operationFormSnapshot(form)===form.dataset.initialSnapshot)){
+  if(session?.spec.base)dailyDrafts.finish(session);
+  dialog.close();return;
+ }
  const confirm=$('#confirm-dialog'),button=$('#confirm-submit'),focus=document.activeElement;
  $('#confirm-title').textContent=uncertain?'关闭尚未确认的设置？':'放弃未保存的设置？';$('#confirm-body').innerHTML=uncertain?'<p>保存结果尚未确认。建议返回并核对当前设置；关闭会丢弃此处输入，已经写入的设置仍会保留。</p>':'<p>本次修改还没有保存。返回可继续编辑，放弃后保留原有设置。</p>';$('#confirm-error').hidden=true;button.disabled=false;button.className='button danger';button.textContent='放弃修改';
- let discarded=false;confirm.addEventListener('close',()=>{if(!discarded&&dialog.open)focus?.focus({preventScroll:true});},{once:true});button.onclick=()=>{discarded=true;confirm.close();if(operationSettingsSession===session)dialog.close();};confirm.showModal();confirm.querySelector('[data-close]')?.focus();
+ let discarded=false;confirm.addEventListener('close',()=>{if(!discarded&&dialog.open)focus?.focus({preventScroll:true});},{once:true});button.onclick=()=>{
+  discarded=true;confirm.close();
+  if(operationSettingsSession===session){
+   if(session?.spec.base)dailyDrafts.finish(session);
+   dialog.close();
+  }
+ };confirm.showModal();confirm.querySelector('[data-close]')?.focus();
 }
 
 document.addEventListener('click',event=>{if(event.target.closest('[data-operation-settings-refresh]'))refreshOperationSettingsFeedback(state.operationSettingsFeedback);if(event.target.closest('[data-operation-settings-dismiss]')){state.operationSettingsFeedback=null;if(typeof render==='function')render();}});

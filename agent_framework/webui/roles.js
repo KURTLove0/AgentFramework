@@ -38,7 +38,12 @@ function roleDefinitionIssues(definition=serializeRoleDefinition()){
  if(missingIdentity.length)add('identity','identity','请填写岗位角色。',missingIdentity);
  if(!agentDomainChoice($('#agent-domain').value))add('identity','domain','请选择已有领域，或先创建新领域。',[$('#agent-domain')]);
  if(!state.roleCatalog.domains.some(d=>d.ref===definition.domain_pack_ref))add('runtime','execution-config','执行配置不可用，请重新读取智能体。',[$('#agent-prompt')]);
- if(!$('#agent-domain-create-fields').hidden)add('identity','domain-draft','请先创建并选用新领域，或取消新建。',[$('#agent-domain-name')]);
+ if(!$('#agent-domain-create-fields').hidden){
+  const pending=state.quickDomainSave;
+  const message=!pending?'请先创建并选用新领域，或取消新建。':pending.action==='save'?
+   '请先保存领域更改并选用，或收起后保留当前选择。':'请先核对领域保存结果，或收起后保留当前选择。';
+  add('identity','domain-draft',message,[$('#agent-domain-name')]);
+ }
  const rows=$$('#agent-duties .duty-row');
  if(!definition.responsibilities.length)add('responsibilities','duties','至少添加一项岗位职责，并选择对应的验收项。',[$('[data-action="add-agent-duty"]')]);
  const incomplete=rows.flatMap(row=>{if(!$('[data-duty="description"]',row).value.trim())return [$('[data-duty="description"]',row)];return $$('[data-check-ref]:checked',row).length?[]:[$('[data-check-ref]',row)];});

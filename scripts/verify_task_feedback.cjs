@@ -188,8 +188,9 @@ async function main() {
       await page.screenshot({path: path.join(output, 'task-feedback-' + theme + '.png'), fullPage: true});
     }
     await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
-    await page.locator('#task-archive-review').scrollIntoViewIfNeeded();
     check('大字号核对按钮未被其他内容遮挡', await page.locator('#task-archive-review').evaluate(el => {
+      // Measure the same live button even if background refresh replaces the row.
+      el.scrollIntoView({block:'nearest',behavior:'instant'});
       const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
     }));
     await page.screenshot({path: path.join(output, 'task-feedback-large.png')});

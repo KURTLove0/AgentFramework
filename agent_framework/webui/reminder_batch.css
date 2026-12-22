@@ -1,0 +1,70 @@
+#reminder-batch-view,#reminder-batch-edit,.reminder-batch-source {
+ flex:1;min-height:0;min-width:0;display:flex;flex-direction:column;
+}
+#reminder-batch-edit {
+ display:grid;grid-template-columns:44% minmax(0,1fr);grid-template-rows:minmax(0,1fr);
+ border-block:1px solid var(--border);
+}
+.reminder-batch-source {background:var(--subtle);border-right:1px solid var(--border)}
+.reminder-batch-bar,.reminder-batch-actions,.reminder-batch-times {display:flex;align-items:center;gap:8px}
+.reminder-batch-bar {padding:4px var(--pad);border-bottom:1px solid var(--border);flex-wrap:wrap}
+#reminder-batch-view h3 {
+ margin:0;font-size:var(--type-card-title);line-height:var(--line-heading);font-weight:600;color:var(--ink);
+}
+#reminder-batch-view #reminder-batch-count {font-size:var(--type-label);margin-right:auto}
+#reminder-batch-list,#reminder-batch-options,#reminder-batch-summary {
+ min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;scroll-padding:8px;scrollbar-gutter:stable;
+}
+#reminder-batch-list {padding:8px}
+#reminder-batch-list label {
+ display:flex;align-items:flex-start;gap:12px;cursor:pointer;
+ margin:0 0 4px;padding:12px;border:1px solid transparent;border-radius:10px;color:var(--ink);font-weight:400;
+}
+#reminder-batch-list label:hover {background:var(--nav-hover)}
+#reminder-batch-list label:has(:checked) {background:var(--blue-soft);border-color:var(--blue)}
+#reminder-batch-list label:has(:checked) strong {color:var(--blue)}
+#reminder-batch-list input[type=checkbox] {
+ width:1.1em;height:1.1em;min-height:18px;min-width:18px;margin-top:.15em;flex:none;padding:0;accent-color:var(--blue);
+}
+#reminder-batch-list label>span {min-width:0}
+#reminder-batch-list strong {display:block;font-weight:500;margin-top:4px;line-height:var(--line-body)}
+#reminder-batch-options,#reminder-batch-summary {
+ padding:var(--pad);font-size:var(--type-body);line-height:var(--line-body);outline-offset:-3px;
+}
+#reminder-batch-view :is(#reminder-batch-options,#reminder-batch-summary):focus-visible {outline-offset:-3px}
+.reminder-batch-actions {margin:12px 0 20px;gap:0}
+.reminder-batch-actions button {flex:1;border-radius:0 9px 9px 0;min-width:0}
+.reminder-batch-actions button:first-of-type {border-radius:9px 0 0 9px}
+#reminder-batch-view .reminder-batch-actions button[aria-pressed=true] {
+ background:var(--blue-soft);border-color:var(--blue);color:var(--blue);z-index:1;
+}
+#reminder-batch-date label {display:block;margin:0 0 6px;color:var(--ink);font-weight:500}
+#reminder-batch-view #reminder-batch-time {display:block;width:100%;max-width:100%;font-variant-numeric:tabular-nums}
+.reminder-batch-times {gap:4px;flex-wrap:wrap;margin:4px 0}
+.reminder-batch-times button {white-space:nowrap}
+#reminder-batch-view p {
+ font-size:var(--type-label);line-height:var(--line-body);margin:6px 0 0;color:var(--muted);
+}
+#reminder-batch-options #reminder-batch-tip {margin-top:18px;padding-top:16px;border-top:1px solid var(--border)}
+#reminder-batch-summary {flex:1;border-block:1px solid var(--border)}
+#reminder-batch-rows {padding:0 0 0 2.5em;margin:12px 0 0}
+#reminder-batch-rows li {padding:12px 0;white-space:pre-wrap}
+#reminder-batch-rows li+li {border-top:1px solid var(--border)}
+#reminder-batch-rows li::marker {color:var(--muted);font-variant-numeric:tabular-nums}
+#reminder-batch-rows p {font-variant-numeric:tabular-nums;color:var(--blue)}
+#reminder-batch-rows div {margin-top:6px;font-size:var(--type-label)}
+#task-reminders-dialog[data-mode=batch] .reminder-feedback:has(:empty + :empty) {padding-block:0}
+#task-reminders-dialog[data-mode=batch] .reminder-feedback {gap:16px;flex-wrap:wrap}
+#task-reminders-dialog[data-mode=batch] .reminder-feedback span:empty {display:none}
+#task-reminders-dialog[data-mode=batch] .dialog-foot {flex-wrap:wrap;gap:4px 12px}
+@media(max-width:1150px),(max-height:700px){
+ .reminder-batch-bar {padding-inline:12px;gap:4px}
+ #reminder-batch-options,#reminder-batch-summary {padding:14px}
+ #reminder-batch-list label {padding:8px}
+ #task-reminders-dialog[data-mode=directory] .dialog-head {gap:6px}
+}
+@media(max-width:840px){
+ #task-reminders-dialog[data-mode=directory] .dialog-head {flex-wrap:wrap}
+ #reminder-batch-edit {grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) minmax(0,1fr)}
+ .reminder-batch-source {border-right:0;border-bottom:1px solid var(--border)}
+}

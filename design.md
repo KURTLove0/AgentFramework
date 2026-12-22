@@ -6,6 +6,80 @@ Deep-space glass web application for developers and business operators configuri
 
 Current supported target: desktop Web and PC only. Prioritize mouse, keyboard, desktop window resizing and browser text enlargement at 1024, 1280, 1440 and 1920 CSS pixels. Phone-specific implementation and mobile scoring are outside the current product scope. Existing narrow-screen compatibility rules below are historical behavior, not requirements for a separate phone edition. Preserve ordinary desktop window resizing without introducing phone-specific flows.
 
+## Reporting across daily plans
+
+Anchor the seven-day and thirty-day presets to the selected plan day. Opening from task progress starts with one day. Read complete plans by their stored dates, with an inclusive limit of 31 days. State the snapshot time and scope in the output. A current status describes the task as of that read and makes no claim about when work was completed.
+
+Count dispatch decisions per plan item. Count a task once per day and once across the whole range, even when several templates reused it. Include other pending work only on request. Give the reader a preview with totals before including personal content. Changing dates or refreshing clears the previous preview and resets the content option. Build both clipboard text and downloads locally from the same preview.
+
+## Checking current tasks against a daily plan
+
+The plan records each dispatch decision and the pending tasks at generation time. A separate progress dialog reads current conversation states in one database snapshot. Count each root task once, in plan order followed by other pending tasks. Keep all references available in the disclosure. Distinguish the first run, queued messages, active turn and effective task status.
+
+Keep progress steady during background polling. Re-read on open, explicit refresh and return from the workbench. Match the plan revision, creation time, dispatch state and ordered task references before joining the two views. Clear links when the plan changes, access is denied or verification fails. A temporary service failure can retain the last successful read with its time and a warning.
+
+Apply search, source and status filters locally. Page through eight tasks at a time and restore the focused task by its root ID. Returning from the workbench restores the controls and reads the tasks again. Keep these controls scoped to the current workspace, account and route.
+
+## Searching the plan history
+
+Open Recent with the current overview so typing remains instant. All history keeps the search and status, adds inclusive calendar dates, and reads 12 summaries per page for the current workspace and account. Show totals for the same read as the results. Do not load pending runs, agent definitions or plan details to render search results.
+
+Clear obsolete results while a query changes. Let the reader correct a reversed range or retry a failed read in place. Background overview refreshes leave the current results, scroll position and keyboard focus alone. Carry only the matched task terms into the selected plan. Reopen a search after visiting a result by reloading its filters and page. Forget it on leaving daily planning.
+
+Use exact plan IDs for links in All history. Date arrows follow adjacent saved dates and keep today reachable before the first plan is generated. Gaps in the recent list must never hide older dates.
+
+## Finding text in a daily plan
+
+Search the visible tasks using the current status filter. All words must match the same task, even across fields. Enter opens the first occurrence and Shift + Enter starts at the end. Keep the full text selectable, with a single marked occurrence and a direct path back to its exact position in the original task. Preserve the current field through unrelated updates. Clear the reader when the scope changes or the final match disappears.
+
+In a scrolling reading pane, apply a keyboard step before a background redraw can capture a partial animation. Leave modifiers, editors and panes without overflow to the browser. Preserve directional selections within a single unchanged asset. A directory refresh may read new data while a user chooses a filter, but must keep the open picker and keyboard cursor in place.
+
+## Reviewing the configuration of a run
+
+Task information opens the first run. Each reply's full record opens its own execution. Show the frozen configuration alongside the matching directory entry and identify archived entries. If the directory is unavailable, keep the original readable. An incomplete snapshot cannot seed an editor. Return focus to the exact opener, including inside a full record.
+
+Starting a new agent from a run carries over the instruction text and suggests a name. Use the blank general assistant, default to simulation and require explicit save. Keep existing drafts and pending saves intact. Leave the original agent, tool settings and task unchanged.
+
+## Comparing an earlier task with a new selection
+
+The source comparison reads the exact execution referenced by the form, including a quoted follow-up. Keep the user's selection stable through catalog refreshes. Display the two agents, versions, runtimes, models, domains and instructions side by side. Explain which fields changed in text. With enlarged type, let the reader expand the configuration and return to the same instruction difference.
+
+If only one side is available, label it and explain the missing side. Keep source inspection read-only. A saved draft only needs the original execution ID to look up its task and turn.
+
+## Agent instruction history
+
+The Instructions tab compares one saved instruction with the current text. List revisions newest first. Keep both texts selectable and align their highlights during keyboard navigation. Restoring a prompt opens the normal editor with current settings and requires a separate save. If the profile changed during review, show the newer comparison before allowing a new edit.
+
+From a task draft, show only its exact saved revision and the current one. Missing history must be explicit. Keep the comparison read-only and return focus to the task without changing the agent selection, target or permissions.
+
+## Bookmarks in the reply inbox
+
+Use the same per-turn bookmark in the inbox, conversation, and saved reply library. Keep its version independent from reading state. Show both states on the row and in the reader. Combine the mark filter with the current query, archive scope and read filter. The unread count covers the whole workspace for the current user.
+
+Keep the original reading sequence while the user steps through replies. Apply filter changes from a new bookmark on return to the list. Return from the marked reply library to the existing inbox query and restore unsent search text. Confirm removal with the title, turn and effect on saved lists. Focus the safe choice first. Escape dismisses the confirmation before leaving the reader.
+
+Reauthorize the reply and its sources at the displayed checkpoint before changing a bookmark. When a receipt is missing or does not match, verify the same turn without replaying the write. Keep only the scoped identifiers, target state and versions for recovery in the same tab.
+
+## Processing several reminders
+
+Start in the filtered reminder directory. Preserve the search, status, selected task, and reading position when people return. Offer only scheduled reminders, keep archived tasks labelled, and start with no selection. A single Tab stop enters the list. Arrow keys, Home, End, and Space support long selections. Filling a batch of 100 keeps previously checked rows, including those near the bottom.
+
+Keep selection and scheduling side by side, then review each original time, target time, and note before writing. Identify unchanged dates separately and show the number of changes on the confirmation button. Recheck the selected versions and apply the batch in one transaction. Undo from the result screen requires a second confirmation and the same post-write versions. Completion preserves original dates and notes.
+
+An interrupted operation retains a scoped, tab-local request with the expected item identities and versions. Recovery reads a receipt before offering a retry with the original identifier. The saved request excludes task names and reminder notes. Protect unresolved in-memory requests from accidental navigation when tab storage is unavailable.
+
+## Recovering task settings
+
+Keep a separate tab copy of each edited form while the server draft is pending or protected. Show the most recent copy first, with earlier copies under one disclosure. Provide a distinct action for the saved server draft. Review pending submissions first. Preserve later edits before opening an accepted task.
+
+Restore the goal, selection, reading position, and still-current agent choice. Explain changed agent versions beside the selector. Always start with fresh permissions. A tab copy cannot authorize replacement or cleanup of the server draft. Remove a copy only after a matching handoff or explicit confirmation.
+
+Show the saved agent version in the shelf and draft comparison. When a saved version differs from the current one, show both beside the empty selector and require a new choice. Keep the original reference through edits to the goal, reloads and exchanges. Apply the same rule to unavailable agents and older drafts with unknown versions. Returning from the agent editor also requires review if the selected configuration changed.
+
+“继续设置” keeps the known draft intact until its current revision and configuration are available. After 500 ms, show the pending reads in a live status region. Cancel or navigation aborts this attempt. A late response cannot reopen the editor. Failed reads keep the reason selectable and vertically scrollable with both actions in view at 200% text size. A successful retry preserves the original keyboard return target, including when the user started in command search or help.
+
+“新建任务” allows writing a new goal while the saved draft is unavailable. Keep the draft review action available and pause automatic writes until the user can compare the saved settings. Reject invalid settings and permission fields when reading saved or shelved drafts.
+
 ## Genre and structure
 
 Atmospheric, native productivity workspace with restrained cyber influences. App family: Index-First (overview → searchable resources → contextual details). N13 command search plus grouped persistent navigation; mobile uses a labelled navigation sheet, not nine tiny unlabeled tabs. Footer: a compact live connection status line. Preserve all routes and component ownership.
@@ -30,15 +104,41 @@ One primary action per context. Search and filters preserve focus and input meth
 
 Feedback: pending labels/disabled controls, inline recoverable errors, visible run states and check results. Support Cmd/Ctrl+K, Escape and predictable tab focus. Refresh must not rebuild an active form or change the current route. Navigation sheet traps focus and makes covered content inert. Focus rings appear immediately.
 
+### Checking a quotation in its original document
+
+Offer the original document beside each recorded quotation in a successful reply or standalone report. Request only the selected quotation after the reader opens it. Bind that request to the run, checkpoint and ordinal. Verify the stored evidence, document version, content hash and exact text in a single read snapshot. Historical inspection leaves the stricter model reuse rules in effect.
+
+Preserve the original line endings and render the document as text. Highlight one occurrence at a time. When the quotation has several exact matches, disclose that the intended location is unknown and provide controls to cycle through them with enough surrounding context to distinguish sections. Keep a withdrawn or expired label visible on both the reading and metadata tabs. On loss of access, clear both panels.
+
+### Tracing a knowledge version to tasks
+
+Open usage on demand from a published or withdrawn version. Keep the selected revision, search, archive scope and evidence filters visible. Count each run once and distinguish explicit quotations from context selections, verified tool returns and historical references. A single run can meet multiple criteria. Keep each follow-up separately addressable and make the run identifier available in the expanded details.
+
+Limit results to the current principal and workspace. On Back, read a fresh snapshot before restoring the expanded rows, scroll positions and focused link. Keep this return state in document memory. Mark stale results during a temporary failure and clear personal details when access is denied, the scope changes or a response is inconsistent.
+
+### Reviewing knowledge revisions
+
+The version history and the editor use the same read-only comparison surface. Keep the baseline on the left and the selected version or unsaved input on the right. Display lifecycle status on saved versions only. Directional controls change the reading position without changing either source. Paired insertion and deletion markers include a shape or text cue, and the metadata table names changed fields explicitly. Long columns scroll independently.
+
+Re-reading the same pair retains the reviewer’s position and selection. Disconnection leaves an explicit stale notice. A missing baseline needs a deliberate replacement, and a denied read clears the record. The editor review uses its current form values without fetching or assigning a revision. Closing returns to editing, including when a save receipt is being reconciled.
+
 ### Operational data visualization — 2026-11-06
 
 Use only persisted workspace counts and records for operational graphics; do not invent trend lines, activity or percentages. The workbench and run catalog share a task-status composition with visible counts, percentages and text labels. Its actionable legend reuses the existing run-filter contract, including empty-result recovery. Status colors supplement rather than replace labels, and the graphic remains understandable with reduced motion and enlarged text.
 
 Daily plans show their frozen item composition as dispatched, ready, blocked and reused work without changing dispatch scope or filters. Evaluation cards distinguish average score, sample pass rate and the basic threshold; threshold markers and pass/fail wording remain visible alongside the score track. Structural-check scores continue to state that goal-achievement quality is not evaluated. No chart implies a time trend or quality judgment that the underlying records do not support.
 
-### Page reading and recovery — 2026-11-05
+### Page reading and recovery
 
-HTTP failures distinguish a responding local service from a disconnected connection. Rate limiting asks for a later explicit retry; unavailable records retain their list/workspace return path. Cached content remains visible with an explicit stale-content notice when a background read fails. Repeated errors preserve the same recovery controls and do not repeat unchanged live-region content.
+Offer one recovery action in the body if the first read fails. After a successful read, keep the existing content and put the previous sync time and retry action in a single banner. Identify incomplete workflow history, evaluation history and alert reads in the footer. When an open runtime form has a page error, retry the failed page read. Keep configuration comparison separate from page recovery.
+
+Skip passive polling while a read is active. Delay automatic retries for transient failures by 3, 6, 12, 24 and then 30 seconds, measured from completion and checked on the regular polling interval. Returning to a visible tab may try sooner. Leave explicit rate limits and access refusals in place until a user action. Keep retry controls stable across repeated failures.
+
+After session bootstrap, send the session header on JSON API reads and file downloads. On an explicit expired session rejection, compare tenant, principal and the workspace identity, project and creation time before adopting a replacement session. An EventSource uses a separate public process generation in the URL. A process change must reject old stream subscriptions before emitting task data. The generation grants no access. Clients that omit the optional session header retain the existing API requirements.
+
+Native downloads also carry the public generation. After successful renewal, update existing links in place without closing open dialogs. A task export retries a rejected session once after the same identity and workspace checks. When the original workspace was deleted, use its directory entry for session comparison only. Target-space preflight still checks the destination session and available runs before navigation.
+
+HTTP failures distinguish a responding local service from a disconnected connection. Rate limiting asks for a later explicit retry. Unavailable records retain their list or workspace return path. Cached content remains visible with an explicit stale-content notice when a background read fails. Repeated errors preserve the same recovery controls and do not repeat unchanged live-region content.
 
 Manual refresh retains focus and displays progress until its own read cycle completes, including when queued behind a background read. `aria-disabled` prevents duplicate handling while keeping the focused retry control available. Recovery restores content focus only when the old recovery control disappears; newer global focus, dialogs and routes take precedence. Navigation clears old-page error feedback. Runtime configuration and library-specific recovery retain their existing ownership and draft rules. Evidence: `docs/ui-page-recovery-20261105.md`.
 
@@ -203,9 +303,13 @@ Workflow approval carries the proof attached to the displayed proposal. The serv
 
 Standalone task grants and revocations bind the reviewed task, proposal and permission state. Permission, durable execution intent and acceptance receipt commit together; exact replay cannot renew or restore a revoked grant, or revoke its replacement. Execution intent survives queue saturation and process exit after handoff. Worker failure requires explicit retry, which preserves the permission deadline and remains queued if capacity is unavailable. Shared confirmation dialogs have request ownership; read-only recovery retains the original review until the user explicitly adopts current content, and late responses cannot close newer dialogs. Evidence: `docs/reliability/task-permissions.md`.
 
-Run-action confirmation retains the reviewed proposal DOM while updating only recovery feedback. Pending buttons preserve focus and suppress duplicate activation; failed submission moves its own focus to read-only review without overriding newer focus. Fixed headers and footers surround a scrolling body, and long parameters support keyboard scrolling. Explicit adoption starts a fresh review; successful close restores a semantic task entry or stable detail fallback through subsequent refreshes. Evidence: `docs/ui-run-action-navigation-20261106.md`.
+Run-action confirmation keeps the reviewed content in place while updating recovery feedback. Pending buttons retain focus and suppress duplicate activation. After a failed submission, move focus from the submit button to the read-only status check unless the user has moved it. Keep the header and footer visible while the body scrolls. On close, return focus to the original task control or the task details if that control has disappeared. See `scripts/verify_run_action.cjs`.
 
-Conversation message sends retain their original content, request identity and reviewed conversation version in tab storage. An unknown result blocks a fresh send while allowing later draft edits. Read-only lookup returns the accepted turn without registration or dispatch; explicit retry adopts the inspected conversation version while preserving the original message identity and content. A late acceptance cannot create a second turn, and resolving the original send only clears unchanged input. Scope guards, duplicate suppression and keyboard-accessible recovery controls preserve the current conversation during delayed responses. Evidence: `docs/reliability/task-message-recovery.md`.
+Conversation sends retain their original content, request identity and reviewed version in tab storage. The send and retry endpoints return the existing detail fields plus a `submission` receipt. The client checks the task, request, original text, turn, run, retry origin and acceptance time against the same conversation snapshot before clearing an unchanged draft. A queued edit changes the displayed text while preserving the original receipt. Read-only lookup never registers or dispatches work. When removal of a resolved tab record fails, the page suppresses that exact copy and attempts to replace it with a marker that contains no message text.
+
+After a missing receipt, a user can retry the original message against the reviewed version or explicitly abandon the original attempt. The two POST routes end in `message-submissions/{request_id}/abandon` and `messages/{turn}/retry/abandon`. Both take the originally submitted revision. An immediate SQLite transaction checks for an accepted turn before advancing a still-current conversation revision once. This invalidates late submissions against that version, including simultaneous changes in other tabs that must now be reviewed. Abandoning an older attempt leaves newer revisions alone. A subsequent read snapshot returns either the accepted submission or the abandoned identity alongside the matching detail. Abandonment creates no turn and leaves task execution, archive state, update time and draft text intact.
+
+Queue cancellation tracks each task, turn and run while the view is open. After an uncertain result the user can check the current turn without dispatching another cancellation. A changed message requires review before retrying. Cancelled queue entries remain visible, while the latest non-cancelled entry determines whether a dispatch error appears in the conversation, history, exports and workbench. See `scripts/verify_message_recovery.py`, `scripts/verify_message_recovery.cjs` and `scripts/verify_queue_cancel.cjs`.
 
 A failed conversation turn owns one durable retry identified by its source turn. The server copies the original requirement and atomically checks the current source status, reply gate and conversation revision; the existing message uniqueness constraint deduplicates concurrent retries across processes. Accepted replay preserves cancellation and returns the same retry. A retry that fails can own a subsequent retry, forming an explicit chain. The UI links source and result, preserves composer drafts even when their text matches the source, and restores an uncertain retry for read-only receipt lookup. JSON and Markdown conversation exports retain the relationship. Existing worker interruption recovery continues the original run. Evidence: `docs/reliability/turn-retries.md`.
 
@@ -223,7 +327,9 @@ Learning dialogs offer an owned read-only retry when initial configuration or so
 
 Task replies and streaming fragments use a pinned locally bundled Markdown parser with raw HTML disabled. Tables and code scroll within the reading column, semantic headers and focusable scroll regions support keyboard use, and individual code copying preserves the parsed text. Unchanged structured blocks retain their DOM nodes during streaming; per-task and per-turn reading snapshots preserve scroll and focus during full rendering. Only absolute HTTP links navigate and images require an explicit link click. Persisted reply content and full-reply copying remain unchanged. Evidence: `docs/conversation-ui/rich-replies.md`.
 
-In-conversation search scans the rendered request, reply and preview bodies of the currently loaded task. Literal case-insensitive matching preserves original UTF-16 offsets; DOM Ranges and CSS highlights leave message text and copy controls intact. Navigation explicitly scrolls to a match, while passive reply updates rebuild matches without moving the reader. Queries and selected matches are held only in memory under the task conversation scope; route departure cancels pending work and releases DOM references. At most 500 matches are retained with an explicit truncation notice, and browsers without custom highlights still navigate and outline the selected message. Evidence: `docs/conversation-ui/task-search.md`.
+In-conversation search scans the rendered request, reply and preview bodies of the current task. Count all literal, case-insensitive matches with their original UTF-16 offsets. Filter by author and number matches within that scope. Keep at most 500 live DOM ranges around the selection and reuse them during navigation. Browsers without custom highlights can still navigate and outline the selected message. Invalid ordinals preserve the current match.
+
+Anchor selection by turn, author and text offset. A passive update to earlier text can renumber the selected occurrence without moving the reader. Progress counters and copy controls do not invalidate unchanged text. Explicit navigation scrolls to the match. An incoming link targets the requested turn and author, even beyond the first 500 hits. When that message no longer matches, keep focus on the target and explain the missing text. Keep searches in memory per task and release DOM references on departure. Verify with `npm run test:conversation-search`.
 
 Ontology revisions bind an optional save identity to the original version and full content. The revision, search index, audit event and asset save receipt commit atomically; exact retries return the same version before checking later source or version changes. A single authorized read snapshot returns the original saved version separately from the latest revision. Tab recovery retains the immutable submission and later editor content; adoption and rebasing are explicit, with confirmation before discarding edits. Session, route and identity guards prevent late results from replacing another editor. Evidence: `docs/reliability/ontology-save-recovery.md`.
 
@@ -344,7 +450,11 @@ Pending task submission records version 2 store immutable submitted content sepa
 
 Every fresh task entry now treats an existing server draft as independent until the user explicitly resumes it or replaces it. Reading its revision alone does not authorize autosave or cleanup. The decision is made after pending-submission restoration so recovered ownership and conflict state remain authoritative, including when entry came from task reuse. Existing version checks still govern explicit replacement, and ordinary task submission can proceed while preserving the separate draft. See `docs/reliability/task-draft-ownership.md`.
 
-Backup verification now returns a versioned contents summary from validated read-only snapshot databases. Counts distinguish execution records from registered conversations, include archived history, and exclude deleted task-draft tombstones. The workspace catalog preserves tenant and deletion metadata and supports deterministic pages of at most 100 rows without loading task or configuration bodies. Missing optional tables in older core-only backups remain valid and count as zero; inspection does not initialize or migrate an application. Delivery verification also restores an installed-CLI backup into a new directory, checks existing-target refusal and original database hashes, and exercises preserved state and request replay through the restored server. See `docs/data-protection/backup-contents.md`.
+Backup verification now returns a versioned contents summary from validated read-only snapshot databases. Counts distinguish execution records from registered conversations, include archived history, and exclude deleted task-draft tombstones. The workspace catalog preserves tenant and deletion metadata and supports deterministic pages of at most 100 rows without loading task or configuration bodies. Missing optional tables in older core-only backups remain valid and count as zero; inspection does not initialize or migrate an application. Delivery verification also restores an installed-CLI backup into a new directory, checks existing-target refusal and original database hashes, and exercises preserved state and request replay through the restored server.
+
+The additive `contents.inventory` projection counts personal records across principals. Each table is grouped by tenant and workspace, or by tenant and project for the inbox. Global totals include unmapped records and remain stable across workspace pages. `unavailable` separates a missing legacy table from a measured zero. A saved list contributes historical entries only when the owner, workspace and list identity match a live list at a later revision.
+
+Restore verification reads back the extracted databases before SQLite can clear old process claims. The receipt records source file sizes and digests separately from those of the normalized pair. After file and directory synchronization, the publisher reads both databases and the exact receipt bytes again with both startup guards in place. Rollback checks device and inode identity. A standalone `verify-restore` reconstructs the normalized pair in temporary storage from the original archive. It reads destination files as byte streams, rejects sidecars, links and concurrent changes, and accepts the previous four-field receipt. It neither migrates data nor repairs differences. Run this check before the first start in the same installation, since SQLite versions, migrations and ordinary writes may change the byte representation. The input archive must come from a trusted source.
 
 Full-reply copying captures the original Markdown and keeps one pending clipboard write per turn. Reply-local status and a read-only manual copy field provide recovery for rejected, unavailable or slow clipboard access; retry is explicit. Tenant, workspace, principal, conversation, route, run and reply identity fence late completion. Existing focus and selection restoration preserve manual selections across rendering, while asynchronous failure moves focus only if the originating copy control still owns it. Navigation drops UI ownership without claiming to cancel an already-issued browser clipboard write. The task composer may shrink its textarea in short windows so scrolling input remains accessible alongside the send control. See `docs/reliability/task-reply-copy.md`.
 
@@ -394,7 +504,9 @@ Task configuration return banners preserve unchanged DOM and recover their focus
 
 ### Search scope and editable selectors — 2026-11-09
 
-Global search exposes type filters only while a nonblank query is present. Counts describe loaded matches, including navigation entries for additional server-side results, rather than promising complete resource totals. Filtering is local to the current read set; changing type resets result pagination and selection without another request. The existing workspace/tenant/principal-scoped history also retains the selected type. Clearing the query resets the scope to all and restores the quick-command view. Pending and failed reads remain distinct from empty matches, with retry and explicit reset actions. Existing request-generation and session checks reject late responses.
+Global search exposes type filters only while a nonblank query is present. Counts describe loaded records and commands. When task or workflow history exceeds 50 matches, show a separate action above the list with the full filtered total. Each action opens the corresponding paginated history with the current keyword. Changing the type resets pagination and selection locally. Scope loading, retry and empty feedback to the sources for that type. Queries longer than 200 Unicode characters skip the task request and leave other types searchable.
+
+Keep the current keyword, type and selected identity in memory for the current workspace, tenant and principal. A new search follows the first visible item until the user selects or scrolls. Arrow keys cross page boundaries and resume following the selection. Reopening restores the selected record when available. Clearing the query returns to the new task action, five recent tasks and page commands. Session and request-generation checks discard stale responses.
 
 The search dialog keeps a stable height, with independently scrolling context and results; the query, close action and footer remain available. Filters use native buttons with pressed state and contextual accessible counts. Empty-state actions sit outside the listbox. New typography follows the shared text roles, including enlarged text. Searchable select popovers leave Home/End and modified arrow keys to native text editing; non-editable listboxes keep first/last-option navigation. `npm run test:search-ui` starts an isolated local service and uses synthetic search responses to verify these interactions, both themes, desktop widths and 200% text size. No user workspace or runtime configuration is changed.
 
@@ -500,9 +612,9 @@ Save-recovery comparisons have stable version identities and retain their disclo
 
 The Skill directory limits names and description previews to two rendered lines while a stable native disclosure exposes the full name and original description. Search continues to use the complete description. Metadata, version counts, hashes, disclosures and actions scale with root text size; the card's status column stacks according to available container width. The visible state label distinguishes an available published version from a newer draft, and archived custom packages expose restore as a primary action. Viewing and cancelling management actions preserve their source entry after directory redraws.
 
-Lifecycle requests capture the workspace, identity, route, filter and package revision when the action opens. Pending operations remain disabled after redraws. Confirmed POST results update the known package before a catalog read; if the result describes an older version, the latest package content remains intact while its revision and version statuses update. A failed catalog read shows the confirmed outcome with an explicit read-only retry. Confirmation ownership prevents a late response from closing or changing a later dialog. Result focus and automatic filtering apply only when the original context remains relevant, preserving subsequent searches and navigation.
+Lifecycle requests capture the workspace, identity, route, filter and package revision when the action opens. If a catalog refresh sees the new version before the write response arrives, keep the reviewed row and its progress message until the request settles. Keep lifecycle controls disabled for that package while the rest of the catalog stays searchable. Confirmed POST results update the known package before a catalog read; if the result describes an older version, the latest package content remains intact while its revision and version statuses update. A failed catalog read shows the confirmed outcome with an explicit read-only retry. Confirmation ownership prevents a late response from closing or changing a later dialog. Result focus and automatic filtering apply only when the original context remains relevant, preserving subsequent searches and navigation.
 
-`npm run test:skill-directory` passes 40 checks with five real custom packages and built-in records in disposable local data. It covers complete-description search and escaped original text, published/draft/archived filters, retained disclosure state and focus, sixteen desktop/theme/text-size layouts, viewing and returning, actual publish/archive/restore/withdraw operations, injected catalog read failures, retries without additional writes, preservation of the latest draft when an older version is withdrawn, revision conflicts after opening confirmation, busy-state redraws, subsequent input during delayed requests, independent confirmation ownership and navigation away from a pending operation. The 51 Skill-editor checks also pass, including actual version creation, recovery and Agent binding. No external model or business service is called.
+`npm run test:skill-directory` passes 42 checks with five real custom packages and built-in records in disposable local data. It covers complete-description search and escaped original text, published/draft/archived filters, retained disclosure state and focus, sixteen desktop/theme/text-size layouts, viewing and returning, actual publish/archive/restore/withdraw operations, injected catalog read failures, retries without additional writes, preservation of the latest draft when an older version is withdrawn, revision conflicts after opening confirmation, busy-state redraws, subsequent input during delayed requests, independent confirmation ownership and navigation away from a pending operation. The 51 Skill-editor checks also pass, including actual version creation, recovery and Agent binding. No external model or business service is called.
 
 The library asset editor uses a full-height dialog capped at 1200px, with a fixed heading and footer. The heading identifies the current title, base version and unsaved or recovery state. Content and configuration sit side by side when at least 66 root-text ems fit; narrower layouts use keyboard-operated tabs. Existing assets open on their content, while new assets and restored drafts open at the title. The source textarea fills its pane, and settings scroll separately. Source metadata and effective dates remain in a native disclosure. At 1024px and 200% text size, the fully visible source field measures approximately 942×259px; the initial audit showed a 570px-wide source field extending behind the footer. Headings, help, status and actions scale with text size.
 
@@ -577,3 +689,341 @@ Object retrieval supports type and text filters plus complete pagination instead
 Agent catalog reads recover independently of object retrieval. Mapping checks retain separate pending, failure and confirmed results for each object, action, Agent and revision. Duplicate checks are suppressed while the pending control keeps focus. Changing the selected Agent cannot display an older Agent's response. A stale revision can be resolved by updating the catalog without discarding the chosen Agent identity, and previous-version results are not presented as current. Feedback distinguishes registered capability, read-scope checks and write authorization, and explicitly states that the preview executes no action. Withdrawal of a source prevents further checks while leaving prior results labelled for review only.
 
 `npm run test:ontology-explorer` passes 55 checks with 122 objects saved through an actual mock-generated, reviewed and published ontology, two Agents, a published source and an isolated second workspace. It covers sixteen desktop/theme/text-size layouts, bounded full-text reading, multiple-object selection restoration, all three UI pages, filtering beyond the first page, two API pages with no duplicates, invalid offsets, independent object/catalog failures, stale query and window responses, retry focus, empty results, per-action feedback, duplicate suppression, an actual Agent revision conflict and catalog recovery, source withdrawal and later-page access denial. The test verifies the exact preview/write allowlist and creates no execution. Learning (61), library directory (41) and library inspection (71) regressions also pass, for 228 checks with zero uncaught browser errors. These runs use disposable local data and no external model calls. The retained library-directory geometry diagnostic did not fail in this run.
+
+### Ontology catalog and evidence review — 2026-12-16
+
+Ontology cards use the library's two-line title and description previews. The full description, concept definitions, typed properties, directed relationships and provenance have keyboard-accessible reading regions. Redrawing the directory preserves each open disclosure, scroll position and text selection for the same scoped version. The graph scales with the root font and stops arrows at node boundaries. The text below it preserves full labels and individual source references even when edges cross. With a long title and description at 1024 × 768 and 200% text, the evidence entry moved from 4,220 to 517 CSS pixels below the top of the card.
+
+The directory serializes lifecycle changes across versions of the same ontology. A successful publication or activation updates the displayed current version before the next directory read. Withdrawing the active version leaves older versions inactive. The receipt links back to its own version, including when the previous filter excludes it. Failed interactive searches retain their retry and previous-result controls across background refreshes. Retrying preserves any newer text in the search field.
+
+Evidence review keeps the heading and footer visible while the form and records scroll. An unfinished entry belongs to the current document, tenant, principal, workspace, ontology version, assertion and frozen source. Closing the dialog or changing views preserves unfinished entries in memory. Reloading or closing the document discards them after the browser's unload warning where supported. There is no persistent draft storage. Changes to the text or occurrence clear manual review. The optional integer `start` is a zero-based Unicode code point offset in the original source. The server checks the exact text at this offset in the write transaction. The end is exclusive, and clients omitting the offset keep first-match behavior. The browser maps textarea line endings and UTF-16 selections to the original source, including CRLF and supplementary characters.
+
+Unconfirmed writes require a read before another save. A subsequent edit survives a late response. The comparison view presents conflicting versions for explicit resolution. Source withdrawal blocks further writes while previously recorded evidence remains available for review. The tests use two actual ontology versions, two sources, an isolated workspace and simulated network failures. They verify the exported offsets and the set of requests made during review.
+
+Seven local browser suites pass 437 checks with zero uncaught browser errors. The results cover ontology evidence and catalog (126), object explorer (55), learning (61), library directory (46), library inspection (71), library editor (45) and search (33). The directory diagnostic reproduced zero dimensions on an open disclosure detached during redraw while the current reading region remained visible at 696 × 420. The test now resolves the live node and measures it in one browser task, records both snapshots and checks positive dimensions, overflow and the original height limit across all sixteen layouts.
+
+### Workbench first task and recovery — 2026-12-16
+
+The first-use panel adapts to the available text width. Its three steps reflect the current catalog. The primary action opens the outstanding submission review, resumes a saved task, or continues onboarding in that order. An in-page configuration return replaces the saved draft banner. Long goals have a two-line preview and remain fully editable. Entry controls restore keyboard focus after the workbench redraws, provided the route, identity and workspace still match.
+
+Only the first-task entry can preselect the sole available agent from the workbench. The freshly loaded ID and revision must match the displayed choice. The general assistant offers three editable examples for an empty first goal. Selecting an example follows the normal draft path. Starting the task requires a separate action. Returning through a new agent's save receipt can fill an empty choice while preserving an existing choice, source or unconfirmed submission.
+
+The task editor keeps the catalog version that was displayed. A later revision or archive prompts a review before submission. Reload recovery uses the original submission identity scoped to this tab, tenant, principal and workspace. It performs no automatic write. Once a lookup finds the accepted task, keyboard focus follows the open action unless the user has moved elsewhere.
+
+Run `npm run test:workbench-start` for 58 checks with disposable services and the mock runtime. The first-use layout covers four desktop widths, both themes and 100% and 200% root font sizes. The related task, agent, workspace and run-filter suites bring the total to 466 checks across 11 suites with no uncaught browser errors.
+
+### Workbench summary and lists — 2026-12-16
+
+The workbench and run history share a status summary covering all accessible tasks, including archived ones. Each task belongs to one group. A final result or a request for input takes precedence over the worker's active flag. The legend opens the corresponding complete set and clears unrelated history filters. Older servers omit the other-state count, so their remainder is displayed without a filter link.
+
+The workbench opens the inbox when attention is needed. Otherwise it opens recent runs. Background updates preserve the selected tab. Recent runs search the newest 200 unarchived tasks and display up to six matches. The link to run history carries the query and status into a search across all unarchived tasks. The inbox covers tasks, workflow runs and daily plans. It shows up to eight entries in deadline order.
+
+Keep links and disclosures separate. Within the same workspace, preserve the open text, selection and scroll position on refresh when the content still matches. Defer repaint while a filter menu is open. On read failure, label any retained data and allow a retry from the inbox or page toolbar. The summary remains available independently.
+
+Run `npm run test:workbench-inbox` to exercise these paths in a temporary workspace. The layout checks cover light and dark themes at 1024, 1280, 1440 and 1920 pixels with 100% and 200% root font sizes.
+
+### Desktop navigation and workspace switching — 2026-12-16
+
+The top bar keeps the active workspace beside the page name at every supported desktop width, including when navigation is collapsed. Long names keep their prefix and suffix. Opening the switcher shows the full name and business field. A failed catalog refresh retains searchable results and a retry action. Preserve the highlighted workspace by ID across list updates. If it disappears, wait for a new selection before accepting Enter. Only a successful navigation updates the tab’s workspace preference.
+
+At normal text size all twelve links fit in a 1024 × 768 window. When space is limited, scroll the navigation list independently and keep the help action visible. Up and Down move focus, Home and End reach the first and last links, and Enter opens the chosen page. Collapsed links reveal their label on hover and focus. The visible count is capped at 99+ and the accessible label carries the exact number.
+
+Run `npm run test:navigation` for expanded and collapsed layouts, both themes, 100% and 200% root font sizes, keyboard navigation, input composition and workspace switch recovery. The route checks use a 1024 × 600 desktop window with enlarged text.
+
+### Global search result context — 2026-12-16
+
+Distinguish similar tasks with status, agent, time and a short identifier. Keep the full name and identifier available in the tooltip and accessible label. For long fields, show the original characters around the literal match. A conversation result includes the turn and speaker. A match in the original goal keeps the edited title. Library body matches show a bounded excerpt and select the first literal hit in the current version after restoring the reader. Matches on title, reference or related concepts open the card. Search highlights and body excerpts stay out of navigation URLs.
+
+Run `npm run test:command-results` with the local mock runtime. It verifies keyboard selection, composition, delayed requests, partial recovery, conversation links, library selection and workflow destinations. The test creates 53 matching tasks for real cursor pagination. It simulates the workflow count above 50 and checks the resulting history against a real workflow run. Layout checks cover both themes at 100% and 200% root font sizes across the four desktop widths.
+
+### Reading and editing long task conversations — 2026-12-16
+
+Keep the question directory and full-text search independent. The directory highlights the current round and can filter by round number or question. Full-text search includes answers and streaming previews. Its selected match follows layout changes until the reader scrolls manually. Place the return-to-latest action in the conversation toolbar so it never covers the answer.
+
+Reserve reading space for the transcript when the draft grows. Keep selection, scroll offset and expanded state in memory for the same draft on the current visit. On short desktop windows, offer a direct return to editing while searching. Keep send recovery and draft conflict controls available.
+
+Start following the latest message at submission. A later receipt should preserve any subsequent reading, filtering or editing. Track edits separately from the submitted payload in the existing tab record, including edits that reproduce the original message. Retrying uses the original request identifier and text.
+
+Run `npm run test:conversation` with the local mock runtime. The suite uses an isolated workspace, two browser tabs and delayed, lost and undelivered requests.
+
+### Inspecting the current turn — 2026-12-17
+
+Lead with the saved run status, checks and time of the last successful read. Distinguish missing checks from failures. Limit long questions to a two-line preview with the exact multiline text in an independently scrollable disclosure. Keep the title, section navigation and footer available while reading large records. The body follows the navigation order, including a separate review section when required.
+
+Each link in the condensed feed opens the original event by sequence number. Return to that same dynamic entry, even in the earlier history. Complete records support chronological ordering and literal search across event names, kinds, sequence numbers and the displayed JSON. The query and order belong to the open dialog. Match snippets use text nodes, and highlights do not change the saved text.
+
+A refresh preserves subsequent reading, filtering, composition, selection and keyboard focus. Show a persistent warning on a failed read that retains earlier data. Remove cached records, highlights, review text and downloads on access loss or removal. Run `npm run test:run-inspector` with a disposable service, two real mock turns and simulated large responses, delayed requests and failures.
+
+### Exporting a conversation — 2026-12-17
+
+Keep the conversation and bundle shortcuts in task information. The main task menu opens the same dialog with Markdown selected. Use one native radio group with three visible choices. Display the task name, current counts and proposed filename. Make long names and turn previews independently readable without losing the selection, focus or scroll position on refresh. Explain unsent drafts, unconfirmed messages and pending edits without copying their text into the preview.
+
+Treat the preview as the current conversation. The service reads a snapshot when the user requests the file. Show the size and local time of the browser handoff. If the task changes, preserve that receipt and offer another download. A timeout releases the controls immediately, even when a pending body read ignores cancellation. Check server filenames when provided, the Markdown heading, the ZIP envelope and JSON task, revision and turn identities. Full archive validation remains available through `verify-export`.
+
+Run `npm run test:task-export` with a disposable workspace. It inspects all three browser downloads, verifies the real ZIP with the offline checker and exercises background replies, delayed reads, malformed files, keyboard navigation and large text.
+
+### Holding follow-up messages
+
+Expose the queue next to conversation search on registered tasks. Let users pause before composing the first follow-up and keep composing while paused. The ordered list and full-text preview share one selection. Support keyboard navigation, direct editing and a jump to the original turn. Keep a local edit separate from the next unsent draft. Require users to resolve that edit before resuming from the same tab.
+
+Persist the switch and receipt in the conversation transaction. Bind the switch to a conversation revision, and check the last switch revision again when committing either a prepared turn or a preparation error. Recovery of an existing run remains independent. An empty queue preserves the task outcome. Show held messages on the workbench once earlier work settles, with authorization and review taking priority.
+
+Let a user process exactly the first waiting message while leaving automatic dispatch off. Label the round in the preview, disable the single-message action on later rows, and provide an explicit return to the first row. Bind the request to the conversation revision, turn number, run identity and edit revision. Recheck those fields, authority, capacity and earlier work inside the same transaction that creates the run, logs its event and records its receipt. A request for an edited or removed head cannot advance its successor. Even an empty queue stays paused after this operation.
+
+On an ambiguous response, label the previous snapshot and query the original request ID. Only offer an explicit same-ID retry when the receipt is absent and the conversation version still matches. Reload the full conversation on success and ignore responses outside the original task and account.
+
+### Task shelf
+
+Keep one active autosave and up to 60 shelved task settings per tenant, workspace and principal. Autosave and the shelf use the same settings allowlist. A user can set aside an unfinished goal before selecting an agent. Show both goals when resuming would displace the active draft. Never carry consent or execution grants into a resumed form.
+
+Move an owned autosave only when its revision still matches. Stash independent edits without touching the active draft. Resume checks the active revision, removes the selected item and moves any displaced settings into the newly available slot within one transaction. Check the revision again when the editor finishes loading. An intervening update must leave the user in control of which version to open.
+
+Record a digest and a receipt with each committed mutation. A read by request ID returns the original receipt with the current catalog. When a response is lost, offer a read before an explicit retry with the same ID. Replays cannot recreate a consumed item. Full database backups include the shelf and receipts. The browser's message draft export is separate.
+
+### Personal task reminders
+
+Keep one reminder per tenant, workspace, principal and accessible conversation root. Verify ownership and the exact root on every read and mutation, including the count used on the sidebar. Archive status is independent of follow-up. Reminders do not modify task state, affect the execution deadline, submit messages or grant permission to run. Store private notes outside task history, model inputs and task exports. Include them in the local core backup.
+
+Store an absolute instant in integer UTC seconds. A one-hour shortcut measures elapsed time. Tomorrow and next week use local calendar dates at 09:00. Reject nonexistent local times and preserve the original instant on note-only edits. Use the service clock to group reminders and schedule the next display change without replacing a selected passage. The visible workspace polls for counts. There is no notification worker.
+
+Compare revisions within a write transaction. Completion retains the original note and time. Cancellation leaves a versioned empty row so stale clients cannot recreate the previous state. After a lost response or conflict, read the task reminder and compare both the revision and intended fields. Require another explicit save to replace a newer version. Test with `npm run test:reminders`, `npm run test:reminders:clock` and the installed `reminders` suite.
+
+#### Calendar export
+
+Offer a one-time iCalendar download for future reminders in the filtered list. Keep choices in the open dialog. Preselect only an eligible current reminder. Show the exact local start, including nonzero seconds and UTC offset. Default to a generic event title and omit notes. Require separate opt-ins for names and notes. An unnamed task can use its original goal as its title.
+
+Build the file in the browser. Immediately before download, read the same private catalog again and check every selected task, title, archive flag, reminder version and content. Reject the whole selection if an item changes, expires or disappears. The original dialog and account must still be active when the file becomes available. The browser never sends calendar options to the service.
+
+Use [RFC 5545](https://www.rfc-editor.org/rfc/rfc5545.html) text escaping, UTF-8 line folding, UTC times and an optional display alarm at the start of each 15-minute event. Use a stable opaque UID scoped to the owner, workspace and task, following [RFC 7986 section 5.3](https://www.rfc-editor.org/rfc/rfc7986.html#section-5.3). There is no subscription, external account connection or automatic synchronization. Exercise actual file downloads and interruption cases with `npm run test:reminders:calendar`.
+
+### Finding unsent chat drafts
+
+Open the draft list on demand from the workbench or the command palette. Scan only the current tenant, workspace and principal. Reuse the editor's decoders for browser storage. Reading the list must leave the editor cache, recovery records and shared copies untouched. Display the time of an actual draft edit when known.
+
+Resolve up to 100 task IDs at a time through `POST /api/draft-context`. The endpoint accepts identifiers only and returns authorized conversation titles and archive flags. Local text and search terms stay in the browser. If name lookup fails, keep the local text available to copy.
+
+Keep the current input, a different shared copy, an unresolved send and a queued edit distinct within the same task. Preserve the text under review when another tab writes. Check for a newer version again before navigating. The user can return to the original input or review control without submitting, overwriting or resending anything. Use the same in-memory history mechanism as the marked reply list.
+
+### Reconciling unsent messages
+
+Compare the tab and browser copies in two read-only columns. For a manual merge, let the reader switch source texts on the left while editing the result on the right. Insertion uses the two current selections. Appending uses the full source. Keep a single undo for the last insertion until typing resumes. Restore the selection and reading position when saving returns to the composer. Going back or closing a changed merge requires a choice to discard or keep editing.
+
+Keep the result in page memory for that task until explicit save. Cancel a pending lock request on dismissal or navigation. Compare both originals again inside the lock and publish the new version before advancing the editor's baseline. Failure leaves the previous baseline intact. Rereading the sources preserves edits. Neither merging nor saving submits a message.
+
+An unreadable tab record stays in place. The draft catalog can point to a recoverable copy without displaying or exporting its text. Show text only after checking the schema, full scope and length. Compare the exact stored bytes before replacing a reviewed record. A committed shared save remains successful even if a separate tab repair fails. Keep the original record and its recovery action available in that case.
+
+### Backing up unsent messages
+
+Export only the selected draft variants as a local plaintext JSON file. Exclude pending sends, queue edits, server labels and storage tokens. Recheck each selected text and edit time before handing the file to the browser. Cap each file at 100 drafts and 4 MiB of serialized UTF-8. Keep batch selection in memory and require a separate download action for each batch.
+
+Treat files as untrusted. Validate the schema, version, identity, size, text and task variants before requesting any labels. Read the original tasks with the draft context endpoint before preview and again on submission. A file can carry both versions of one task. Require an explicit choice between them on restore.
+
+Skip a busy draft immediately and continue restoring the other selected rows. Check both storage layers, the active editor and outstanding message and queue operations again under the editor's per-task Web Lock. Only write to an empty draft with the original storage tokens. Preserve the edit timestamp, update an open editor, and report any skipped rows separately. Never submit a turn during restore. Run `npm run test:draft-backup` and the installed `draft-backup` suite against disposable data.
+
+### Finding and delivering selected replies
+
+A mark belongs to a single successful reply within its account, workspace and root task. Keep independent revisions for marking and removing each reply so an older read cannot restore a deleted mark. Keep personal marks out of the execution log and conversation exports. When a save is uncertain, offer a read of the current marks.
+
+The directory starts with questions. Its marked view searches saved reply text, jumps to the answer and can send just the matches to the export picker. When opened from the main export dialog, preselect the marked replies or the latest completed reply. Preserve manual choices when new replies arrive. Ask the service to verify each selected turn, run and checkpoint in one snapshot.
+
+Show the exact Markdown before copying or downloading. Include limitations and make source quotations and identifiers optional. Omit prompts, private task names and execution metadata. Explain that the text of a reply may itself repeat private information. Copy and download the same preview without reading another version. Discard cancelled or superseded responses and restore focus to the original control.
+
+### Offline reading and printing
+
+Offer a reading preview alongside Markdown for selected turns and ordered collections. Resolve the same selection, permissions and versions in a single snapshot. Return each body, its optional quotations and its limitations separately. Parse the body of one reply at a time so an unfinished code block cannot change the next section. Keep labels, quotations, notes and the editable title literal. Reset the title when the selection changes. Never send it to the service.
+
+The browser builds a self-contained HTML document from that preview. Include the document styles, show link destinations as text and omit active content and remote loads. Wrap code, convert wide tables to labeled rows, and retain the full source if a reply is too complex to lay out. Preserve useful page breaks on paper. Opening the file requires neither the application nor an internet connection. Print and PDF options follow the reader's browser.
+
+### Reading replies across tasks
+
+Index each first successful checkpoint in its write transaction. Earlier replies start as read with no invented receipt time. Keep a stable sequence for paging, including when several queued replies finish together or the system clock moves backwards. Recheck the current principal, project, root task, turn, successful status and nonempty reply for every projection. Use the same scope for the workbench count, list, detail and edits. Personal reading state stays out of task history and exports.
+
+Open the inbox on demand from the workbench or command palette. Show eight replies per page and preserve the displayed rows when more replies arrive. Opening a reply leaves its state unchanged. Submit only the displayed unread identities for a page action. Check both the turn checkpoint and the reading revision in one transaction. Undo uses the acknowledged versions. On a lost receipt, check those exact identities without repeating the edit. Keep pending operations and undo references in memory per account and workspace. Run `npm run test:reply-inbox` for the browser journey.
+
+Keep direct navigation on the summary and offer a separate full reply view. Fetch one reply at a time and recheck its original checkpoint, account, workspace and source access in a single snapshot. A newer reading revision can be displayed. Reject mismatched reply identities and older revisions. Keep the original restrictions with the body, display links as text, and highlight search hits in the literal reply.
+
+Preserve the initial order when navigating previously viewed pages. Acknowledge and advance only after a matching save receipt. Stay on the current reply after a conflict or lost response. Returning to the list restores its search draft and the current position. Refresh the list after a change. Discard late preview responses on dismissal.
+
+### Selecting text from a local file
+
+Offer a keyboard-accessible file picker next to task goals, follow-ups, queued message edits and asset text. Accept drops on these editors and the open preview. Read one file of at most 2 MiB in the browser. Validate the format, byte count and text encoding. Keep the file, its name, unselected content and search terms out of requests and storage. Cancel pending reads on replacement or dismissal. Discard stale results on navigation, workspace changes or a new editing session.
+
+Normalize line endings before indexing the original lines. Bound the visible page by both lines and UTF-16 length while preserving surrogate pairs. Support literal search, manual selection and inclusive line ranges across pages. Show the exact insertion and an optional view of the surrounding text. Keep actions visible at enlarged desktop text sizes. Report overflows before applying changes. A partial preview of an oversized passage cannot be submitted.
+
+Use a quoted passage by default in task editors. Treat change identifiers and reply reference examples within it as material. Offer plain text for exact editing and use it for knowledge bodies. Immediately before insertion recheck the scope, editor, original value, permissions, queue revision and length constraints. Preserve the original editor's draft and submission semantics. Check input parsing with `npm test` and browser behavior with `npm run test:local-text`.
+
+### Quoting a reply in a follow-up or new task
+
+Open the full reply in a read-only text area with literal search and a separate preview. Check the account, workspace, root task, turn, run and checkpoint when opening the dialog and again before applying a selection. Preserve an existing follow-up draft. If the editor changed, leave the new text untouched. An independent task keeps the exact source run and allows a different agent. Both paths require the user to submit the resulting form.
+
+Ordinary replies become editable Markdown quotes. Ignore change identifiers inside those quotes when choosing the target of a new task. When a reply depends on knowledge assets, keep a standalone reference line in the draft and the submitted goal. Convert browser selection offsets from UTF-16 units to Unicode code points after normalizing line endings. Bind the reference to the scope, original response and selected range. Limit each message to eight such passages and 16,000 code points in total.
+
+Resolve each reference from a previous turn of the same conversation or the exact source run of an independent task. Recheck the checkpoint, provenance and current asset access for inspection. Before each model call also check the destination agent's knowledge spaces. Supply the selected text as assistant context and propagate the source dependencies to future turns. If verification fails, wait for user input before invoking the model. Run `npm run test:reply-quote` to check the browser journey with a temporary workspace.
+
+Include knowledge used in workflow planning, decisions and report composition when tracking prior replies. For a workflow conversation frozen before this change, recover any missing dependencies on a working copy before model use or quotation. Verify the saved manifests, exclude already redacted turns and withhold replies whose origins cannot be established. Preserve the saved task and the original report. An empty first turn from 1.3 can be checked against its direct sources. Read-only verification also recognizes that release's worker launcher when every other field of the business domain matches. Execution still requires the frozen implementation.
+
+### Finding marked replies across tasks
+
+Open the same marked replies dialog from run history and the command palette. Read the current account's marks only on demand. Each reply has its own result. Search its body and the current task title before applying the page limit. Start with archived and unarchived tasks together. Recheck the parent task, the turn and their access scope on every read.
+
+Use a per-account, per-workspace sequence for paging. Wall-clock time is for display only. Existing marks keep their original insertion order with unknown timestamps. Restore a removed mark only against the acknowledged revision and place it first. If a write loses its receipt, read the current mark before reporting its outcome.
+
+Open the exact reply and use the browser's Back action to return to the results. Keep only an opaque reference in browser history. Restore filters and scroll position from this document's memory after rereading the results. Clear reply text on dismissal. Run `npm run test:reply-library` to verify these paths in a disposable workspace.
+
+### Compiling marked replies from multiple tasks
+
+Keep selection inside the open marked-reply dialog. Replace open and unmark actions with checkboxes while selecting. Preserve order when paging or filtering, and apply the page toggle to visible replies only. Adding a reply resets consent to include source quotations. The ordering step shows task names and turn numbers for review, with keyboard-accessible controls to reorder or remove individual replies.
+
+Validate the entire selection in one read before showing the plain Markdown preview. Indicate the affected row on conflict. Copy and download the exact preview. Closing the dialog clears selection and content. Exercise these interactions using `npm run test:reply-collection`.
+
+### Saving a personal reply list
+
+Let people name and save the ordered selection before preview. The global command opens the list catalog directly. Load other marks only when the reader returns to the library or continues selecting replies. Search names within the current catalog and keep the query out of browser history.
+
+Scope lists to one tenant, workspace and principal. Store exact task, turn, run, checkpoint and mark references in order. Never persist a second copy of the reply or the decision to include source material. Recheck access against current records for every item. Keep inaccessible positions anonymous and show how many replies remain available. Replacing the list requires an explicit save. Support saving a copy on conflict.
+
+Use the original revision for updates and deletion. Check uncertain results with a read, and allow a retry only when the original state still applies. Distinguish a missing list from a missing workspace. Test these behaviors with `npm run test:reply-lists` and the installed `lists` browser suite.
+
+### Recovering replies in a saved list
+
+Keep a missing position empty until the owner requests a review. Verify the original turn, execution, checkpoint and source access before showing an excerpt. Show which selections will restore a bookmark and which will reuse its current version and timestamp. Start with no selections.
+
+Recheck the list revision and every selected position in a single transaction. Restore only those positions, preserving order and unselected references. A conflict cancels the whole operation. If a receipt is lost, compare the current list with the expected ordered references. Require a fresh selection before any new write. Exercise this with `npm run test:list-repair` and the installed `list-repair` suite.
+
+### Restoring an earlier reply list
+
+Keep up to ten previous versions per private list. Preserve the outgoing name and ordered references in the same transaction that updates, repairs or restores the list. Delete the history with the list. Existing backups keep the versions they captured. A service upgrade can preserve the current selection on its next change but cannot reconstruct earlier selections.
+
+Load the version directory on demand. The user chooses an entry before the service resolves any of its replies. Identify changed positions and unavailable items in the preview. A missing bookmark stays a placeholder. For a matching bookmark, verify access to the original sources before displaying a preview or accepting the restore. Require an explicit restore with the observed list revision, version and available positions. A successful restore creates a new current version and preserves the previous one. Reconcile an uncertain result against the exact request ID before reporting success.
+
+### Browsing related tasks — 2026-12-17
+
+Both task information and the task menu open the same dialog. Keep the source separate from the list of direct children and link to the originating turn. Search across all pages of direct children by private name, original goal, ID or agent name. Apply the archive filter within the current workspace and principal. Older services that omit both filter fields support browsing only.
+
+Keep the current input separate from the last successful query. A retry uses the failed request and preserves later edits. Show newly added tasks on refresh. For filtered pages, check the ordered task IDs up to the original page boundary so that membership changes cannot silently combine two different result sets.
+
+Preserve expanded goals, focus, selection and reading position when results change. Discard stale responses when the user switches tasks, replaces a query or reopens the dialog. Clear cached results on loss of access. Run `npm run test:task-relations` in a temporary workspace to exercise these behaviors, native links, keyboard navigation, text scaling and short windows.
+
+### Reviewing message edits — 2026-12-17
+
+Open the latest saved change in a two-column comparison. Keep the original submission and current message in the version list. When the run exists, show the requirement used for execution. Identify a cancelled queue entry as unexecuted. An unsaved draft has a reminder and stays out of the comparison.
+
+Show both full texts and position them at the selected change. Compare grapheme clusters when available, with a bounded edit distance of 160. Beyond this limit, label the changed span as a block. Preserve unchanged prefixes and suffixes. Each copy action reads the exact saved string. Keep manual scrolling independent and preserve selection on refresh when the version is unchanged.
+
+Use the vertical tab list for keyboard navigation and keep paging, retries and close controls reachable. Check the task, turn, run and edit sequence before accepting a response. Keep newer selections made while loading and discard late clipboard feedback after closing. Run `npm run test:message-history` with a temporary service that holds follow-up messages in the queue until the test releases them.
+
+### Editing queued messages — 2026-12-19
+
+Keep the textarea mounted through saves and comparisons so selection, scroll position and later input survive a delayed response. Store changed input in the current tab under its tenant, workspace, principal and conversation. The composer for the next message owns a separate draft. Opening the editor has no storage side effects.
+
+Review the latest message and any receipt before retrying. Show the current message alongside local input, with the original request available separately. A retry must use the original request ID, revision and text. Continuing after a conflict requires an explicit save against the reviewed revision. Discard outdated comparisons when the queue changes. A cancelled or started message can still be compared and copied.
+
+Keep recovery errors visible and separate cleanup from submission. Preserve unreadable copies for download and check the stored value again before removing it. Use `npm run test:queue-edit` for the browser checks. The queue and history tests share a temporary mock service with controlled dispatch.
+
+### Workbench setup and task counts — 2026-12-19
+
+Offer editable examples when the workspace has no tasks, available agents or drafts awaiting recovery. Open the existing agent editor with a name, description and instructions. Keep the workspace runtime and require explicit confirmation to create an agent or start a task. When instructions still match an example, put its sample goal first in the empty task form. Returning from the editor should restore focus to the chosen example.
+
+Calculate status counts from accessible conversation roots in the same snapshot as the overview, before filtering or pagination. Each root belongs to one summary group. For a group containing a single status, show that status when it accounts for the entire group. The expanded table links each nonzero count to the exact status and archive scope. Hide the table when an older service omits the breakdown or totals disagree.
+
+In the inbox, count each option against the other conditions. When one change can restore results, suggest the change that returns the fewest matches. Keep applied conditions individually removable even with the filters closed. Preserve keyboard focus and the current page across detail visits. Run `npm run test:workbench-start` and `npm run test:workbench-inbox` against disposable workspaces.
+
+### Run history and saved filters
+
+Keep the first task and its actions visible at 1024 × 768 with the default text size and the advanced filters closed. Use full workspace counts to distinguish an empty archive from an empty search. Offer to widen the search when there are tasks in the other scope. Preserve unrelated conditions and sort order, then focus the results heading.
+
+A named filter stores an explicit selection of query fields in this browser for one tenant, workspace and principal. Leave results, cursors and scroll positions in the current history entry. Use local calendar days for date shortcuts. Save fixed dates by default and offer to recalculate a range each time it is applied. Preserve that choice when updating other fields. Show both versions before replacing a filter and check the stored version again before a change.
+
+Keep the dialog header and actions visible when text is enlarged. Let the body scroll, show the first lines of an expanded description and restore focus on close. Distinguish unreadable storage from invalid data. Offer a local copy and a separately confirmed reset only for the invalid data the user reviewed.
+
+Export only explicitly selected filters as UTF-8 JSON. Limit each file to 200 entries and 1 MiB. Include the tenant, workspace and principal to prevent accidental import into a different scope. Keep preset IDs, task content, session tokens, history and cursors out of the file. Treat input as untrusted, reject invalid fields and duplicate keys, and compare relative dates by their rule.
+
+Preview the import locally. Skip identical entries, preselect new names and preserve local conditions on a name conflict until the user chooses a copy or replacement. Preserve local IDs on replacement and allocate fresh IDs for additions. Serialize edits, resets, imports and undo with the same browser lock. Recheck the exact stored value inside the lock. Write the entire change in one storage operation and permit undo only on the result screen while the stored result still matches. Never apply a filter on import.
+
+### Organizing tasks across pages
+
+Offer bulk actions from run history. In selection mode, keep the page checkbox and total selected count beside the actions. Use the displayed rows and their original revisions, even while a newer response awaits rendering. Retain selections across pages and detail visits within this query. Clear selections when the query, workspace or principal changes or the user leaves run history. Keep selection out of saved filters and browser history.
+
+Show skipped tasks and reasons first. Confirm only eligible tasks and recheck each one when applying the change. An undo preview uses the resulting revisions of the tasks that changed. Preserve a confirmed result when the list fails to refresh.
+
+Keep only unresolved request identifiers, actions and task references with revisions in this tab. Look up the receipt before offering an explicit retry with the same request. Explain that clearing the local record leaves any request in flight. Keep the dialog actions visible at enlarged text sizes.
+
+### Daily plans and workspace tasks
+
+Show overlapping goals in the schedule editor with the other template number and the first shared date from today in the schedule timezone. Compare the exact trimmed goal, agent and pinned revision. Combine explicit inclusions with common weekdays and advance past explicit exclusions. A calendar day shows only the included templates. Keep this guidance advisory, especially when a legacy template has a business object that can only be resolved during dispatch.
+
+Before starting any work, persist reuse decisions in the transaction that claims the plan. This applies to scheduled dispatch, requests without a preview token and interrupted plans with remaining entries. A token still requires an exact match against the current review. Check each entry's own deterministic run first so a previously submitted run is never replaced. Treat verified earlier runs on the same plan as reuse candidates even if they have finished. Across plans, only matching unfinished work is eligible for new reuse decisions.
+
+Allow explicit transfer of selected plan drafts between browser sessions. Preview both the draft and its baseline. Keep the file on the client and warn before exporting plaintext. Limit each download to 32 items and 4 MiB of UTF-8 JSON. When tab storage fails, offer to download a detached copy of the editor input without reading or replacing the last stored copy.
+
+Validate the full file and its original workspace identity before displaying any text. Recheck the current plan and local duplicates before restoring. Preserve pending submissions for later comparison, never as authority to execute an action. Skip matching content, allocate a new key for each restored draft and retain successful copies after a partial failure. Undo can remove only unchanged copies from this restore. A browser file restore never posts schedule changes.
+
+Keep each unsubmitted schedule editor in its own tab-scoped record, including the initial revision, current form values, text selection or calendar range and any outstanding submission. Bind it to tenant, principal, workspace ID, project and workspace creation time. A write or removal may only replace the exact record the editor has seen. Keep damaged records separate from readable drafts and expose no unverified content.
+
+Require an explicit resume action and read the current schedule and agent catalog together. Use the stored request for receipt comparison only. A tab copy cannot grant extra permissions or enable automatic starts. Identify concurrent edits before clearing unauthorized local choices. Keep the user's exact range start through date rollover and block adding expired adjustments. A delayed response cannot reopen a previous editor or replace newer settings.
+
+For a schedule save conflict, compare the version opened in the editor, the exact submitted draft and the latest saved settings. Keep a template and its permissions together. Align unique identifiers only when order is preserved and business object IDs are unchanged. Offer complete lists when alignment is ambiguous or a union would exceed capacity. Treat time, timezone, scheduling and automatic start as a single decision.
+
+When only calendar overrides changed, compare each date on each unchanged template. A missing override follows its weekly pattern and differs from an explicit inclusion or exclusion. Recheck the latest version and agent catalog before applying choices. Rebuild the comparison if another version arrived. Applying changes updates the draft and its comparison baseline. Saving requires a separate user action. Keep generated plans and accepted runs intact.
+
+Let each template repeat on a nonempty set of weekdays. Default existing templates to every day. Preserve the selected days through edits, removal, undo and uncertain saves. Show seven calendar dates starting today in the schedule timezone. Keep this preview separate from generated plans and retain each template's original number when filtering by date. An edit action should return focus to that template's goal. On days with no matching template, keep the pending-work summary available. Verify the displayed plan revision before dispatch.
+
+Show date adjustments on the seven-day strip and keep every date aligned. Use a dedicated editor to select tasks for a specific day or skip an inclusive range. Keep the weekly pattern visible and allow a return to it per template or per day. Preview all pending changes together, support undo for a range as one action, and exclude calendar navigation from unsaved edits. A submitted plan keeps its original snapshot, including only the adjustments for its own date.
+
+Show one day at a time. Keep today available before the first plan exists and use the configured timezone for the next scheduled run. Show the dates in calendar order. Search the plans returned by the workspace overview, including older interrupted or pending dispatches and the current linked plan. A failed lookup needs a retry on that day. Keep the history dialog open during background reads and preserve the focused result.
+
+When the workspace has no active agent, carry a newly saved agent and its revision into a blank template. Keep saving settings, generating a plan and manually dispatching it separate. State the full dispatch scope when a filter hides tasks. An inbox link to a blocked plan should reveal the reason on entry and respect later filter changes.
+
+Offer a read-only review of every task in the plan. Show the expected number of new tasks, reused tasks, existing runs and blocks. Mark filtered rows and state how many hidden tasks would be created. Let users inspect the full goal, pinned agent version and linked run. Require review for hidden pending rows, automatic starts initiated by hand and retries. Retain direct dispatch for a fully visible manual plan. Never resubmit a plan just to check its status.
+
+On confirmation, read the scope again and present any changes for a fresh decision. Check the same result in the transaction that accepts the plan. A failed review leaves only a read retry. Closing the dialog or leaving the page cancels unfinished reads. Keep the existing scheduler and per-task checks.
+
+For a blocked task, offer a direct link to the original template only on the current day and configuration revision. Verify its original number, content and version using a fresh plan before opening the editor. Focus the agent picker. Keep the old version visible as an unavailable choice and require a deliberate selection. Clear permissions for a changed binding, preserve the other rows and distinguish future changes from an accepted plan. When only an agent changes during a save, let the user reload the choices while retaining the unsaved template and calendar edits.
+
+Label the workspace tasks captured at generation time as a snapshot. Give them their own search and page controls. Preserve the day, searches, page, expanded sections and originating link when returning from a task. Keep these reading preferences scoped to the current workspace and principal.
+
+### Workspace and processing domain saves
+
+Create and edit requests may carry a `request_id` consisting of `save-` and 32 lowercase hexadecimal digits. Bind the identifier to the tenant, principal, source workspace and directory. Commit the normalized result and a fingerprint of the target and original body in the same transaction as the change. Return the original result on an exact replay. Refuse changed input under the same identifier. Preserve existing responses for clients that omit the identifier.
+
+Use an authenticated GET to `/api/workspaces/save-requests/{request_id}` or `/api/agent-domains/save-requests/{request_id}` to read the saved and current versions in one snapshot. Only a 404 with `directory_save_missing` offers an explicit retry of the original request. An in-flight request may still commit. Keep later edits separate, attach them to the confirmed record and require a new save. A quick creation within an agent draft may resume in the same tab. Verify the original workspace and account before sending anything.
+
+When two editors change one record, compare the current server fields with the original editing baseline and the live inputs. Only merge on request. Keep local edits to overlapping fields and identify those fields for review. Require a separate save against the version the user reviewed. A deleted workspace or archived domain must stay unavailable for edits.
+
+### Directory editor drafts
+
+Store independent drafts in the current tab. Include the tenant, principal, source workspace, project, workspace creation time and directory in the scope. List drafts by most recent change. Retain the original revision and field values separately from current input. Preserve partial input, spacing and line breaks. Never store a session token with a draft.
+
+Before sending a save request, persist its exact target, original body and identifier. Restore a pending request in read-only review mode even if a previous lookup found no receipt. Wait for the user to check the receipt again before offering a retry. A confirmed creation with subsequent edits becomes an edit draft of that same record. A stale version requires a preview and explicit merge. Keep unavailable records readable and block writes.
+
+Validate the stored record on read and compare the prior bytes before replacement or removal. Allow a user to keep a separate copy if the original changes. A failed local write must leave the editor open with its input intact. If the browser blocks storage, keep ordinary service saves available. Confirm discards and restore keyboard focus to the affected draft or the next available action.
+
+Keep browser persistence opt-in for each closed editor. “移到此浏览器” discloses plaintext storage and previews both the draft and any pending submission. “取回到本页” explains that continuing transfers the draft to this tab alone. Both actions start on Cancel. Move the exact bytes under an exclusive browser lock, verify the destination, then remove the unchanged source. A partially completed transfer may finish against an identical copy. A different destination must survive unchanged. Recheck scope and route inside the lock, and never recreate a draft from a stale confirmation. A storage event updates only the browser list, preserving search input, selection and open dialogs. No move submits a form or requests a receipt.
+
+### Contextual help and keyboard navigation
+
+Each navigation starts a new lifetime for page refresh reads. Page loaders pass its abort signal to GET requests, including a session refresh on an expired token. Coalesce refreshes within one route. When the route changes, start reading the new page immediately even if a stale request ignores cancellation. Only the current refresh can finish the progress indicator, release the busy state or carry out queued workspace navigation. Writes and dialog operations retain their own lifetimes.
+
+Remember the initiating control while a page is loading. A successful read or error may focus the page when the initiating control is still active. Preserve later focus in the sidebar, toolbar or a dialog. A second activation of the current navigation link focuses the main landmark and scrolls to the heading without creating a history entry. Release the compact sidebar's inert state before opening a shortcut dialog.
+
+Open the guide on the current page, with a first-task walkthrough for empty workspaces. Distinguish a conversation from a run with execution tabs. Keep the search field and close action visible. Give the topic list and article their own scroll areas. When the columns no longer fit, replace the list with a topic chooser that returns focus to its trigger on Escape.
+
+Search local instructions, shortcut names and platform key combinations without sending guide queries to the workspace. Preserve the original article position and the selected search result separately. When a global search has no results, offer to look up the same terms in the guide only if they match an article.
+
+A guide link may focus a visible control on the current page or locate it after the requested page has loaded. Leave activation and approval to the user. Cancel the focus request if the route, workspace or active dialog changes.
+
+### Standalone run details
+
+Keep status, agent and creation time above the task preview. Let people expand long requirements without losing their place. Show the pending write by name and keep the final approval in the review dialog. Distinguish a readable report, completed checks and permission to write.
+
+Keep process, result, evidence and tools available as four stable tabs. Retain the selected tab across background updates. Use the full reading width for the selected content. Place configuration, downloads and the complete event search near the return link.
+
+Open an event in the shared record viewer using its original sequence number. Return focus to that event when the viewer closes. Keep the page and dialog review summaries independent. Restore text selections only for unchanged content in the same workspace and run.
+
+### Reviewing run actions
+
+Show the proposed write, target environment, source version and risk before long task instructions. Read the report preview from the proposed arguments. Let people search the complete JSON and move between matches with Enter and Shift + Enter. Escape clears an active query before closing the dialog.
+
+Use the same status in the task summary and confirmation dialog. Distinguish a write awaiting permission from an authorized write awaiting execution. Continuing with an existing grant keeps its original expiry. Explain separately what remains after cancellation or revocation.
+
+When the proposal changes or a response is lost, keep the reviewed text, selection and scroll position. Read the latest state without repeating the write. Show changed fields beside their original values. Require a fresh review before another submission and never carry a confirmation into a different turn. If the run completed, show the draft identifier when available.

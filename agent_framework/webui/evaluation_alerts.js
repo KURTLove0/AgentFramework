@@ -28,19 +28,26 @@ function evaluationAlertInboxState(){
 }
 function evaluationAlertListCurrent(list){return state.evaluationAlertList===list&&evaluationAlertScopeCurrent(list.scope)&&list.agent===(state.selected||null)&&list.status===(state.evaluationAlertStatus||'open');}
 function renderEvaluationAlerts(list){if(evaluationAlertListCurrent(list)&&state.view==='evaluations'){state.fingerprint='';render();}}
-async function loadEvaluationAlerts({reusePending=true,interactive=false}={}){
- const list=evaluationAlertInboxState();if(reusePending&&list.pending&&list.promise)return list.promise;
- const request=++list.request,cursor=list.cursor;list.pending=true;list.interactive=interactive;list.error='';
- const current=()=>evaluationAlertListCurrent(list)&&request===list.request&&cursor===list.cursor;
+async function loadEvaluationAlerts({reusePending=true,interactive=false,background=false,signal}={}){
+ const list=evaluationAlertInboxState(),route=state.routeVersion;
+ if(reusePending&&list.pending&&list.route===route&&list.promise)return list.promise;
+ // Keep the recovery button in place. An explicit read, filter change or
+ // return visit can retry after a failed read on this page.
+ if(background&&list.error&&list.route===route)return false;
+ const request=++list.request,cursor=list.cursor;list.route=route;list.pending=true;list.interactive=interactive;list.error='';
+ const current=()=>state.view==='evaluations'&&route===state.routeVersion&&evaluationAlertListCurrent(list)&&request===list.request&&cursor===list.cursor;
  const promise=(async()=>{
   try{
    const url='/api/agent-alerts?status='+list.status+(list.agent?'&agent_id='+encodeURIComponent(list.agent):'')+(cursor?'&cursor='+encodeURIComponent(cursor):'');
-   const data=await api(url,undefined,15000,true,{workspace:list.scope.workspace,payload:undefined});
-   if(!current())return false;list.data=data;
+   const data=await api(url,undefined,15000,true,{workspace:list.scope.workspace,payload:undefined,signal});
+   if(!current()||signal?.aborted)return false;list.data=data;list.dataCursor=cursor;
    for(const f of evaluationAlertOperations.values())if(f.phase==='confirmed'&&evaluationAlertScopeCurrent(f.scope))f.listError='';
    return true;
-  }catch(error){if(current())list.error=error.message;return false;}
-  finally{if(current())list.pending=false;}
+  }catch(error){if(current()&&!signal?.aborted)list.error=pageReadMessage(error);return false;}
+  finally{
+   if(request===list.request)list.pending=false;
+   if(!background&&current()&&state.connected)updatePageSyncLabel();
+  }
  })();list.promise=promise;return promise;
 }
 async function changeEvaluationAlerts(action,value){
@@ -76,15 +83,20 @@ function restoreEvaluationReading(saved){
  for(const item of saved||[]){const e=document.getElementById(item.id);if(!e?.checkVisibility()||e.textContent!==item.text)continue;const selection=document.getSelection();if(item.selection&&!$('dialog[open]')&&selection?.isCollapsed){const n=evaluationReadingNodes(e),[a,ao,f,fo]=item.selection;if(n[a]&&n[f]&&ao<=n[a].length&&fo<=n[f].length){const top=scrollY;selection.setBaseAndExtent(n[a],ao,n[f],fo);window.scrollTo({top,behavior:'instant'});}}e.scrollTop=item.top;e.scrollLeft=item.left;}
 }
 function evaluationAlertInbox(){
- const list=evaluationAlertInboxState(),data=list.data,counts=data?.counts;captureEvaluationAlertDetails(list);
+ // A failed refresh can keep the last page, but a failed page turn must
+ // never present the previous page's reminders under the new cursor.
+ const list=evaluationAlertInboxState(),data=list.dataCursor===list.cursor?list.data:null,counts=list.data?.counts;captureEvaluationAlertDetails(list);
  const feedback=evaluationAlertOperationNotices();
  const filters=[['open','未确认'],['acknowledged','已确认'],['all','全部']];
  const controls=filters.map(([value,name])=>'<button id="evaluation-alert-filter-'+value+'" type="button" class="button '+(list.status===value?'primary':'secondary')+'" aria-pressed="'+(list.status===value)+'" data-alert-status="'+value+'">'+name+(counts?' · '+counts[value]:'')+'</button>').join('');
  const waiting=list.pending&&(list.interactive||!data),range=waiting?'正在读取提醒…':list.error?'本页提醒读取失败':data?'第 '+(list.stack.length+1)+' 页 · 本页 '+data.alerts.length+' 条 / 共 '+counts[list.status]+' 条':'尚未读取提醒';
  const pager='<nav id="evaluation-alert-navigation" class="evaluation-alert-pager" aria-label="提醒分页"><p role="status">'+range+'</p><div class="toolbar"><button id="evaluation-alert-first" type="button" class="text-button" data-alert-page="latest" '+(!list.cursor||waiting?'disabled':'')+'>返回最新提醒</button><button id="evaluation-alert-previous" type="button" class="button secondary" data-alert-page="previous" '+(list.stack.length&&!waiting?'':'disabled')+'>上一页</button><button id="evaluation-alert-next" type="button" class="button secondary" data-alert-page="next" '+(data?.has_more&&!waiting&&!list.error?'':'disabled')+'>下一页</button></div></nav>';
  let body;
- if(waiting||!data&&!list.error)body='<p class="evaluation-alert-state" role="status">正在读取提醒…</p>';
- else if(list.error)body='<div class="evaluation-alert-state" role="status"><p>提醒读取失败：'+esc(list.error)+'</p><div class="toolbar"><button id="evaluation-alert-retry" type="button" class="button primary" data-alert-page="retry">重试本页</button><button id="evaluation-alert-restart" type="button" class="button secondary" data-alert-page="latest">返回最新提醒</button></div></div>';
+ if(!data&&!list.error)body='<p class="evaluation-alert-state" role="status">正在读取提醒…</p>';
+ else if(list.error){
+  body='<div class="evaluation-alert-state" role="status"><p>提醒读取失败：'+esc(list.error)+(data?.alerts.length?' 以下为上次读取的提醒。':'')+'</p><div class="toolbar"><button id="evaluation-alert-retry" type="button" class="button primary" data-alert-page="retry">重试本页</button><button id="evaluation-alert-restart" type="button" class="button secondary" data-alert-page="latest">返回最新提醒</button></div></div>';
+  if(data)body+=data.alerts.map(a=>evaluationAlertCard(a,list)).join('');
+ }
  else{
   const empty=list.cursor?'当前页已没有符合条件的提醒，可返回上一页或查看最新提醒。':list.status==='open'?'当前范围没有未确认提醒。已确认记录仍可查看。':'当前范围没有符合条件的提醒。';
   body=(list.pending?'<p class="evaluation-alert-state" role="status">正在同步，以下为上次读取的提醒。</p>':'')+data.alerts.map(a=>evaluationAlertCard(a,list)).join('');

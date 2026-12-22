@@ -137,9 +137,55 @@ async function main() {
     await page.waitForFunction(id=>state.selected&&state.flowDetail?.run?.workflow_id===id&&!document.getElementById('flow-start-dialog').open,ids[2]);
     await page.waitForFunction(()=>state.flowDetail?.run?.status==='SUCCEEDED',null,{timeout:60000});
     check('实际运行按依赖完成三个模拟节点',await page.evaluate(()=>Object.values(state.flowDetail.run.nodes).length===3&&Object.values(state.flowDetail.run.nodes).every(n=>n.status==='SUCCEEDED')));
+    const stored=await page.evaluate(()=>state.flowDetail.run.id);
     await page.locator('.agent-back-link[data-flow-section=runs]').click();
     await page.waitForFunction(()=>!state.selected&&state.flowSection==='runs'&&!!document.getElementById('flow-run-directory'));
-    check('运行后可返回真实运行记录列表',await page.locator('[data-select-flow-run]').count()===1);
+    const historyURL='**/api/workflow-runs?*',drop=route=>route.abort('failed');
+    const historySearch=page.locator('#flow-history-search'),footer=page.locator('#updated');
+    const runRow=page.locator('#flow-run-rows [data-select-flow-run]');
+    await historySearch.fill(ids[2]);
+    await page.waitForFunction(id=>!state.busy&&!state.flowHistory.pending&&state.flowHistory.data?.filtered_total===1&&state.flowHistory.search===id,ids[2]);
+    check('运行后可返回真实运行记录列表',await runRow.count()===1&&await runRow.getAttribute('data-select-flow-run')===stored);
+    let writes=0,reads=0;
+    page.on('request',request=>{
+      if(request.method()==='POST')writes++;
+      if(request.method()==='GET'&&new URL(request.url()).pathname==='/api/workflow-runs')reads++;
+    });
+    await page.route(historyURL,drop);
+    await page.evaluate(()=>requestPageRefresh());
+    check('历史读取中断给出中文提示并保留匹配的运行与筛选',
+      (await page.locator('.flow-history-error').innerText()).includes('无法连接本地服务')&&
+      await historySearch.inputValue()===ids[2]&&await runRow.getAttribute('data-select-flow-run')===stored&&
+      !(await footer.innerText()).includes('已同步到本机'));
+    await page.unroute(historyURL,drop);
+    const priorReads=reads;
+    await page.locator('.icon-button[data-action=refresh]').click();
+    await page.waitForFunction(()=>!state.pageRefresh&&!state.flowHistory.error&&!state.flowHistory.pending);
+    check('顶部手动刷新重新读取工作流历史，保留原页且不重复运行',
+      reads>priorReads&&!writes&&await historySearch.inputValue()===ids[2]&&
+      await runRow.getAttribute('data-select-flow-run')===stored&&
+      (await footer.innerText()).includes('已同步到本机'));
+    await page.route(historyURL,drop);
+    await page.evaluate(()=>requestPageRefresh());
+    await page.unroute(historyURL,drop);
+    await page.locator('#flow-history-retry').click();
+    await page.waitForFunction(()=>!state.flowHistory.pending&&!state.flowHistory.error);
+    check('局部重试恢复工作流历史与同步提示，焦点返回搜索框',
+      !writes&&await activeId()==='flow-history-search'&&(await footer.innerText()).includes('已同步到本机'));
+    const statusURL='**/api/operation-status',limited=route=>route.fulfill({status:429,json:{error:'请稍后重试'}});
+    await page.route(statusURL,limited);
+    await page.evaluate(()=>requestPageRefresh());
+    const warning=await footer.innerText(),beforeLocal=reads;
+    await page.unroute(statusURL,limited);
+    await page.locator('.flow-history-filters [data-flow-history-refresh]').click();
+    await page.waitForFunction(()=>!state.flowHistory.pending&&!state.flowHistory.error);
+    check('工作流历史局部读取成功不覆盖页面其他读取失败的提示',
+      reads>beforeLocal&&await page.locator('#error-banner').isVisible()&&
+      !(await footer.innerText()).includes('已同步到本机')&&await footer.innerText()===warning);
+    await page.locator('#page-error-retry').click();
+    await page.waitForFunction(()=>!state.pageRefresh&&!state.pageReadIssue);
+    check('页面恢复后仍保留工作流关键词及正确记录，无额外写入',
+      await historySearch.inputValue()===ids[2]&&await runRow.getAttribute('data-select-flow-run')===stored&&!writes);
     await page.locator('#flow-section-definitions').click();await settled();
     check('切回流程定义保留原有排序和完整目录',await page.locator('.flow-directory-card').count()===8&&await page.evaluate(()=>flowDirectoryState().sort==='name'));
     check('浏览器没有未捕获异常',errors.length===0);

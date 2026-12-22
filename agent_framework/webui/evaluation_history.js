@@ -28,19 +28,24 @@ function evaluationHistoryPath(h=evaluationHistoryState()){
  return '/api/agent-evaluations?view=page&limit=50&search='+encodeURIComponent(h.search.trim())+'&verdict='+h.verdict+'&period='+h.period+(h.agent?'&agent_id='+encodeURIComponent(h.agent):'')+(h.cursor?'&cursor='+encodeURIComponent(h.cursor):'');
 }
 function renderEvaluationHistory(){if(state.view==='evaluations'){state.fingerprint='';render();}}
-function loadEvaluationHistory({background=false}={}){
+function loadEvaluationHistory({background=false,signal}={}){
  const h=evaluationHistoryState(),path=evaluationHistoryPath(h),route=state.routeVersion;
- if(background&&h.pending&&h.pendingPath===path&&h.route===route&&h.promise)return h.promise;
+ if(background&&h.pendingPath===path&&h.route===route&&h.promise)return h.promise;
  if(background&&(h.error||h.timer))return Promise.resolve(false);
  const request=++h.request,workspace=state.workspaceId;
- const current=()=>state.view==='evaluations'&&route===state.routeVersion&&h===evaluationHistoryState()&&request===h.request&&path===evaluationHistoryPath(h);
+ const ownsPage=()=>state.view==='evaluations'&&route===state.routeVersion&&h===evaluationHistoryState()&&request===h.request;
+ const current=()=>ownsPage()&&path===evaluationHistoryPath(h);
  const retryFocused=document.activeElement?.id==='evaluation-history-retry';
- h.pending=true;h.pendingPath=path;h.route=route;h.error='';if(!background){renderEvaluationHistory();if(retryFocused)$('#evaluation-history-search')?.focus({preventScroll:true});}
+ // Deduplicate in-flight reads via h.promise. A silent refresh keeps the visible page interactive.
+ h.pending=!background||!h.data;h.pendingPath=path;h.route=route;h.error='';if(!background){renderEvaluationHistory();if(retryFocused)$('#evaluation-history-search')?.focus({preventScroll:true});}
  h.promise=(async()=>{
-  try{const data=await api(path,undefined,15000,true,{workspace,payload:undefined});if(!current())return false;
+  try{const data=await api(path,undefined,15000,true,{workspace,payload:undefined,signal});if(!current())return false;
    h.data=data;h.cursor=data.cursor;h.pending=false;state.evaluations=data;if(!background)renderEvaluationHistory();return true;
-  }catch(error){if(!current())return false;h.error=error.message||'读取未完成';h.pending=false;renderEvaluationHistory();return false;}
-  finally{if(request===h.request)h.pending=false;}
+  }catch(error){if(!current())return false;h.error=pageReadMessage(error);h.pending=false;renderEvaluationHistory();return false;}
+  finally{
+   if(request===h.request){h.pending=false;h.promise=null;}
+   if(!background&&ownsPage()&&state.connected)updatePageSyncLabel();
+  }
  })();return h.promise;
 }
 function changeEvaluationHistory(action,value){
@@ -48,7 +53,7 @@ function changeEvaluationHistory(action,value){
  if(action==='next'&&(!h.data?.next_cursor||h.pending))return;
  if(action==='previous'&&(!h.stack.length||h.pending))return;
  if(action==='retry'){if(h.pending)return;return loadEvaluationHistory();}
- clearTimeout(h.timer);h.timer=null;h.request++;
+ clearTimeout(h.timer);h.timer=null;h.request++;h.promise=null;
  if(['search','period','verdict'].includes(action)){h[action]=value;h.cursor=null;h.stack=[];}
  else if(action==='next'){h.stack.push(h.cursor);h.cursor=h.data.next_cursor;}
  else if(action==='previous')h.cursor=h.stack.pop();
@@ -70,7 +75,7 @@ function changeEvaluationHistory(action,value){
 }
 function invalidateEvaluationHistory(scope){
  if(scope!==evaluationHistoryScope())return;
- const h=evaluationHistoryState();clearTimeout(h.timer);h.timer=null;h.request++;h.cursor=null;h.stack=[];h.data=null;h.error='';h.pending=false;
+ const h=evaluationHistoryState();clearTimeout(h.timer);h.timer=null;h.request++;h.promise=null;h.cursor=null;h.stack=[];h.data=null;h.error='';h.pending=false;
  state.operationsRequest=(state.operationsRequest||0)+1;
 }
 const evaluationHistoryOperations=new Map();
@@ -81,10 +86,10 @@ function focusEvaluationAction(id){const e=document.getElementById(id);e?.focus(
 let evaluationStatusRead=0;
 async function readEvaluationOperationStatus(scope){
  const request=++evaluationStatusRead;
- const status=await api('/api/operation-status',undefined,15000,true,{workspace:scope.workspace,payload:undefined});
+ const status=await api('/api/operation-status',undefined,15000,true,{workspace:scope.workspace,requireSession:true});
  if(!evaluationAlertScopeCurrent(scope)||request!==evaluationStatusRead)return;
  state.operationStatus=status;if(state.evaluations)state.evaluations.open_alert_count=status.open_alert_count;
- const count=$('#evaluation-nav-count');if(count){count.textContent=status.open_alert_count||'';count.hidden=!status.open_alert_count;}
+ updateNavigationStatus();
 }
 function evaluationHistoryOperation(){return evaluationHistoryOperations.get(evaluationHistoryScope());}
 function evaluationEvaluateControl(){

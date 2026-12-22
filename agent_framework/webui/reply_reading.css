@@ -1,0 +1,67 @@
+/* These document rules are included in the standalone HTML. Keep all
+   selectors inside the article and all assets local to the document. */
+.reading-paper,.reading-paper * {box-sizing:border-box;min-width:0}
+.reading-paper {
+ display:block;max-width:52rem;width:100%;margin:0 auto;padding:clamp(22px,4vw,54px);
+ color-scheme:light;color:#1a2638;background:#fff;font:400 1rem/1.8 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;
+ overflow-wrap:anywhere;word-break:normal;text-align:start;letter-spacing:normal;user-select:text;
+}
+.reading-paper header {border-top:5px solid #1d547d;padding:1.35em 0 1.1em}
+.reading-paper header span {font-size:.875em;line-height:1.5;color:#536579}
+.reading-paper :is(h1,h2,h3,h4,h5,h6) {
+ white-space:normal;line-height:1.45;text-wrap:pretty;color:#15283e;letter-spacing:normal;
+ font-family:inherit;font-weight:650;margin:1.25em 0 .5em;break-after:avoid;
+}
+.reading-paper h1 {font-size:1.68em;margin:0 0 .25em}
+.reading-paper h2 {font-size:1em;font-weight:600;color:#1d547d;margin:0 0 1em}
+.reading-paper h3 {font-size:1.24em}
+.reading-paper h4 {font-size:1.12em}
+.reading-paper :is(h5,h6) {font-size:1em}
+.reading-paper .reading-entry {padding:1.5em 0;border-top:1px solid #cbd5e1}
+.reading-paper .reading-body>:first-child {margin-top:0}
+.reading-paper .reading-body>:last-child {margin-bottom:0}
+.reading-paper :is(p,ul,ol,pre,table,blockquote,dl) {margin:.8em 0;font-size:1em;line-height:inherit;color:inherit}
+.reading-paper :is(ul,ol) {padding-inline-start:1.7em}
+.reading-paper li+li {margin-top:.35em}
+.reading-paper li :is(ul,ol) {margin-block:.25em}
+.reading-paper blockquote {border-left:3px solid #7997af;padding:.1em 1em;color:#42556b}
+.reading-paper hr {border:0;border-top:1px solid #cbd5e1;margin:1.5em 0}
+.reading-paper code {
+ font:400 .91em/1.6 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;
+ background:#eff3f7;color:#162d46;padding:.12em .25em;border-radius:3px;
+}
+.reading-paper pre {
+ font-family:inherit;padding:.9em 1em;background:#f6f8fb;border:1px solid #dae2eb;
+ border-radius:6px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:none;overflow:visible;tab-size:4;
+}
+.reading-paper pre code {padding:0;background:transparent}
+.reading-paper table {
+ display:table;table-layout:fixed;border-collapse:collapse;width:100%;font-size:.94em;line-height:1.55;
+}
+.reading-paper :is(th,td) {
+ width:auto;border:1px solid #bfcbd8;padding:.6em;white-space:normal;text-align:left;vertical-align:top;
+ overflow-wrap:anywhere;text-overflow:clip;overflow:visible;font:inherit;line-height:1.55;color:inherit;
+}
+.reading-paper th {background:#edf3f8;font-weight:600}
+.reading-paper .reading-center {text-align:center}
+.reading-paper .reading-right {text-align:right}
+.reading-paper .reading-records dl {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);border-top:1px solid #bfcbd8}
+.reading-paper .reading-records :is(dt,dd) {margin:0;padding:.4em .65em;border-bottom:1px solid #dce4ec}
+.reading-paper .reading-records dt {font-weight:600;background:#edf3f8}
+.reading-paper .reading-link {font-weight:500}
+.reading-paper .reading-url {color:#47617b;font-size:.9em}
+.reading-paper .reading-sources {margin-top:1.8em;font-size:.94em;color:#42556b}
+.reading-paper :is(.reading-sources,.reading-limitations) h3 {color:inherit;margin:0 0 .4em;font-size:1em}
+.reading-paper .reading-sources p {white-space:pre-wrap;margin:.1em 0 .6em}
+.reading-paper :is(.reading-sources ol,.reading-limitations ul) {margin:0}
+.reading-paper .reading-limitations {
+ margin-top:1.2em;padding:.9em 1.1em;background:#f6f8fb;border-left:3px solid #517393;color:#34475b;
+}
+.reading-paper .reading-limitations li {white-space:pre-wrap}
+@media print {
+ .reading-paper {margin:0;padding:0;max-width:none;font-size:11pt;line-height:1.65;orphans:3;widows:3}
+ .reading-paper header {break-inside:avoid;break-after:avoid}
+ .reading-paper .reading-entry {padding:1em 0;break-inside:avoid}
+ .reading-paper :is(tr,.reading-records dl,.reading-sources li,.reading-limitations) {break-inside:avoid}
+ .reading-paper thead {display:table-header-group}
+}

@@ -50,7 +50,13 @@ async function main() {
     const id=await page.evaluate(()=>auditChat.id),dialog=page.locator('#flow-chat-dialog'),reading=page.locator('#flow-chat-reading'),message=page.locator('#flow-chat-message');
     const close=async()=>{await dialog.locator('[data-close]').click();await page.waitForFunction(()=>!document.getElementById('flow-chat-dialog').open);};
     const settled=async()=>{await page.waitForFunction(()=>!controlsQueued);await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));};
-    const openHistory=async()=>{await page.locator('.flow-conversations>summary').evaluate(e=>{e.parentElement.open=true;});await page.locator('#flow-chat-link-'+id).click();await page.waitForFunction(()=>document.getElementById('flow-chat-dialog').open&&!flowChatEditor.opening);await settled();};
+    const openHistory=async()=>{
+      const history=page.locator('details.flow-conversations');
+      if(await history.getAttribute('open')===null)await history.locator('summary').click();
+      await history.locator('#flow-chat-link-'+id).click();
+      await page.waitForFunction(()=>document.getElementById('flow-chat-dialog').open&&!flowChatEditor.opening);
+      await settled();
+    };
     const pane=async name=>{if(await page.locator('#flow-chat-panes').isVisible())await page.locator('#flow-chat-pane-'+name).click();};
     let posts=0;page.on('request',r=>{if(new URL(r.url()).pathname==='/api/workflow-chat'&&r.method()==='POST')posts++;});
     await page.locator('#flow-chat-new').click();await settled();
@@ -90,8 +96,22 @@ async function main() {
       }
     }
     await page.setViewportSize({width:1024,height:768});await page.evaluate(()=>document.documentElement.style.fontSize='200%');await settled();await pane('conversation');
+    // A background GET of the conversations uses the same URL. A one-shot
+    // URL route would be gone before the callback could check the method.
+    let nextSend=null;
+    await page.route('**/api/workflow-chat',route=>{
+      if(route.request().method()!=='POST'||!nextSend)return route.continue();
+      const handle=nextSend;
+      nextSend=null;
+      return handle(route);
+    });
+    const interceptNextSend=async handle=>{
+      nextSend=handle;
+      // Exercise the interleaving on every run, regardless of poll timing.
+      await page.evaluate(async()=>{await api('/api/workflow-chat');});
+    };
     let release,arrived;const arrivedPromise=new Promise(r=>arrived=r),gate=new Promise(r=>release=r);
-    await page.route('**/api/workflow-chat',async route=>{if(route.request().method()!=='POST')return route.continue();const response=await route.fetch();arrived();await gate;await route.fulfill({response});},{times:1});
+    await interceptNextSend(async route=>{const response=await route.fetch();arrived();await gate;await route.fulfill({response});});
     await message.fill('请说明目前的设计思路');await page.locator('#flow-chat-send').click();await arrivedPromise;
     await message.fill('等待时继续记录的下一条需求');
     const old=await page.evaluate(()=>{
@@ -108,9 +128,14 @@ async function main() {
     check('提案未变化时保留已展开的审查内容',await page.locator('.flow-proposal-description').evaluate(e=>e.open)&&await page.locator('.flow-proposal-nodes>li details').first().evaluate(e=>e.open));
     await pane('conversation');await page.locator('#flow-chat-latest').click();
     check('用户主动查看最新回复后到达底部并收起入口',await reading.evaluate(e=>Math.abs(e.scrollHeight-e.clientHeight-e.scrollTop)<3)&&!(await page.locator('#flow-chat-latest').isVisible()));
-    await page.route('**/api/workflow-chat',async route=>{if(route.request().method()!=='POST')return route.continue();await route.fetch();await route.abort('failed');},{times:1});
+    let savedRevision;
+    await interceptNextSend(async route=>{
+      const response=await route.fetch();
+      savedRevision=(await response.json()).revision;
+      await route.abort('failed');
+    });
     await message.fill('名称改为恢复后确认的项目协作流程');await page.locator('#flow-chat-send').click();await page.waitForFunction(()=>!!flowChatEditor.record&&!flowChatEditor.busy);
-    check('响应中断保留原需求并要求只读核对',await page.locator('#flow-chat-recovery').innerText().then(t=>t.includes('发送结果尚未确认'))&&await page.locator('#flow-chat-send').isDisabled()&&posts===2);
+    check('响应中断保留原需求并要求只读核对',savedRevision===5&&await page.locator('#flow-chat-recovery').innerText().then(t=>t.includes('发送结果尚未确认'))&&await page.locator('#flow-chat-send').isDisabled()&&posts===2);
     await page.locator('#flow-chat-original').click();await page.locator('#flow-chat-original').focus();
     await page.evaluate(()=>{window.originalSetItem=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k.startsWith('workflow-design:'))throw new DOMException('Test quota','QuotaExceededError');return originalSetItem.call(this,k,v);};});
     await message.fill('网络核对期间继续记录的新需求');await page.locator('#flow-chat-original').focus();await page.evaluate(()=>persistFlowChatRequest());await page.evaluate(()=>renderFlowChatRequest());

@@ -1,0 +1,184 @@
+#workbench-reminders,#task-reminders-dialog .dialog-head button {
+ display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;
+ min-height:44px;gap:6px;font-size:var(--type-label)
+}
+#workbench-reminders svg,#task-reminders-dialog .dialog-head svg {width:1.1em;height:1.1em}
+#workbench-reminders .inbox-count,.sidebar nav #reminder-nav-count {background:var(--amber-soft);color:var(--amber)}
+#task-reminders-dialog {--pad:24px;width:min(64rem,calc(100vw - 32px));max-width:1160px;overflow-wrap:anywhere}
+#task-reminders-dialog[data-mode=editor],#task-reminders-dialog[data-mode=picker] {width:min(48rem,calc(100vw - 32px))}
+#task-reminders-dialog [hidden] {display:none}
+#task-reminders-dialog .structured-dialog-form {height:min(44rem,calc(100dvh - 38px))}
+#task-reminders-dialog[data-mode=editor] .structured-dialog-form {height:min(37rem,calc(100dvh - 38px))}
+#task-reminders-dialog[data-mode=reading] .structured-dialog-form {height:auto}
+#task-reminders-dialog .dialog-head {gap:12px;padding:14px var(--pad);border-bottom:0}
+#reminder-heading {font-size:var(--type-dialog);line-height:var(--line-heading);margin:0 auto 0 0}
+#task-reminders-dialog :is(button,input,label) {font-size:var(--type-label);line-height:var(--line-help)}
+#task-reminders-dialog button {min-height:44px}
+#task-reminders-dialog :is(input,textarea) {min-width:0;font-size:var(--type-body);margin:0}
+#task-reminders-dialog input {min-height:44px;height:auto;padding:8px 12px;font-size:var(--type-label)}
+#task-reminders-dialog :is(button,input,textarea,pre,[tabindex]):focus-visible {outline:2px solid var(--control-focus);outline-offset:2px}
+#task-reminders-dialog [aria-busy=true] {cursor:wait}
+#task-reminders-dialog .dialog-foot {display:flex;gap:12px;align-items:center;justify-content:space-between;padding:12px var(--pad)}
+#reminder-directory,#reminder-editor,#reminder-fields,#reminder-picker {
+ flex:1;min-height:0;min-width:0;display:flex;flex-direction:column;
+}
+.reminder-tools,.reminder-filters,.reminder-actions,.reminder-schedule,.reminder-quick,.reminder-time-caption,.reminder-note-caption {
+ display:flex;align-items:center;gap:12px;flex:none;
+}
+.reminder-tools {padding:0 var(--pad) 12px}
+#reminder-search {flex:1}
+.reminder-filters {gap:4px}
+#task-reminders-dialog .reminder-filters button {
+ border:1px solid transparent;padding:6px 12px;white-space:nowrap;color:var(--muted);border-radius:8px;
+}
+#task-reminders-dialog .reminder-filters button[aria-pressed=true] {background:var(--blue-soft);border-color:var(--blue);color:var(--blue)}
+.reminder-panes {
+ flex:1;min-height:0;display:grid;grid-template-columns:36% minmax(0,1fr);
+ grid-template-rows:minmax(0,1fr);border-top:1px solid var(--border);border-bottom:1px solid var(--border)
+}
+#reminder-empty,.reminder-loading {
+ padding:var(--pad);text-align:center;grid-column:1/-1;align-self:center;
+ font-size:var(--type-body);color:var(--muted);line-height:var(--line-body);overflow:auto;
+}
+#reminder-list,#reminder-options {
+ overflow:auto;scroll-padding:6px;overscroll-behavior:contain;scrollbar-gutter:stable;
+}
+#reminder-list {background:var(--subtle);border-right:1px solid var(--border);padding:8px}
+#reminder-list button,#reminder-options button {
+ display:block;width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere;
+ color:var(--ink);cursor:pointer;padding:12px 14px;border:1px solid transparent;border-radius:8px;background:none;
+}
+#reminder-list button:hover,#reminder-options button:hover {background:var(--nav-hover)}
+#reminder-list [aria-pressed=true] {background:var(--blue-soft);border-color:var(--blue)}
+#reminder-list button[aria-pressed=true] strong {color:var(--blue)}
+#reminder-list strong,#reminder-options strong,.reminder-excerpt {
+ display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:4px;
+ line-height:var(--line-body);font-weight:500;
+}
+.reminder-meta,#reminder-options span,.reminder-excerpt,#reminder-date {
+ font-size:var(--type-help);font-weight:400;line-height:var(--line-help);color:var(--muted);
+}
+.reminder-meta,#reminder-date {font-variant-numeric:tabular-nums}
+#task-reminders-dialog [data-kind=due],#reminder-remove,#reminder-length.over {color:var(--amber)}
+#reminder-preview {
+ display:flex;flex-direction:column;min-height:0;min-width:0;
+ padding:16px var(--pad) 12px;gap:10px;
+}
+#reminder-name,#reminder-subject {
+ margin:0;max-height:11dvh;overflow:auto;font-size:var(--type-card-title);
+ line-height:var(--line-heading);font-weight:500;scrollbar-gutter:stable;flex:none;
+}
+#reminder-date {margin:0;flex:none}
+#task-reminders-dialog pre {
+ color:var(--ink);font:inherit;font-size:var(--type-body);line-height:var(--line-body);
+ white-space:pre-wrap;overflow-wrap:anywhere;margin:0;
+ padding:10px 4px 12px 0;overflow:auto;overscroll-behavior:contain;user-select:text;
+ background:transparent;border:0;border-radius:0;scrollbar-gutter:stable;
+}
+#task-reminders-dialog #reminder-text {flex:1;min-height:0;max-height:none;border-top:1px solid var(--border)}
+#reminder-text mark {background:var(--blue-soft);color:var(--ink);text-decoration:underline;text-underline-offset:.18em}
+.reminder-actions {justify-content:flex-end}
+#reminder-edit,#reminder-back {margin-right:auto}
+.reminder-feedback,.reminder-time-caption,.reminder-note-caption {
+ justify-content:space-between;font-size:var(--type-help);line-height:var(--line-help);color:var(--muted);
+}
+.reminder-feedback {flex:none;max-height:15dvh;overflow:auto;padding:12px var(--pad)}
+#reminder-error {color:var(--red)}
+#reminder-check {margin-left:12px}
+#reminder-editor {position:relative;overflow:auto}
+#reminder-fields {gap:10px;padding:0 var(--pad)}
+#reminder-subject {margin-bottom:6px}
+#reminder-fields label {display:inline;color:var(--ink);margin:0}
+#reminder-time {flex:1;color-scheme:inherit}
+.reminder-quick {gap:8px}
+#reminder-note {flex:1;min-height:84px;max-height:none;resize:none;line-height:var(--line-body);padding:10px 14px}
+#reminder-prompt {
+ position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;justify-content:center;
+ align-items:center;gap:24px;padding:var(--pad);background:var(--subtle);
+}
+#reminder-question {font-size:var(--type-body);line-height:var(--line-body);max-width:30em;margin:0}
+#reminder-editor.comparing {
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+ grid-template-rows:minmax(0,1fr) auto auto;
+}
+.comparing #reminder-fields :is(.reminder-schedule,.reminder-time-caption,.reminder-note-caption,#reminder-subject) {display:none}
+.comparing #reminder-fields,#reminder-latest {
+ display:flex;flex-direction:column;min-height:0;min-width:0;padding:0 12px 0 var(--pad);
+ font-size:var(--type-label);line-height:var(--line-help);gap:10px;
+}
+#reminder-latest {padding:0 var(--pad) 0 12px}
+#reminder-latest-title {color:var(--amber)}
+#task-reminders-dialog .comparing :is(#reminder-note,#reminder-latest-text) {
+ flex:1;min-height:0;max-height:none;background:var(--subtle);border-radius:8px;
+ line-height:var(--line-body);padding:12px;border:1px solid var(--border);font-size:var(--type-body);
+}
+.comparing .reminder-feedback,.comparing .dialog-foot {grid-column:1/-1}
+#reminder-editor:has(#reminder-prompt:not([hidden]))>:not(#reminder-prompt) {visibility:hidden}
+#reminder-picker {gap:12px;padding:0 var(--pad)}
+#reminder-options {flex:1;min-height:0;padding:6px}
+#reminder-options button+button {border-top-color:var(--border)}
+#reminder-options span {display:block;margin-top:4px}
+#reminder-calendar-view {
+ flex:1;display:flex;flex-direction:column;min-height:0;min-width:0;
+}
+#reminder-calendar-options,.calendar-bar {
+ display:flex;align-items:center;gap:16px;flex:none;
+}
+#reminder-calendar-options {flex-wrap:wrap;padding:0 var(--pad) 12px;gap:0 28px}
+#reminder-calendar-view label {
+ display:flex;align-items:center;gap:10px;font-weight:400;cursor:pointer;
+ margin:0;min-height:44px;color:var(--ink);line-height:var(--line-help);
+}
+#reminder-calendar-view input[type=checkbox] {
+ width:1.1em;height:1.1em;min-height:18px;min-width:18px;flex:none;padding:0;accent-color:var(--blue);
+}
+.calendar-columns {
+ display:grid;grid-template-columns:42% minmax(0,1fr);grid-template-rows:minmax(0,1fr);
+ flex:1;min-height:0;border-block:1px solid var(--border);
+}
+.calendar-source,.calendar-output {display:flex;flex-direction:column;min-height:0;min-width:0}
+.calendar-source {background:var(--subtle);border-right:1px solid var(--border)}
+.calendar-bar {min-height:54px;gap:6px;padding:0 var(--pad)}
+.calendar-bar h3 {margin:0 auto 0 0;font-size:var(--type-label);line-height:var(--line-help);font-weight:600}
+#reminder-calendar-list,#reminder-calendar-preview {
+ overflow:auto;overscroll-behavior:contain;scroll-padding:6px;min-height:0;scrollbar-gutter:stable;
+}
+#reminder-calendar-list {padding:4px 8px 8px}
+#reminder-calendar-list label {
+ border-radius:8px;padding:12px 14px;margin-bottom:4px;border:1px solid transparent;align-items:flex-start;
+}
+#reminder-calendar-list label:hover {background:var(--nav-hover)}
+#reminder-calendar-list label:has(:checked) {background:var(--blue-soft);border-color:var(--blue)}
+#reminder-calendar-list label strong {
+ display:block;font-weight:500;line-height:var(--line-body);margin-top:4px;white-space:pre-wrap;
+}
+#reminder-calendar-list label:has(:checked) strong {color:var(--blue)}
+#reminder-calendar-preview {
+ flex:1;margin:0 4px 4px;padding:0 calc(var(--pad) - 4px) 12px;
+ font-size:var(--type-body);line-height:var(--line-body);color:var(--muted);
+}
+#reminder-calendar-preview article {padding-block:10px;color:var(--ink);white-space:pre-wrap}
+#reminder-calendar-preview article+article {border-top:1px solid var(--border)}
+#reminder-calendar-preview article strong {font-weight:500;font-size:var(--type-card-title)}
+#reminder-calendar-preview article p {font-size:var(--type-help);color:var(--muted);font-variant-numeric:tabular-nums}
+#reminder-calendar-preview article p span,#reminder-calendar-list .reminder-meta span {display:inline-block;white-space:nowrap}
+#reminder-calendar-preview article div {margin-top:8px}
+@media(max-height:700px),(max-width:1150px) {
+ #task-reminders-dialog {--pad:18px}
+ #task-reminders-dialog .dialog-head,#task-reminders-dialog .dialog-foot,.reminder-feedback {padding-block:6px}
+ .reminder-tools {padding-bottom:6px}
+ #task-reminders-dialog .reminder-filters button {padding-inline:6px}
+ #reminder-preview {padding-block:8px;gap:4px}
+ #reminder-fields {gap:4px}
+ #reminder-subject {margin:0;max-height:8dvh}
+ #reminder-name {max-height:10dvh}
+ .reminder-actions,.reminder-quick {gap:6px}
+ #reminder-calendar-options {padding-bottom:4px}
+ .calendar-bar {min-height:46px;gap:2px;padding-inline:12px}
+ #reminder-calendar-list label {padding:8px}
+}
+@media(max-width:840px) {
+ .reminder-schedule,.reminder-tools {flex-wrap:wrap}
+ #reminder-search,#reminder-time {flex-basis:100%}
+ #reminder-preview .reminder-actions {flex-wrap:wrap}
+}

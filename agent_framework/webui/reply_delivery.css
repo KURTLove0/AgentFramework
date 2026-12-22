@@ -1,0 +1,88 @@
+/* Personal reply marks share the existing conversation actions and directory. */
+.chat-answer-actions .reply-mark,.reply-mark-total {
+ display:inline-flex;align-items:center;gap:5px;
+}
+.chat-answer-actions .reply-mark[aria-pressed=true],.reply-mark-total {color:var(--blue)}
+.reply-mark-total svg,.reply-mark[aria-pressed=true] svg {fill:currentColor}
+.reply-mark-total svg {width:1em;height:1em}
+.chat-answer-actions .reply-mark[aria-disabled=true] {cursor:default}
+.reply-mark-review {flex:1 0 100%;display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:var(--type-help);color:var(--amber)}
+.chat-answer-actions .reply-mark-review button {color:var(--blue)}
+.task-chat-answer[id]:focus-visible {outline:2px solid var(--control-focus);outline-offset:3px}
+.turn-filters,#task-export-range,.reply-excerpt-choices {
+ display:flex;align-items:center;flex-wrap:wrap;gap:4px 16px;
+}
+.turn-filters,#task-export-range {justify-content:space-between}
+.turn-filters {margin-block:6px}
+.turn-filters #turn-count {margin:0}
+#turn-export-marked {margin-left:auto}
+#turn-export-marked:not([hidden]),#turn-marked,#task-export-excerpt,.reply-excerpt-choices button {
+ display:inline-flex;align-items:center;gap:6px;font-size:var(--type-label);line-height:var(--line-help);
+ min-height:44px;padding:6px 0;
+}
+#turn-marked {padding-inline:10px;border-radius:8px}
+#turn-marked[aria-pressed=true] {background:var(--blue-soft);color:var(--blue)}
+#task-export-excerpt svg {width:1em;height:1em;transform:rotate(-90deg)}
+#task-export-range {border-block:1px solid var(--border);margin-bottom:14px;font-size:var(--type-label)}
+#reply-excerpt-view {height:min(44rem,calc(100dvh - 40px))}
+#reply-excerpt-view .dialog-head h2 {font-size:var(--type-dialog);margin:0}
+#reply-excerpt-view .dialog-body>p {font-size:var(--type-label);line-height:var(--line-body);margin:0 0 14px}
+#reply-excerpt-view fieldset {padding:0;border:0;margin:0;min-width:0}
+#reply-excerpt-items {border-bottom:1px solid var(--border)}
+#reply-excerpt-view :is(.reply-excerpt-row,.reply-sources) {
+ display:flex;align-items:baseline;gap:12px;margin:0;min-height:44px;cursor:pointer;
+ padding:14px 12px;font-size:var(--type-label);line-height:var(--line-body);color:var(--ink);
+}
+#reply-excerpt-view .reply-excerpt-row {border-top:1px solid var(--border)}
+#reply-excerpt-view .reply-sources[hidden] {display:none}
+#reply-excerpt-view .reply-excerpt-row:hover {background:var(--nav-hover)}
+#reply-excerpt-view .reply-excerpt-row:has(:checked) {background:var(--blue-soft)}
+#reply-excerpt-view .reply-excerpt-row>span {min-width:0}
+#reply-excerpt-view .reply-excerpt-row .reply-mark-total {margin-left:14px;font-size:var(--type-help)}
+.reply-excerpt-summary {
+ display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+ overflow-wrap:anywhere;margin-top:4px;color:var(--muted);font-weight:400;
+}
+#reply-excerpt-view input {margin:0;cursor:inherit;width:max(18px,1.1rem);height:max(18px,1.1rem);align-self:flex-start;margin-top:.18em}
+#reply-excerpt-view :is(button,input,pre):focus-visible,.turn-filters button:focus-visible,#task-export-excerpt:focus-visible {
+ outline:2px solid var(--control-focus);outline-offset:2px;
+}
+#reply-excerpt-document #reply-excerpt-text {
+ background:var(--surface);border:1px solid var(--border);border-radius:8px;
+ padding:16px;margin:0;color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere;
+ font-family:var(--font);font-size:var(--type-body);line-height:var(--line-body);
+ max-height:none;overflow:visible;user-select:text;
+}
+#reply-excerpt-feedback {
+ padding:10px 24px;border-top:1px solid var(--border);background:var(--subtle);color:var(--muted);
+ flex:none;max-height:18dvh;overflow:auto;overflow-wrap:anywhere;font-size:var(--type-label);line-height:var(--line-body);
+}
+#reply-excerpt-error {display:block;color:var(--red)}
+#reply-excerpt-view [aria-busy=true] {cursor:wait}
+:is(#reply-excerpt-view,#reply-collection-view) .dialog-foot .toolbar {display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+:is(#reply-excerpt-view,#reply-collection-view) .dialog-foot {flex-wrap:wrap;gap:8px;justify-content:space-between}
+:is(#reply-excerpt-view,#reply-collection-view) .reading-panel.dialog-body {
+ background:var(--subtle);border-top:1px solid var(--border);min-width:0;padding:14px 20px;overflow:auto;
+}
+:is(#reply-excerpt-view,#reply-collection-view) .reading-panel label.reading-title-label {
+ display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px;
+ margin:0 auto 14px;max-width:52rem;width:100%;font-size:var(--type-label);color:var(--ink);
+}
+:is(#reply-excerpt-view,#reply-collection-view) .reading-title-label input {
+ margin:0;padding:8px 12px;min-width:0;min-height:44px;width:100%;height:auto;line-height:1.4;
+ font:inherit;color:var(--ink);cursor:text;border:1px solid var(--border-strong);border-radius:8px;background:var(--surface);
+}
+.reading-sheet {max-width:52rem;margin:auto;border:1px solid var(--border);box-shadow:0 2px 6px rgb(0 0 0 / 6%)}
+.reading-sheet:focus-visible {outline:2px solid var(--control-focus);outline-offset:2px}
+@media(max-height:650px) {
+ #reply-excerpt-view>.dialog-head,#reply-excerpt-view>.dialog-foot {padding-block:8px}
+ :is(#task-export-dialog,#reply-library-dialog) .reading-panel.dialog-body {padding-block:10px}
+ :is(#reply-excerpt-view,#reply-collection-view) .reading-panel label.reading-title-label {margin-bottom:10px}
+ :is(#reply-excerpt-view,#reply-collection-view) .reading-sheet .reading-paper {padding:16px 24px}
+ .reading-sheet .reading-paper header {padding:.4em 0}
+ .reading-sheet .reading-paper h1 {font-size:1.25em;margin-bottom:0}
+ .reading-sheet .reading-paper .reading-entry {padding:.5em 0}
+ .reading-sheet .reading-paper h2 {margin-bottom:.3em}
+ #task-export-dialog #reply-excerpt-view .dialog-foot .button {min-height:max(44px,1.95rem);padding-block:4px}
+ #reply-excerpt-feedback,#reply-collection-view #reply-collection-feedback {padding-block:6px}
+}

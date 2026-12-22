@@ -126,14 +126,22 @@ def mock_ontology(context,operational=False):
     return result
 
 
-def sources_current(library,access,asset,*,db=None):
-    """Check the frozen source versions; later versions do not replace evidence."""
+def frozen_sources(library,access,asset,*,db=None):
+    """Return the exact authorized versions already checked, or None if any are unavailable."""
     try:
         sources=asset['provenance']['sources']
         context=source_context(library,access,[s['ref'] for s in sources],db=db)
         expected={s['ref']:s['content_hash'] for s in sources}
-        return all(expected[s['ref']]==s['content_hash'] for s in context['sources'])
-    except (KeyError,ValueError,PolicyDenied):return False
+        if all(expected[s['ref']]==s['content_hash'] for s in context['sources']):
+            return context['sources']
+    except (KeyError,ValueError,PolicyDenied):
+        return None
+    return None
+
+
+def sources_current(library,access,asset,*,db=None):
+    """Later versions do not replace the sources of an existing ontology."""
+    return frozen_sources(library,access,asset,db=db) is not None
 
 
 def ontology_current(library,access,asset):

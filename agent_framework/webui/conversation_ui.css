@@ -3,9 +3,10 @@
 :root {--chat-reading-width:800px; --chat-message-gap:32px; --chat-user-surface:var(--blue-soft); --chat-surface:var(--surface)}
 
 /* The conversation owns the width; properties are an optional inspector. */
-.task-thread-panel {height:calc(100dvh - var(--topbar-height,76px) - 112px); min-height:max(480px,28rem); background:var(--chat-surface); max-height:none}
+.task-thread-panel {height:auto;min-height:max(480px,28rem,calc(100dvh - var(--topbar-height,76px) - 112px));background:var(--chat-surface);max-height:none}
 .task-thread-panel:has(>.notice) {height:auto}
 .task-thread-panel:has(>.notice)>.task-thread-layout {flex:none}
+.task-thread-panel:has(.task-cleanup-review) .task-thread-layout {height:auto}
 .task-thread-panel:has(>.notice) .task-message-list {flex:none;height:min(45dvh,480px);min-height:max(180px,8rem)}
 .task-thread-header {align-items:center; padding:20px 28px; gap:20px; background:var(--chat-surface)}
 .task-thread-identity {display:flex; align-items:center; gap:14px; min-width:0;flex:1 1 240px}
@@ -13,9 +14,9 @@
 .task-thread-agent-mark {display:grid; place-items:center; width:40px; height:40px; flex:none; border-radius:12px; color:var(--blue); background:var(--blue-soft)}
 .task-thread-agent-mark svg {width:22px; height:22px}
 .task-thread-header h2 {font-size:18px; font-weight:600; line-height:1.5; margin:6px 0 0; -webkit-line-clamp:2}
-.task-thread-meta {gap:10px 16px; font-size:13px}
+.task-thread-meta {gap:4px 16px; font-size:var(--type-help);overflow-wrap:anywhere}
 .task-thread-meta strong {color:var(--ink); font-weight:600}
-.task-thread-meta .chat-task-status {font-weight:400; font-size:12px}
+.task-thread-meta .chat-task-status {font-weight:400; font-size:var(--type-meta)}
 .task-thread-header-actions {display:flex; align-items:center; gap:8px; flex:none}
 .task-thread-header-actions .button {white-space:nowrap; font-size:var(--type-body); min-height:40px; box-shadow:none}
 .task-actions-menu {position:relative;flex:none}
@@ -29,40 +30,49 @@
 .task-actions-menu>div>.button:hover:not(:disabled) {background:var(--nav-hover)}
 .task-actions-menu>div>.button:focus-visible {outline-offset:-3px}
 .task-actions-menu>div>[aria-pressed=true] {color:var(--blue);background:var(--blue-soft)}
-.task-thread-layout {grid-template-columns:minmax(0,1fr)}
+.task-thread-layout {grid-template-columns:minmax(0,1fr);flex:1 0 auto}
 .task-thread-layout[data-properties-open=true] {grid-template-columns:minmax(0,1fr) 264px}
 .task-thread-properties[hidden] {display:none}
-.task-thread-properties {background:var(--chat-surface); padding:24px 20px}
-.task-thread-properties>h3 {font-size:14px; margin-bottom:16px}
-.task-thread-properties .fact {padding:10px 0; align-items:start}
+.task-thread-properties {background:var(--chat-surface);padding:20px 16px;font-size:var(--type-help);container-type:size;scroll-padding:10px}
+.task-thread-properties>h3 {font-size:var(--type-action);margin-bottom:16px}
+.task-thread-properties .fact {padding:6px 0;align-items:start;font-size:var(--type-help)}
 .task-thread-properties .fact:first-child {display:block; padding-top:0; padding-bottom:16px; border-bottom:1px solid var(--border); margin-bottom:8px}
-.task-thread-properties .fact:first-child dd {margin:8px 0 0; font-family:var(--mono); font-size:12px}
-.task-thread-properties .text-button {color:var(--blue)}
-.task-activity-heading {width:calc(100% - 56px); max-width:var(--chat-reading-width); align-self:center; padding:16px 0 0; gap:8px}
-.task-activity-heading h3 {font-size:16px; font-weight:600; color:var(--muted)}
-.task-activity-heading>span {font-size:12px; margin-left:auto}
-.task-message-list {padding:24px 28px 20px; scroll-padding:24px 0 56px}
+.task-thread-properties .fact:first-child dd {margin:8px 0 0; font-family:var(--mono); font-size:var(--type-meta)}
+.task-thread-properties .text-button {color:var(--blue);white-space:normal;text-align:left;max-width:100%}
+.task-thread-properties .text-button svg {flex:none}
+.task-thread-properties .task-property-section :is(h4,.text-button,p,summary) {font-size:var(--type-help);overflow-wrap:anywhere}
+@container (max-width:15em) {
+ .task-thread-properties .fact {grid-template-columns:1fr;gap:2px}
+}
+.task-activity-heading {width:calc(100% - 56px); max-width:var(--chat-reading-width); align-self:center; padding:8px 0 0; gap:4px 10px;flex-wrap:wrap}
+.task-activity-heading h3 {font-size:var(--type-body); font-weight:600; color:var(--ink)}
+.task-activity-heading>span {font-size:var(--type-meta)}
+.task-activity-heading .text-button {display:inline-flex;align-items:center;gap:6px;padding:4px 6px;min-height:40px;font-size:var(--type-help)}
+.task-activity-heading svg {width:1.1em;height:1.1em}
+.task-message-list {flex:1 0 0;min-height:max(190px,9rem);padding:16px 28px 12px;scroll-padding:16px 0;overscroll-behavior-y:auto}
 .task-chat-turn {max-width:var(--chat-reading-width); margin:0 auto var(--chat-message-gap)}
+.task-chat-turn:last-child,.task-chat-turn:last-child>.task-chat-message:last-child {margin-bottom:0}
+.task-chat-turn:focus-visible {outline:2px solid var(--control-focus);outline-offset:4px;border-radius:8px}
 .task-chat-message {gap:12px; margin-bottom:24px}
 .task-message-avatar {width:28px; flex-basis:28px; height:28px; border-radius:9px}
-.task-message-main>header {min-height:28px; font-size:13px; gap:10px}
+.task-message-main>header {min-height:28px; font-size:var(--type-help); gap:4px 10px;overflow-wrap:anywhere}
 .task-message-main time {margin-left:0; color:var(--muted)}
 .task-chat-message.is-user {max-width:85%; width:fit-content; margin-left:auto; margin-bottom:28px}
 .is-user .task-message-avatar {display:none}
 .is-user .task-message-main>header {justify-content:flex-end; margin-bottom:6px}
-.is-user .task-message-main>header strong {font-weight:400; color:var(--muted); font-size:12px}
+.is-user .task-message-main>header strong {font-weight:400; color:var(--muted); font-size:var(--type-meta)}
 #content .task-user-content {padding:12px 18px; margin:0; border-radius:16px 4px 16px 16px; background:var(--chat-user-surface); color:var(--ink); font-size:var(--type-reading); line-height:var(--line-reading); text-wrap:pretty}
 .is-assistant .task-message-avatar {margin-top:0}
 .is-assistant .task-message-main>header {margin-bottom:4px}
-.chat-round {font-size:12px}
+.chat-round {font-size:var(--type-meta)}
 .task-turn-progress {margin:0 0 14px; border:0; border-radius:8px; background:transparent; color:var(--muted)}
-.task-turn-progress>summary {min-height:36px; width:fit-content; max-width:100%; padding:4px 0; gap:8px; font-size:13px}
+.task-turn-progress>summary {min-height:36px; width:fit-content; max-width:100%; padding:4px 0; gap:8px; font-size:var(--type-help);flex-wrap:wrap}
 .task-turn-progress>summary:after {margin-left:4px; font-size:16px}
 .task-turn-progress[open]>summary {color:var(--ink)}
 .chat-process-count {font-size:12px}
 .chat-process-body {padding:0 12px 8px; margin:8px 0 12px; border-top:0; border-left:2px solid var(--border); background:transparent}
 .chat-process-body ol {margin-top:0}
-.chat-process-body li {padding:5px 0; font-size:13px; line-height:1.7}
+.chat-process-body li {padding:5px 0; font-size:var(--type-help); line-height:1.7}
 #content .task-chat-answer {font-size:var(--type-reading); line-height:var(--line-reading); max-inline-size:var(--reading-measure)}
 #content .task-chat-answer :is(p,li) {font-size:inherit; line-height:var(--line-reading)}
 #content .task-chat-answer h3 {font-size:1.375rem; line-height:1.5}
@@ -78,28 +88,44 @@
 .task-chat-answer a {text-decoration-thickness:1px;text-underline-offset:.2em}
 .task-chat-answer pre {background:var(--subtle); border-color:var(--border); border-radius:10px; font-size:var(--type-help)}
 .chat-answer-actions {gap:16px; margin-top:14px; border:0}
-.chat-answer-actions .text-button {font-size:12px; min-height:36px; color:var(--muted); opacity:1}
+.chat-answer-actions .text-button {font-size:var(--type-help); min-height:36px; color:var(--muted); opacity:1}
 .chat-answer-actions .text-button svg {width:14px; height:14px}
 .chat-question {background:var(--blue-soft); border-color:var(--border)}
 .chat-turn-error {background:var(--red-soft); border-color:var(--red)}
 .chat-question,.chat-turn-error {border-radius:12px}
-.task-chat-composer {width:calc(100% - 56px); max-width:var(--chat-reading-width); align-self:center; margin:4px 28px 20px; padding:14px 16px 12px; border:1px solid var(--control-border); border-radius:16px; background:var(--chat-surface); box-shadow:var(--control-shadow)}
+.task-chat-composer {display:flex;flex-direction:column;flex:none;min-height:0;width:calc(100% - 56px); max-width:var(--chat-reading-width); align-self:center; margin:6px 28px 16px; padding:10px 14px; border:1px solid var(--control-border); border-radius:16px; background:var(--chat-surface); box-shadow:var(--control-shadow)}
 .task-chat-composer:focus-within {border-color:var(--control-focus); box-shadow:0 0 0 3px var(--control-focus-ring)}
 .task-chat-composer:has([aria-invalid=true]) {border-color:var(--red)}
-.task-chat-composer {display:flex;flex-direction:column;flex-shrink:1;min-height:0}
 .task-chat-composer> :not(textarea) {flex:none}
 .task-chat-composer>textarea {flex:0 1 auto}
-.task-composer-label {display:block; font-size:13px; color:var(--muted); margin:0 0 8px}
+.task-composer-heading {display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px}
+.task-composer-label {display:block;font-size:var(--type-help);color:var(--muted);margin:0}
+#task-expand-input {font-size:var(--type-help);padding:0 6px;min-height:32px}
 .task-chat-composer textarea {min-height:56px; font-size:14px; line-height:1.7; padding:0; border-radius:0}
 #task-chat-form #task-chat-input,#flow-chat-form #flow-chat-message {padding:0; font-size:var(--type-reading); line-height:var(--line-reading); min-height:64px; max-height:180px; background:transparent; border-radius:0}
+#task-chat-form #task-chat-input {min-height:max(58px,3.6rem);max-height:clamp(max(86px,3.6rem),12dvh,160px)}
+#task-chat-form[data-expanded=true] #task-chat-input {max-height:min(52dvh,560px)}
+#task-chat-form #chat-draft-status p {font-size:var(--type-help);line-height:var(--line-help)}
+.task-chat-composer .task-message-recovery {font-size:var(--type-label);padding:12px 16px;background:var(--subtle)}
+.task-chat-composer .task-message-recovery[data-state=busy] {padding:6px 12px}
+.task-message-recovery[data-state=busy] :is(div[role=status],details:not([open])) {display:inline-block;margin-right:12px}
+.task-message-recovery[data-state=busy] [role=status] p {margin:0}
+.task-message-recovery[data-state=accepted] strong {color:var(--green)}
+.task-message-recovery summary {color:var(--blue);cursor:pointer;padding-block:6px}
+.task-message-recovery .task-message-original {border-left:3px solid var(--border);padding-left:12px}
+.task-message-recovery .task-message-original:focus-visible {outline:2px solid var(--control-focus);outline-offset:2px}
+.task-message-recovery :is(button,summary,.task-message-original) {scroll-margin-block:calc(var(--topbar-height,76px) + 8px) 12px}
+.task-chat-composer .task-message-recovery button {font-size:var(--type-action)}
 .task-composer-footer {margin-top:8px; gap:12px}
-.task-composer-footer>span {font-size:12px; line-height:1.6}
+.task-composer-footer>span {font-size:var(--type-help);line-height:1.6;overflow-wrap:anywhere}
 .task-composer-footer>.button {min-height:40px; min-width:76px; border-radius:10px; background:var(--action); color:var(--color-accent-ink); border-color:var(--action); box-shadow:none}
 .task-composer-footer>.button,.flow-chat-compose-actions .button {font-size:var(--type-body); height:max(var(--control-height),calc(1.5em + 18px)); box-sizing:border-box; padding-block:0}
 .task-composer-footer>.button:disabled {background:var(--subtle); border-color:var(--border); color:var(--muted); opacity:1}
 .task-composer-footer>.button:active:not(:disabled) {background:var(--action-hover)}
-.chat-latest-bar {position:relative; left:auto; bottom:auto; transform:none; flex:none; height:0; align-self:center}
-.chat-latest-bar button {position:relative; top:-52px; min-height:40px; font-size:13px; background:var(--chat-surface)}
+.task-activity-heading .chat-latest-bar {position:static;transform:none;margin-left:auto;flex:none}
+.task-activity-heading .chat-latest-bar button {box-shadow:none;background:transparent;border-radius:8px}
+.task-activity-heading .chat-latest-bar button:hover,.task-activity-heading .chat-latest-bar.has-updates button {background:var(--blue-soft)}
+.task-activity-heading .chat-latest-bar svg {transform:none}
 
 /* Workflow design uses the same message and composer language. */
 #flow-chat-dialog {width:min(1280px,calc(100vw - 32px)); max-width:none; height:min(880px,calc(100dvh - 32px)); max-height:calc(100dvh - 32px); padding:0; overflow:hidden; background:var(--chat-surface)}
@@ -230,7 +256,7 @@
  .flow-chat-compose-actions .button {min-height:44px; white-space:nowrap}
  .flow-chat-compose-actions .field-help {font-size:12px}
 }
-@media(max-height:540px) {.task-thread-panel {height:640px; min-height:max(640px,28rem)}}
+@media(max-height:540px) {.task-thread-panel {height:auto;min-height:max(640px,28rem)}}
 @media(prefers-reduced-motion:reduce) {.task-conversation-page *,.flow-chat-workspace * {scroll-behavior:auto; transition:none}}
 
 .task-thread-header {flex-wrap:wrap}

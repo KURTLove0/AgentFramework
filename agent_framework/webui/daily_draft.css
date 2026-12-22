@@ -1,0 +1,22 @@
+#daily-drafts {padding:16px 24px;min-width:0;overflow-wrap:anywhere}
+#daily-drafts h2 {font-size:var(--type-card-title);margin:0}
+#daily-drafts p {margin:4px 0;line-height:var(--line-body);font-size:var(--type-label)}
+#daily-drafts ul {margin:12px 0 0;padding:0;list-style:none}
+#daily-drafts li {display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;border-top:1px solid var(--border);padding:12px 0 4px}
+#daily-drafts li>div:first-child {min-width:0;flex:1 1 20rem}
+#daily-drafts strong {font-size:var(--type-body);font-weight:500}
+#daily-drafts time {color:var(--muted);font-size:var(--type-help);margin-inline-start:12px;display:inline-block}
+#daily-drafts .toolbar {flex-wrap:wrap;gap:8px 16px}
+#daily-drafts button,#daily-draft-warning button,#operations-dialog #daily-draft-keep {min-height:44px;white-space:normal;font-size:var(--type-label)}
+#operations-form:has(#daily-draft-status) .dialog-foot {align-items:center;flex-wrap:wrap;gap:8px 12px}
+#daily-draft-status {margin-right:auto;color:var(--muted);font-size:var(--type-help);line-height:var(--line-help)}
+#operations-dialog #daily-draft-problem {margin-right:auto;min-height:44px;color:var(--amber);font-size:var(--type-help)}
+#daily-draft-status:empty,#operations-form[data-merging] :is(#daily-draft-status,#daily-draft-problem,#daily-draft-keep) {display:none}
+#operations-form .daily-draft-resumed {color:var(--ink);margin:0 0 8px;font-size:var(--type-label)}
+.daily-draft-alert:not([hidden]) {display:flex;align-items:center;flex-wrap:wrap;gap:4px 16px;overflow-wrap:anywhere;color:var(--amber);font-size:var(--type-label);line-height:var(--line-body)}
+.daily-draft-alert>span {flex:1 1 16rem}
+#daily-draft-warning:not([hidden]) {padding:8px 16px;border-left:3px solid var(--amber);margin-bottom:12px;background:var(--subtle)}
+#daily-drafts :focus-visible,#daily-draft-warning:focus-visible {outline:2px solid var(--control-focus);outline-offset:2px}
+@media(max-height:700px) {
+ #operations-form:has(#daily-draft-status) .dialog-foot {padding-block:8px}
+}

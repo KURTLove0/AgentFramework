@@ -1,0 +1,53 @@
+.daily-plan-heading-actions {display:flex;align-items:center;flex-wrap:wrap;gap:4px 16px}
+#daily-progress-open {min-height:44px;margin:0}
+.daily-first-status {display:inline-flex;align-items:center;gap:8px;color:var(--muted);font-size:var(--type-help)}
+#daily-progress-dialog {
+ width:min(58rem,calc(100vw - 48px));max-width:1120px;
+ height:min(46rem,calc(100dvh - 48px));max-height:calc(100dvh - 32px);
+ overflow:hidden;padding:0;--progress-pad:24px
+}
+#daily-progress-dialog[open] {display:flex;flex-direction:column}
+#daily-progress-dialog :is(.dialog-head,.dialog-foot) {
+ display:flex;align-items:center;flex-wrap:nowrap;gap:14px;justify-content:flex-start;
+ padding:12px var(--progress-pad);margin:0
+}
+#daily-progress-dialog button {min-height:44px;margin:0;font-size:var(--type-label);line-height:1.45;white-space:nowrap}
+#daily-progress-dialog :is(small,#daily-progress-date) {font-size:var(--type-help);color:var(--muted);line-height:var(--line-help);font-variant-numeric:tabular-nums}
+#daily-progress-dialog #daily-progress-refresh {margin-left:auto}
+.daily-progress-tools {padding:14px var(--progress-pad) 10px;border-bottom:1px solid var(--border)}
+.daily-progress-search {display:flex;align-items:center;gap:12px}
+.daily-progress-search .filter-input {flex:1;min-width:0;min-height:44px}
+#daily-progress-dialog #daily-progress-query:focus-visible {outline:none}
+#daily-progress-dialog mark {background:var(--blue-soft);color:var(--blue);font-weight:600}
+#daily-progress-source {width:auto;max-width:36%;min-height:44px;font-size:var(--type-label);padding:6px 10px;border:1px solid var(--border-strong);border-radius:8px;background:var(--control-background);color:var(--ink)}
+#daily-progress-filters {margin:10px 0 0;gap:4px}
+#daily-progress-notice {color:var(--amber);font-size:var(--type-label);line-height:1.45;overflow:auto;max-height:18dvh;padding:8px var(--progress-pad)}
+#daily-progress-results {flex:1;min-height:0;overscroll-behavior:contain;overflow:auto;padding:0 var(--progress-pad)}
+#daily-progress-results ul {margin:0;padding:0;list-style:none}
+#daily-progress-results li {padding:14px 0 6px;overflow-wrap:anywhere}
+#daily-progress-results li+li {border-top:1px solid var(--border)}
+.progress-head,.progress-info {display:flex;align-items:center;gap:4px 16px;justify-content:space-between;line-height:var(--line-help);color:var(--muted);font-size:var(--type-help)}
+.progress-head>span:first-child {display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+.progress-head .pill {flex:none}
+.progress-info {flex-wrap:wrap}
+#daily-progress-results a {display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;color:var(--ink);font-size:var(--type-body);line-height:var(--line-body);text-decoration:none;scroll-margin:8px}
+#daily-progress-results a strong {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-weight:600}
+#daily-progress-results a svg {width:1.25em;height:1.25em;flex:none;color:var(--accent)}
+#daily-progress-results a:is(:hover,:focus) {color:var(--accent)}
+#daily-progress-results summary {min-height:44px;align-content:center;width:fit-content;font-size:var(--type-label);color:var(--accent);cursor:pointer}
+#daily-progress-results details div {border-left:2px solid var(--border-strong);padding:2px 16px;margin-bottom:12px}
+#daily-progress-results p {font-size:var(--type-label);margin:4px 0;color:var(--muted);line-height:var(--line-body)}
+#daily-progress-results p.progress-goal {font-size:var(--type-body);color:var(--ink);line-height:var(--line-reading);white-space:pre-wrap;max-height:32dvh;overflow:auto}
+#daily-progress-results .progress-empty {margin:32px 0;text-align:center}
+#daily-progress-dialog .dialog-foot {border-top:1px solid var(--border)}
+#daily-progress-pager:not([hidden]) {display:flex;gap:12px;align-items:center;margin-left:auto;white-space:nowrap}
+#daily-progress-dialog :focus-visible {outline:2px solid var(--control-focus);outline-offset:2px}
+#daily-progress-dialog #daily-progress-results:focus-visible {outline-offset:-2px}
+@media(max-height:720px),(max-width:1120px) {
+ #daily-progress-dialog {--progress-pad:16px;width:calc(100vw - 32px);height:calc(100dvh - 32px)}
+ #daily-progress-dialog :is(.dialog-head,.dialog-foot) {padding-block:8px;gap:10px}
+ .daily-progress-tools {padding-block:8px}
+ #daily-progress-filters {margin-top:6px;gap:2px}
+ #daily-progress-filters button {padding:4px 8px}
+ #daily-progress-results li {padding:8px 0 2px}
+}

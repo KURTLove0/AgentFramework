@@ -78,12 +78,91 @@ db.commit();db.close()`;
   let release,arrive;const gate=new Promise(r=>release=r),arrived=new Promise(r=>arrive=r);await page.route(recordURL,async route=>{const response=await route.fetch();arrive();await gate;await route.fulfill({response});},{times:1});await record().click();await arrived;await page.locator('#evaluation-record-close').click();await page.waitForFunction(()=>!$('#operations-dialog').open);await page.locator('[data-operation="policy-edit"]').click();await page.locator('#evaluation-threshold').fill('87');release();await settled();await delay(100);check('迟到的只读记录不覆盖后来打开的设置',await page.evaluate(()=>$('#operations-dialog').dataset.mode==='settings'&&$('#evaluation-threshold').value==='87'));await page.locator('#evaluation-threshold').fill('80');await page.locator('#operations-dialog .dialog-foot [data-close]').click();await page.waitForFunction(()=>!$('#operations-dialog').open);
   // Acknowledgements use real API mutations against the seeded disposable inbox.
   let writes=0;page.on('request',r=>{if(r.method()==='POST'&&r.url().includes('/acknowledge'))writes++;});
-  let ackRelease,ackArrive;const ackGate=new Promise(r=>ackRelease=r),ackArrived=new Promise(r=>ackArrive=r);await page.route('**/api/agent-alerts/alert-fixture-53/acknowledge',async route=>{const response=await route.fetch();ackArrive();await ackGate;await route.fulfill({response});},{times:1});
-  await page.locator('#acknowledge-alert-fixture-53').click();await ackArrived;await page.evaluate(()=>{render();$('#acknowledge-alert-fixture-53').click();});await settled();check('确认等待跨重绘可见并阻止重复提交',writes===1&&await page.locator('#acknowledge-alert-fixture-53').getAttribute('aria-busy')==='true');ackRelease();await page.waitForFunction(()=>evaluationAlertWrites.size===0&&!state.evaluationAlertList.pending);await settled();check('确认已阅实际保存且保留记录总数',await page.evaluate(()=>state.evaluationAlertList.data.counts.open===53&&state.evaluationAlertList.data.counts.acknowledged===1&&state.evaluationAlertList.data.counts.all===54)&&await page.locator('[data-alert-id="alert-fixture-53"]').count()===0);
+  // Before commit the row owns the busy state. A poll can remove that row
+  // after commit, before the POST receipt arrives. Exercise both states.
+  const arrivedAck=Promise.withResolvers(),commit=Promise.withResolvers();
+  const committed=Promise.withResolvers(),receipt=Promise.withResolvers();
+  await page.route('**/api/agent-alerts/alert-fixture-53/acknowledge',async route=>{
+    arrivedAck.resolve();await commit.promise;
+    const response=await route.fetch();
+    committed.resolve();await receipt.promise;
+    await route.fulfill({response});
+  },{times:1});
+  await page.locator('#acknowledge-alert-fixture-53').click();await arrivedAck.promise;
+  try{
+    await page.evaluate(()=>{render();$('#acknowledge-alert-fixture-53').click();});
+    await settled();
+    check('确认等待跨重绘可见并阻止重复提交',writes===1&&await page.locator('#acknowledge-alert-fixture-53').getAttribute('aria-busy')==='true');
+    commit.resolve();await committed.promise;
+    await page.evaluate(async()=>{await loadEvaluationAlerts({reusePending:false,background:true});render();});
+    await settled();
+    check('列表先于回执刷新时，已阅行移除且等待提示仍可见',
+      await first.count()===0&&await page.locator('[data-alert-operation="alert-fixture-53"][data-phase="pending"]').isVisible()&&writes===1);
+  }finally{commit.resolve();receipt.resolve();}
+  await page.waitForFunction(()=>evaluationAlertWrites.size===0&&!state.evaluationAlertList.pending);await settled();
+  check('确认已阅实际保存且保留记录总数',await page.evaluate(()=>state.evaluationAlertList.data.counts.open===53&&state.evaluationAlertList.data.counts.acknowledged===1&&state.evaluationAlertList.data.counts.all===54)&&await first.count()===0);
   await page.locator('#evaluation-alert-filter-acknowledged').click();await page.waitForFunction(()=>!state.evaluationAlertList.pending&&state.evaluationAlertList.data?.status==='acknowledged');await first.locator('[data-view-evaluation]').click();await reportReady();check('已确认提醒仍打开产生时的评测记录',await page.evaluate(()=>evaluationRecordState.origin==='alert'&&evaluationRecordState.report.id==='evaluation-fixture-53'));await close();
   await page.locator('#evaluation-history-search').fill('');await page.waitForFunction(()=>!state.evaluationHistory.pending&&state.evaluationHistory.data?.filtered_total===54);await page.locator('#evaluation-history-next').click();await page.waitForFunction(()=>!state.evaluationHistory.pending&&state.evaluationHistory.stack.length===1);check('历史翻页保留真实游标并聚焦可见标题',await page.evaluate(()=>state.evaluationHistory.data.reports.length===4&&document.activeElement.id==='evaluation-history-title'));
   await page.locator('#evaluation-alert-filter-open').click();await page.waitForFunction(()=>!state.evaluationAlertList.pending&&state.evaluationAlertList.data?.status==='open');
-  await page.route('**/api/agent-alerts?*',route=>route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'提醒目录暂时不可读'})}));await page.locator('#acknowledge-alert-fixture-52').click();await page.waitForFunction(()=>evaluationAlertWrites.size===0&&!!state.evaluationAlertList.error);check('确认后读取失败仍明确保留已确认的结果',await page.locator('.evaluation-alert-feedback').textContent().then(t=>t.includes('提醒已确认'))&&await page.locator('#evaluation-alert-retry').isVisible());await page.unroute('**/api/agent-alerts?*');const priorWrites=writes;await page.locator('#evaluation-alert-retry').click();await page.waitForFunction(()=>!state.evaluationAlertList.pending&&!state.evaluationAlertList.error);check('只读重试恢复剩余提醒且不再写入',writes===priorWrites&&await page.evaluate(()=>state.evaluationAlertList.data.counts.open===52&&state.evaluationAlertList.data.counts.acknowledged===2));
+  const alertsURL='**/api/agent-alerts?*';
+  const failList=route=>route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'提醒目录暂时不可读'})});
+  // Fail only the list read after the acknowledgement succeeds. A poll
+  // before the click must still be able to display the selected alert.
+  await page.route('**/api/agent-alerts/alert-fixture-52/acknowledge',async route=>{
+    const response=await route.fetch();
+    await page.route(alertsURL,failList);
+    await route.fulfill({response});
+  },{times:1});
+  await page.locator('#acknowledge-alert-fixture-52').click();
+  await page.waitForFunction(()=>evaluationAlertWrites.size===0&&!!state.evaluationAlertList.error);
+  check('确认后读取失败仍明确保留已确认的结果',await page.locator('.evaluation-alert-feedback').textContent().then(t=>t.includes('提醒已确认'))&&await page.locator('#evaluation-alert-retry').isVisible());
+  await page.unroute(alertsURL,failList);
+  const priorWrites=writes;
+  await page.locator('#evaluation-alert-retry').focus();
+  const preserved=await page.evaluate(async()=>{
+    const before=state.evaluationAlertList.request;
+    await loadOperations();render();
+    return state.evaluationAlertList.request===before&&!!state.evaluationAlertList.error&&document.activeElement.id==='evaluation-alert-retry';
+  });
+  check('后台同步保留失败提示、重试入口及键盘焦点',preserved);
+  await page.locator('#evaluation-alert-retry').click();
+  await page.waitForFunction(()=>!state.evaluationAlertList.pending&&!state.evaluationAlertList.error);
+  check('只读重试恢复剩余提醒且不再写入',writes===priorWrites&&await page.evaluate(()=>state.evaluationAlertList.data.counts.open===52&&state.evaluationAlertList.data.counts.acknowledged===2));
+  const historyURL='**/api/agent-evaluations?*',drop=route=>route.abort('failed');
+  const synced=()=>page.locator('#updated').innerText().then(text=>text.includes('已同步到本机'));
+  const rows=()=>page.evaluate(()=>({
+   history:Array.from(document.querySelectorAll('.evaluation-history-row'),e=>e.dataset.evaluationId),
+   alerts:Array.from(document.querySelectorAll('[data-alert-id]'),e=>e.dataset.alertId),
+   page:state.evaluationHistory.stack.length,filter:state.evaluationAlertList.status
+  }));
+  const beforeFailure=await rows();
+  await page.route(historyURL,drop);await page.route(alertsURL,drop);
+  await page.evaluate(()=>requestPageRefresh());
+  assert.deepEqual(await rows(),beforeFailure);
+  check('评测明细和提醒断线后保留原页与记录，分别给出中文提示',
+   beforeFailure.history.length===4&&beforeFailure.alerts.length>0&&
+   (await page.locator('.evaluation-history-error').innerText()).includes('无法连接本地服务')&&
+   (await page.locator('#evaluation-alert-rows').innerText()).includes('无法连接本地服务')&&!await synced());
+  await page.unroute(alertsURL,drop);await page.locator('#evaluation-alert-retry').click();
+  await page.waitForFunction(()=>!state.evaluationAlertList.pending&&!state.evaluationAlertList.error);
+  check('提醒已恢复时仍提示评测历史未同步',await page.locator('#evaluation-history-retry').isVisible()&&!await synced());
+  await page.unroute(historyURL,drop);await page.locator('#evaluation-history-retry').click();
+  await page.waitForFunction(()=>!state.evaluationHistory.pending&&!state.evaluationHistory.error);
+  assert.deepEqual(await rows(),beforeFailure);
+  check('同页重试完成后同步提示恢复，未重复确认提醒',await synced()&&writes===priorWrites);
+  await page.route('**/api/agent-alerts?*cursor=*',drop,{times:1});
+  await page.locator('#evaluation-alert-next').click();
+  await page.locator('#evaluation-alert-retry').waitFor();
+  check('提醒翻页失败不将上一页记录显示为下一页',!(await rows()).alerts.length);
+  await page.locator('#evaluation-alert-previous').click();
+  await page.waitForFunction(()=>!state.evaluationAlertList.pending&&!state.evaluationAlertList.error);
+  assert.deepEqual(await rows(),beforeFailure);
+  await page.route(alertsURL,failList);
+  await page.locator('#evaluation-alert-filter-all').click();
+  await page.waitForFunction(()=>!!state.evaluationAlertList.error);
+  await page.unroute(alertsURL,failList);
+  await page.evaluate(()=>requestPageRefresh());
+  check('手动刷新可以恢复提醒并保留原筛选',writes===priorWrites&&await page.evaluate(()=>!state.evaluationAlertList.error&&state.evaluationAlertList.data?.status==='all'));
   const additional=await page.evaluate(async agent=>{
    const simulated=(await api('/api/tasks',{goal:'真实离线计分验证',agent_id:agent.id,agent_revision:agent.revision,request_id:crypto.randomUUID(),clear_draft:false})).run.run_id;
    const cancelled=(await api('/api/runs',{goal:'真实取消计分验证',agent_id:agent.id,agent_revision:agent.revision,change_id:'evaluation-cancel-test',execution_mode:'direct',start:false,consent:true,mcp_consent:true})).run.run_id;await api('/api/runs/'+cancelled+'/cancel',{});return {simulated,cancelled};
@@ -94,6 +173,7 @@ db.commit();db.close()`;
   }
   check('浏览器无未捕获异常',errors.length===0);
   await fs.writeFile(path.join(output,'results.json'),JSON.stringify({passed:checks.length,checks,geometry,errors},null,2));
+  console.log(JSON.stringify({output,checks:checks.length,errors}));
  }finally{if(browser)await browser.close();if(server.exitCode===null){server.kill('SIGINT');await Promise.race([new Promise(r=>server.once('exit',r)),delay(3000)]);if(server.exitCode===null)server.kill('SIGKILL');}await fs.writeFile(path.join(output,'server.log'),serverLog);}
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

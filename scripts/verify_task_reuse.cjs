@@ -124,7 +124,7 @@ async function main() {
       const current=(await api('/api/agents?view=catalog')).agents.find(a=>a.id===auditAgent.id);
       await api('/api/agents/'+current.id+'/archive',{revision:current.revision,archived:true});
       const saved=await api('/api/task-draft');
-      await api('/api/task-draft',{revision:saved.revision,draft:{domain_pack_ref:'general-assistant@1.0.0',goal:'另一份独立任务草稿',change_id:'',agent_id:auditOther.id,planner:'mock',max_steps:24,max_wall_seconds:120,step:0}});
+      await api('/api/task-draft',{revision:saved.revision,draft:{domain_pack_ref:'general-assistant@1.0.0',goal:'另一份独立任务草稿',change_id:'',agent_id:auditOther.id,agent_revision:auditOther.revision,planner:'mock',max_steps:24,max_wall_seconds:120,step:0}});
       await refresh();
     });
     await openReuse();

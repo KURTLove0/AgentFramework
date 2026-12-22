@@ -13,6 +13,8 @@
     root.dataset.appearance = appearance;
     const select = document.getElementById('appearance-select');
     if (select) { select.value = appearance; if (typeof refreshFormControls === 'function') refreshFormControls(); }
+    const symbol = document.getElementById('appearance-icon');
+    if (symbol && typeof icon === 'function') symbol.innerHTML = icon({system: 'monitor', dark: 'moon', light: 'sun'}[appearance]);
   }
   applyTheme();
   systemTheme.addEventListener('change', applyTheme);
@@ -31,6 +33,54 @@
     let currentNavigation = null;
     let revealNavigation = false;
     let revealCurrentNavigation = false;
+    const hint = document.getElementById('navigation-hint');
+    let hinted = null, originalTitle = '';
+    function clearHint() {
+      if (!hinted) return;
+      if (hint.hidePopover && hint.matches(':popover-open')) hint.hidePopover();
+      hint.hidden = true;
+      if (originalTitle) hinted.title = originalTitle;
+      hinted = null;
+    }
+    function showHint(event) {
+      const link = event.target.closest('[data-nav], .sidebar-help, .brand');
+      if (!link || root.dataset.navCollapsed !== 'true' || hinted === link) return;
+      clearHint();
+      hinted = link;
+      originalTitle = link.getAttribute('title');
+      link.removeAttribute('title');
+      hint.textContent = link.getAttribute('aria-label');
+      hint.hidden = false;
+      hint.showPopover?.();
+      positionHint();
+    }
+    function positionHint() {
+      if (!hinted) return;
+      const box = hinted.getBoundingClientRect();
+      const region = navigation.getBoundingClientRect();
+      if (navigation.contains(hinted) && (box.top < region.top - 1 || box.bottom > region.bottom + 1)) {
+        clearHint(); return;
+      }
+      hint.style.left = sidebar.getBoundingClientRect().right + 8 + 'px';
+      hint.style.top = Math.max(8, Math.min(innerHeight - hint.offsetHeight - 8,
+        box.top + (box.height - hint.offsetHeight) / 2)) + 'px';
+    }
+    sidebar.addEventListener('pointerover', showHint);
+    sidebar.addEventListener('focusin', showHint);
+    new MutationObserver(() => {
+      if (!hinted) return;
+      hint.textContent = hinted.getAttribute('aria-label');
+      originalTitle = hinted.title || originalTitle;
+      hinted.removeAttribute('title');
+      positionHint();
+    }).observe(navigation, {subtree: true, attributes: true, attributeFilter: ['aria-label']});
+    sidebar.addEventListener('pointerout', event => {
+      if (hinted && !hinted.contains(event.relatedTarget)) clearHint();
+    });
+    sidebar.addEventListener('focusout', clearHint);
+    sidebar.addEventListener('click', clearHint);
+    window.addEventListener('resize', clearHint);
+    document.addEventListener('keydown', event => { if (event.key === 'Escape') clearHint(); });
 
     // Scroll only the navigation region: choosing a route must not move the page
     // or take focus from a search result, editor, or restored reading position.
@@ -51,7 +101,9 @@
         // Compare with the whole frame so the controls' own height cannot keep
         // them visible after the window grows large enough to fit every link.
         const overflowing = navigation.scrollHeight > navigationFrame.clientHeight + 1;
+        const moveFocus = !overflowing && scrollControls.includes(document.activeElement);
         scrollControls.forEach(button => { button.hidden = !overflowing; });
+        if (moveFocus) navigation.querySelector('[aria-current="page"]')?.focus({preventScroll: true});
         if (revealNavigation) {
           revealNavigationItem(!revealCurrentNavigation && navigation.contains(document.activeElement)
             ? document.activeElement : navigation.querySelector('[aria-current="page"]'));
@@ -72,8 +124,21 @@
       if (button.getAttribute('aria-disabled') === 'true') return;
       navigation.scrollBy({top: (button.dataset.navScroll === 'up' ? -1 : 1) * Math.max(40, navigation.clientHeight - 48), behavior: 'instant'});
     }));
-    navigation.addEventListener('scroll', () => scheduleNavigation(), {passive: true});
+    navigation.addEventListener('scroll', () => {
+      positionHint();
+      scheduleNavigation();
+    }, {passive: true});
     navigation.addEventListener('focusin', event => revealNavigationItem(event.target));
+    navigation.addEventListener('keydown', event => {
+      if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+      if (!['ArrowDown','ArrowUp','Home','End'].includes(event.key)) return;
+      const links = [...navigation.querySelectorAll('[data-nav]')];
+      const index = links.indexOf(event.target);
+      if (index < 0) return;
+      event.preventDefault();
+      const next = {Home: 0, End: links.length - 1, ArrowDown: index + 1, ArrowUp: index - 1};
+      links[next[event.key]]?.focus({preventScroll: true});
+    });
     const navigationResize = new ResizeObserver(() => scheduleNavigation(true));
     [navigationFrame, navigation, ...navigation.children].forEach(element => navigationResize.observe(element));
     new MutationObserver(() => {
@@ -88,6 +153,7 @@
     dismiss.setAttribute('aria-label', '关闭导航'); dismiss.innerHTML = '<span data-icon="close"></span>';
     sidebar.prepend(dismiss);
     function updateNavigation(returnFocus = false) {
+      clearHint();
       const mobile = compactViewport.matches;
       root.dataset.navCollapsed = String(!mobile && collapsed);
       root.dataset.navOpen = String(mobile && mobileOpen);
@@ -114,6 +180,16 @@
     sidebar.addEventListener('click', event => {
       if (compactViewport.matches && event.target.closest('a, [data-action="help"]')) closeNavigation();
     });
+    // A keyboard shortcut bypasses the click handler above. Release the
+    // inert page before the dialog records its return focus.
+    sidebar.addEventListener('keydown', event => {
+      if (!mobileOpen || event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
+          state.composing || document.querySelector('dialog[open]')) return;
+      const search = (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k';
+      const guide = event.key === '?' && !event.altKey && !event.ctrlKey && !event.metaKey && !event.repeat;
+      if (search || guide) closeNavigation();
+    });
+    window.addEventListener('hashchange', () => { if (mobileOpen) closeNavigation(); });
     document.addEventListener('keydown', event => {
       if (!compactViewport.matches || !mobileOpen || document.querySelector('dialog[open]')) return;
       if (event.key === 'Escape') { event.preventDefault(); closeNavigation(); }

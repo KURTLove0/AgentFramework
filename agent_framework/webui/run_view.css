@@ -1,15 +1,78 @@
-.runtime-detail .detail-head{align-items:flex-start}
-.runtime-detail .detail-title{min-width:0}
-.runtime-detail h2{overflow-wrap:anywhere}
-.run-runtime-label{margin:0 0 8px;font-size:13px;font-weight:600;color:var(--muted)}
-.run-summary-meta{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-top:16px;color:var(--muted);font-size:13px}
-.runtime-detail .detail-grid{margin-top:24px}
-.runtime-detail .detail-aside{font-size:14px}
-.runtime-detail .detail-aside summary{font-weight:600;cursor:pointer;min-height:44px;padding:12px 0}
-.run-more-records{border-top:1px solid var(--border);padding-top:8px}
-.run-more-records .toolbar{display:flex;align-items:flex-start;flex-direction:column;gap:0;padding-bottom:8px}
-.run-more-records button{min-height:44px;text-align:left}
-.run-configuration{border-top:1px solid var(--border)}
+/* Standalone run. Keep the task and the selected record in one reading column. */
+#content .runtime-detail {
+ container:run-page / inline-size;
+ margin-top:0;
+ overflow-wrap:anywhere;
+ --record-gap:clamp(16px,2vw,28px);
+}
+#content .runtime-detail:focus {outline:none}
+#content .runtime-detail:focus-visible .agent-back-link {text-decoration:underline;text-underline-offset:.3em}
+#content .runtime-detail :is(a,summary,button,[tabindex]) {scroll-margin-block:12px}
+#content .runtime-detail :is(a,summary,button) {max-width:100%;min-height:44px;white-space:normal}
+#content .runtime-detail :is(summary,button,a,.pill) {font-size:var(--type-label);line-height:var(--line-body)}
+#content .runtime-detail summary {cursor:pointer}
+#content .runtime-detail :is(.button,.tab) {font-size:var(--type-action)}
+#content .runtime-detail .pill {font-size:var(--type-help);white-space:normal}
+#content .run-detail-tools {display:flex;align-items:center;gap:4px 20px;flex-wrap:wrap;margin-bottom:12px}
+#content .run-detail-tools .agent-back-link {margin:0 auto 0 0}
+#content .run-detail-tools details {min-width:0}
+#content .run-detail-tools details[open] {flex:1 1 100%;padding:4px 18px 12px;border-radius:12px;border:1px solid var(--border);background:var(--surface)}
+#content .run-detail-tools summary {color:var(--muted);padding-block:10px}
+#content .run-detail-tools :is(summary:hover,details[open] summary) {color:var(--blue)}
+#content .run-detail-tools .facts {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,23rem),1fr));gap:8px 28px;padding-block:12px;border-top:1px solid var(--border)}
+#content .run-detail-tools .fact {font-size:var(--type-label);grid-template-columns:6em minmax(0,1fr)}
+#content .run-detail-tools .mono {font-size:var(--type-help)}
+#content .run-detail-tools .aside-downloads {display:flex;flex-wrap:wrap;gap:4px 24px}
+#content .runtime-detail .detail-head {display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding:20px var(--record-gap)}
+#content .runtime-detail .run-summary-meta {display:flex;align-items:center;flex:1 1 100%;flex-wrap:wrap;gap:6px 16px;color:var(--muted);font-size:var(--type-help);line-height:var(--line-help)}
+#content .runtime-detail .detail-title {flex:1 1 26rem;min-width:0}
+#content .runtime-detail .detail-title h2 {max-width:100%;margin:0;font-size:var(--type-section);line-height:var(--line-heading);font-weight:600}
+#content .runtime-detail .detail-controls {justify-content:flex-start;max-width:100%;flex-wrap:wrap}
+#content .runtime-detail .run-requirement summary {padding-block:10px;color:var(--blue);width:fit-content}
+#content .run-requirement:not([open]) summary span:last-child,#content .run-requirement[open] summary span:first-child {display:none}
+#content .runtime-detail .detail-head:has(.run-requirement[open]) .detail-title {flex-basis:100%}
+#content #run-full-goal {padding:12px 16px;white-space:pre-wrap;max-height:32vh;overflow:auto;background:var(--subtle);border-radius:10px;font-size:var(--type-body);line-height:var(--line-reading)}
+#content .runtime-detail .run-permission-notice {margin:0 var(--record-gap) 20px;align-items:center;justify-content:space-between;gap:10px 20px;padding:14px 18px;font-size:var(--type-body);line-height:var(--line-body)}
+#content .runtime-detail .run-permission-notice p {font-size:var(--type-label);margin:2px 0 0}
+#content .runtime-detail .run-permission-notice .toolbar {display:flex;flex-wrap:wrap;min-width:0}
+#content .runtime-detail .tabs {align-items:stretch;flex-wrap:wrap;overflow:visible;gap:4px 10px;padding:8px var(--record-gap);border-block:1px solid var(--border)}
+#content .runtime-detail .tab {min-width:0;display:inline-flex;align-items:center;justify-content:center;gap:8px;line-height:1.5;padding:8px 14px}
+#content .runtime-detail .tab span {font-size:var(--type-help);font-variant-numeric:tabular-nums}
+#content .runtime-detail .tab-content {padding:var(--record-gap);min-height:0}
+#content .runtime-detail .tab-content:focus-visible {outline-offset:-5px}
+#content .runtime-detail :is(.runtime-process-heading,.report-head,.mini-heading,.check-row,.action-card summary) {flex-wrap:wrap;gap:8px 16px}
+#content .runtime-detail .runtime-process-heading {margin-bottom:14px;align-items:center}
+#content .runtime-detail .runtime-process-heading>div {display:flex;gap:6px 14px;flex-wrap:wrap;align-items:baseline}
+#content .runtime-detail :is(.runtime-process-heading,.mini-heading,.report-head) h3 {font-size:var(--type-card-title);font-weight:500;line-height:1.5;margin:0}
+#content .runtime-detail :is(.runtime-process-heading p,.runtime-live,.runtime-entry-head time,.aside-note,.field-help,.action-card small,.mono,.check-row small,.process-record-link,.mini-heading small) {font-size:var(--type-help);line-height:var(--line-help)}
+#content .runtime-detail .runtime-entry {padding-bottom:16px}
+#content .runtime-detail .runtime-entry-content {padding:0}
+#content .runtime-detail .runtime-entry-mark {margin-top:6px}
+#content .runtime-detail .runtime-entry-head {gap:4px 12px}
+#content .runtime-detail :is(.runtime-entry-head strong,.run-action-label,.report-section h3) {font-size:var(--type-action);line-height:var(--line-body);font-weight:500}
+#content .runtime-detail .runtime-entry-text {margin-top:4px;font-size:var(--type-body);line-height:1.75}
+#content .runtime-detail :is(.runtime-waiting,.runtime-empty,.check-row,.report-limits) {font-size:var(--type-label);line-height:var(--line-body)}
+#content .runtime-detail .action-card {padding:12px 0}
+#content .runtime-detail .action-card summary {justify-content:flex-start}
+#content .runtime-detail .action-card summary::before {content:"";width:8px;height:8px;border-right:1.5px solid var(--muted);border-bottom:1.5px solid var(--muted);transform:rotate(-45deg);margin-left:3px}
+#content .runtime-detail .action-card[open] summary::before {transform:rotate(45deg)}
+#content .runtime-detail .run-action-label {min-width:0;flex:1;display:flex;align-items:baseline;gap:2px 12px;flex-wrap:wrap}
+#content .runtime-detail .run-action-label .mono {min-width:0;overflow-wrap:anywhere;color:var(--muted)}
+#content .runtime-detail .check-row>div {min-width:0;flex:1}
+#content .runtime-detail :is(.action-card,.evidence-card) pre {max-height:50vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:var(--type-help);line-height:var(--line-help)}
+#content .runtime-detail .run-report-download {display:flex;gap:8px 20px;align-items:center;flex-wrap:wrap;margin:0 0 12px}
+#content .runtime-detail .run-report-download a {margin-left:auto;display:inline-flex;align-items:center;gap:8px;color:var(--blue)}
+#content .runtime-detail .run-report-download svg {width:18px;height:18px}
+#content .runtime-detail :is(.report-section,.report-section p,.report-section blockquote,.answer-sources blockquote) {font-size:var(--type-body);line-height:var(--line-reading);white-space:pre-wrap;overflow-wrap:anywhere}
+#content .runtime-detail :is(.task-deliverable,.knowledge-answer,.report-section p) {max-width:var(--reading-measure)}
+@container run-page (max-width:43rem) {
+ #content .runtime-detail .tabs {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ #content .runtime-detail .detail-head {gap:8px}
+ #content .runtime-detail .run-summary-meta time {flex-basis:100%}
+ #content .runtime-detail .detail-controls .button {flex:1 1 auto}
+ #content .runtime-detail .run-action-label {display:grid}
+ #content .runtime-detail .run-action-label .mono {white-space:normal}
+}
 .runtime-process-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:24px}
 .runtime-process-heading h3{margin:0 0 8px;font-size:17px}
 .runtime-process-heading p{margin:0;color:var(--muted);font-size:13px;line-height:1.7}

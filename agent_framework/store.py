@@ -80,6 +80,31 @@ class Store:
                     tenant TEXT, workspace TEXT, principal TEXT, revision INTEGER NOT NULL,
                     data TEXT NOT NULL, updated REAL NOT NULL,
                     PRIMARY KEY(tenant, workspace, principal));
+                CREATE TABLE IF NOT EXISTS prompt_templates (
+                    tenant TEXT NOT NULL, workspace TEXT NOT NULL, principal TEXT NOT NULL,
+                    id TEXT NOT NULL, revision INTEGER NOT NULL, updated_at REAL NOT NULL,
+                    title TEXT, body TEXT, CHECK ((title IS NULL) = (body IS NULL)),
+                    PRIMARY KEY(tenant, workspace, principal, id));
+                CREATE UNIQUE INDEX IF NOT EXISTS prompt_template_titles
+                    ON prompt_templates(tenant, workspace, principal, title)
+                    WHERE title IS NOT NULL;
+                CREATE TABLE IF NOT EXISTS reply_lists (
+                    tenant TEXT NOT NULL, workspace TEXT NOT NULL, principal TEXT NOT NULL,
+                    id TEXT NOT NULL, revision INTEGER NOT NULL, updated_at REAL NOT NULL,
+                    title TEXT, items TEXT, CHECK ((title IS NULL) = (items IS NULL)),
+                    PRIMARY KEY(tenant, workspace, principal, id));
+                CREATE UNIQUE INDEX IF NOT EXISTS reply_list_titles
+                    ON reply_lists(tenant, workspace, principal, title)
+                    WHERE title IS NOT NULL;
+                CREATE TABLE IF NOT EXISTS reply_list_history (
+                    tenant TEXT NOT NULL, workspace TEXT NOT NULL, principal TEXT NOT NULL,
+                    id TEXT NOT NULL, revision INTEGER NOT NULL, updated_at REAL NOT NULL,
+                    title TEXT NOT NULL, items TEXT NOT NULL,
+                    restored_version INTEGER, request_id TEXT, request_hash TEXT,
+                    PRIMARY KEY(tenant, workspace, principal, id, revision),
+                    UNIQUE(tenant, workspace, principal, request_id),
+                    CHECK ((request_id IS NULL) = (restored_version IS NULL)
+                       AND (request_id IS NULL) = (request_hash IS NULL)));
                 CREATE TABLE IF NOT EXISTS run_cancellations (
                     tenant_id TEXT, run_id TEXT, generation INTEGER NOT NULL,
                     requested_at REAL NOT NULL, updated_at REAL NOT NULL, requested_by TEXT, source TEXT,
@@ -348,6 +373,9 @@ class Store:
                 archive(db,updated)
                 from .agent_evaluation import record
                 record(db,updated)
+                if updated['status'] == 'SUCCEEDED':
+                    from .reply_inbox import receive
+                    receive(db, updated)
         state["version"] = updated["version"]
 
     def actions(self, state, *, db=None):

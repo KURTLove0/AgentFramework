@@ -1,4 +1,5 @@
 """Versioned business workspaces. Deletion is reversible and never rewrites runs."""
+from contextlib import nullcontext
 import json
 import time
 from uuid import uuid4
@@ -64,22 +65,27 @@ class WorkspaceRegistry:
         if row['deleted'] and not include_deleted:raise WorkspaceDeleted(self.tenant, identity)
         return self._row(row)
 
-    def save(self, data, identity=None):
+    def save(self, data, identity=None, *, db=None):
         from .agents import text
         if not isinstance(data,dict) or set(data)!={'name','business','scenario','description','revision'}:raise ValueError('工作空间字段不完整或含未知字段')
         body={k:text(data[k],'工作空间'+k,n,empty=k=='description') for k,n in [('name',80),('business',120),('scenario',200),('description',1000)]}
         revision=data['revision']
         if type(revision) is not int or revision<0:raise ValueError('工作空间版本无效')
-        if identity is None:
+        creating=identity is None
+        if creating:
             if revision!=0:raise ConfigConflict('新工作空间版本应为 0')
             identity='workspace-'+uuid4().hex[:16];project='project-'+uuid4().hex[:16]
         else:
-            old=self.get(identity);project=old['project_id']
-        now=time.time()
-        with self.store.transaction() as db:
+            identifier(identity)
+        with self.store.transaction() if db is None else nullcontext(db) as db:
             row=db.execute('SELECT * FROM workspaces WHERE tenant=? AND id=?',(self.tenant,identity)).fetchone()
+            if not creating:
+                if not row:raise KeyError('workspace unavailable')
+                if row['deleted']:raise WorkspaceDeleted(self.tenant,identity)
+                project=row['project']
             if (row['revision'] if row else 0)!=revision or (row and row['deleted']):raise ConfigConflict('工作空间已更新，请重新加载')
             if db.execute('SELECT 1 FROM workspaces WHERE tenant=? AND deleted=0 AND id!=? AND json_extract(data,\'$.name\')=?',(self.tenant,identity,body['name'])).fetchone():raise ValueError('已有同名工作空间')
+            now=time.time()
             db.execute('INSERT OR REPLACE INTO workspaces VALUES(?,?,?,?,?,0,?,?)',(self.tenant,identity,revision+1,canonical(body),project,row['created'] if row else now,now))
             return self._row(db.execute('SELECT * FROM workspaces WHERE tenant=? AND id=?',(self.tenant,identity)).fetchone())
 

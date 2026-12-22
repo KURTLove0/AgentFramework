@@ -90,9 +90,12 @@ async function main() {
     await page.locator('#domain-dialog .dialog-foot [data-close]').click();await page.locator('#confirm-submit').click();await closed();await page.evaluate(async()=>{await loadDomainCatalog();render();});await settled();
     await control(created.id,'edit').click();await page.locator('#domain-description').fill('请求失败后继续保留的用途');
     await page.route('**/api/agent-domains/'+created.id,route=>route.request().method()==='POST'?route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'暂时无法保存，请稍后再试。'})}):route.continue());
-    await page.locator('#domain-save').click();await page.waitForFunction(()=>!state.domainEditorSaving&&!$('#domain-error').hidden);
-    check('保存失败恢复可编辑表单并保留用户内容',await page.evaluate(()=>$('#domain-description').value==='请求失败后继续保留的用途'&&!$('#domain-description').disabled&&!$('#domain-save').disabled&&document.activeElement.id==='domain-error'));
-    await page.unroute('**/api/agent-domains/'+created.id);await page.locator('#domain-save').click();await closed();
+    await page.locator('#domain-save').click();await page.waitForFunction(()=>!state.domainEditorSaving&&!$('#domain-recovery').hidden);
+    check('保存失败恢复可编辑表单并保留用户内容',await page.evaluate(()=>$('#domain-description').value==='请求失败后继续保留的用途'&&!$('#domain-description').disabled&&!$('#domain-save').disabled&&document.activeElement.id==='domain-recovery'&&$('#domain-save').textContent==='核对保存结果'));
+    await page.unroute('**/api/agent-domains/'+created.id);await page.locator('#domain-save').click();
+    await page.waitForFunction(()=>!state.domainEditorSaving&&$('#domain-save').textContent==='重试原保存');
+    check('服务错误后先只读核对，未收到原提交才允许同号重试',await page.evaluate(()=>$('#domain-dialog').open&&$('#domain-recovery').textContent.includes('暂未查到')));
+    await page.locator('#domain-save').click();await closed();
     check('明确重试完成实际更新',await page.evaluate(id=>state.domainCatalog.find(d=>d.id===id).revision===3&&state.domainCatalog.find(d=>d.id===id).description==='请求失败后继续保留的用途',created.id));
     let saveRelease,saveSeen,savePosts=0;const saveGate=new Promise(r=>saveRelease=r),saveStarted=new Promise(r=>saveSeen=r);
     await page.route('**/api/agent-domains/'+created.id,async route=>{if(route.request().method()!=='POST')return route.continue();savePosts++;const response=await route.fetch();saveSeen();await saveGate;await route.fulfill({response});});
@@ -110,15 +113,31 @@ async function main() {
     olderRelease();await page.waitForFunction(()=>!$('#confirm-dialog').open);await page.unroute('**/api/agent-domains/'+created.id+'/archive');await settled();
     check('迟到旧响应不覆盖更高版本或留下过时归档结果',await page.evaluate(id=>state.domainCatalog.find(d=>d.id===id).revision===6&&!state.domainCatalog.find(d=>d.id===id).archived&&state.domainFeedback?.id!==id,created.id));
     // A canceled confirmation may be reused while its already-accepted request is pending.
-    let release,seen,posts=0;const gate=new Promise(r=>release=r),started=new Promise(r=>seen=r);
-    await page.route('**/api/agent-domains/'+first.id+'/archive',async route=>{posts++;const response=await route.fetch();seen();await gate;await route.fulfill({response});});
+    // Split submission from receipt. A real background read can already
+    // see a committed archive and correctly remove it from the active list.
+    let release,seen,submit,committed,posts=0;
+    const gate=new Promise(r=>release=r),started=new Promise(r=>seen=r);
+    const accept=new Promise(r=>submit=r),saved=new Promise(r=>committed=r);
+    await page.route('**/api/agent-domains/'+first.id+'/archive',async route=>{
+      posts++;seen();await accept;
+      const response=await route.fetch();
+      committed(response.status());await gate;await route.fulfill({response});
+    });
     await control(first.id,'archive').click();await settled();
     const confirm=await page.locator('#confirm-dialog').evaluate(d=>({height:d.getBoundingClientRect().height,footer:d.querySelector('.dialog-foot').getBoundingClientRect().bottom,overflow:d.scrollHeight-d.clientHeight,name:d.querySelector('.domain-archive-name').textContent}));
     check('长名称归档确认完整可读且操作保持可见',confirm.name===first.name&&confirm.height<=736&&confirm.footer<=768&&confirm.overflow<=2);await page.screenshot({path:path.join(output,'archive-confirm.png')});
     await page.locator('#confirm-submit').click();await started;await page.locator('#confirm-dialog [data-close]').first().click();await page.waitForFunction(()=>!$('#confirm-dialog').open);await page.evaluate(()=>render());await settled();
     check('关闭确认并重绘后同一领域仍显示操作等待',await control(first.id,'archive').isDisabled()&&await control(first.id,'archive').getAttribute('aria-busy')==='true');
+    submit();assert.equal(await saved,200);
+    await page.evaluate(()=>requestPageRefresh());await waitDirectory();
+    check('归档已落库时刷新可用目录，不保留过期的可用记录',await row(first.id).count()===0&&
+      await page.evaluate(id=>state.domainCatalog.find(d=>d.id===id)?.archived,first.id));
+    await page.locator('#domain-status-archived').click();
+    check('回执抵达前已归档目录也阻止重复恢复',await control(first.id,'archive').innerText()==='恢复'&&
+      await control(first.id,'archive').isDisabled()&&await control(first.id,'archive').getAttribute('aria-busy')==='true'&&posts===1);
+    await page.locator('#domain-status-active').click();
     await control(second.id,'edit').click();await page.locator('#domain-description').fill('新编辑不受之前操作影响');await page.locator('#domain-dialog .dialog-foot [data-close]').click();
-    release();await page.waitForFunction(id=>state.domainCatalog.find(d=>d.id===id).archived,first.id);await settled();await page.unroute('**/api/agent-domains/'+first.id+'/archive');
+    release();await page.waitForFunction(id=>state.domainFeedback?.id===id&&!domainArchivePending.has(domainArchiveKey(id)),first.id);await settled();await page.unroute('**/api/agent-domains/'+first.id+'/archive');
     check('归档迟到响应不关闭后来打开的放弃确认',await page.evaluate(()=>$('#confirm-dialog').open&&$('#confirm-title').textContent.includes('放弃领域')&&$('#domain-dialog').open&&$('#domain-description').value==='新编辑不受之前操作影响'&&!$('#confirm-submit').disabled)&&posts===1);
     await page.locator('#confirm-submit').click();await closed();await page.locator('[data-domain-locate]').click();
     check('归档后的关联智能体仍保留原领域版本',await page.evaluate(async({id,agentId})=>{const saved=await api('/api/agents/'+agentId);return saved.processing_domain.id===id&&saved.processing_domain.revision===1;},{id:first.id,agentId:agent.id}));
@@ -128,7 +147,9 @@ async function main() {
     check('更新领域创建新版本且保持已有引用版本',await page.evaluate(async({id,agentId})=>{const current=state.domainCatalog.find(d=>d.id===id),saved=await api('/api/agents/'+agentId);return current.revision===4&&saved.processing_domain.revision===1;},{id:first.id,agentId:agent.id}));
     await control(first.id,'use').click();await page.waitForFunction(()=>$('#agent-dialog').open&&!state.agentOpening&&!state.agentModelLoading&&state.agentProcessingDomain?.revision===4);await settled();
     check('从领域创建智能体采用最新已保存版本',await page.evaluate(id=>state.agentProcessingDomain.id===id&&state.agentSelectedDomain===id&&$('#agent-domain-version').textContent.includes('v4'),first.id));
-    await page.locator('#agent-name').fill('领域往返保留的智能体名称');await page.locator('[data-manage-domains]').click();await waitDirectory();
+    await page.locator('#agent-name').fill('领域往返保留的智能体名称');await page.locator('[data-manage-domains]').click();
+    // The directory is already mounted behind the editor while its catalog is loading.
+    await page.locator('#agent-dialog').waitFor({state:'hidden'});await waitDirectory();
     check('管理领域保留未保存的智能体配置',await page.evaluate(()=>!!domainManagementSession()&&!$('#agent-dialog').open&&$('#agent-name').value==='领域往返保留的智能体名称'));
     await control(second.id,'use').click();await page.waitForFunction(()=>$('#agent-dialog').open&&!state.domainManagementReturning);await settled();
     check('选用并返回保留智能体输入且切换领域',await page.evaluate(id=>state.agentProcessingDomain.id===id&&$('#agent-name').value==='领域往返保留的智能体名称'&&!state.domainManagementReturn,second.id));

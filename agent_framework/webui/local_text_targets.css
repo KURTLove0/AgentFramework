@@ -1,0 +1,12 @@
+/* Keep the import entry adjacent to the source editor's existing actions. */
+#task-goal-import,#task-chat-import,#queue-edit-import,#asset-content-import {
+ font-size:var(--type-help);line-height:var(--line-help);min-height:32px;padding:0 6px;
+}
+.task-goal-heading {flex-wrap:wrap;gap:4px 8px}
+#task-goal-prompts,#queue-edit-count {margin-inline-start:auto}
+#create-form:has(#task-goal:read-only) #task-goal-import,
+#task-chat-form:has(#task-message-status[data-state=busy]) #task-chat-import,
+#asset-content-import[hidden] {display:none}
+.asset-content-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#asset-form .asset-content-heading label {margin:0}
+#asset-editor-content #asset-content {margin-top:0}

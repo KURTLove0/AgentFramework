@@ -489,7 +489,7 @@ class Runtime:
     def execute_model_task(self,state,lease):
         """No model-authored plan/decide/review calls for ordinary tasks."""
         from .model_execution import MockExecution,SCHEMA
-        from .structured import validate
+        from .structured import TEXT, validate
         if not isinstance(self.planner,LLMPlanner) and self._domain_mock:self.planner=MockExecution()
         if state['status']=='CREATED' and not state['steps']:
             state['deadline']=time.time()+state['task']['budget']['max_wall_seconds']
@@ -497,7 +497,18 @@ class Runtime:
         self.checkpoint(state,lease,'execution.started',{'runtime':state['snapshot']['planner_ref']})
         if not self.charge(state,lease):return self.store.result(state['tenant_id'],state['run_id'])
         try:
-            output=self.cognize(state,lease,'execute');validate(output,SCHEMA)
+            output=self.cognize(state,lease,'execute')
+            # A 16k follow-up fits the input contract but its offline echo
+            # can exceed the separate 12k result limit. Only abbreviate that
+            # built-in echo. Keep the full goal, history and model outputs.
+            if self._domain_mock and type(self.planner) is MockExecution:
+                report=output.get('result')
+                goal=state['task']['goal']
+                if report and len(report['content'])>TEXT['maxLength'] and goal in report['content']:
+                    keep=TEXT['maxLength']//3
+                    brief=goal[:keep]+'\n\n［离线预览省略中间部分，完整要求见原消息。］\n\n'+goal[-keep:]
+                    report['content']=report['content'].replace(goal,brief,1)
+            validate(output,SCHEMA)
             if (output['kind']=='result')!=(output['result'] is not None):raise ModelError('inconsistent_execution_result')
         except Exception as exc:
             self.cognition_failed(state,lease,exc)

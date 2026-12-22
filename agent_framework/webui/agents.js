@@ -128,7 +128,7 @@ function restoreAgentInstructionReading(saved){
 function agentDetailEditAction(agent,label,section,button=false){return agent.archived?'':`<button id="agent-detail-edit-${section}-${esc(agent.id)}" type="button" class="${button?'button secondary':'text-button'}" data-edit-agent="${esc(agent.id)}" data-agent-edit-section="${section}">${label}</button>`;}
 function agentDetailPanel(agent,tab){
  const definition=agent.definition;
- if(tab==='instructions')return `<section class="agent-detail-section"><div class="agent-section-heading"><div><h2>工作指令</h2><p>智能体在执行任务时遵循的工作要求。</p></div>${agentDetailEditAction(agent,'编辑指令','runtime')}</div><div class="agent-instructions-content" data-reading-key="${esc(JSON.stringify([state.meta?.tenant,state.meta?.principal,state.workspaceId,agent.id,agent.revision]))}">${esc(agent.prompt||'尚未配置工作指令')}</div></section>`;
+ if(tab==='instructions')return `<section class="agent-detail-section"><div class="agent-section-heading"><div><h2>工作指令</h2><p>智能体在执行任务时遵循的工作要求。</p></div><div class="agent-instruction-actions"><button type="button" class="text-button" id="agent-instruction-history" data-instruction-open="${esc(agent.id)}" aria-haspopup="dialog">指令历史</button>${agentDetailEditAction(agent,'编辑指令','runtime')}</div></div><div class="agent-instructions-content" data-reading-key="${esc(JSON.stringify([state.meta?.tenant,state.meta?.principal,state.workspaceId,agent.id,agent.revision]))}">${esc(agent.prompt||'尚未配置工作指令')}</div></section>`;
  if(tab==='skills'){
   const packages=(agent.skill_summaries||agent.skill_packages||[]).filter(s=>s.enabled),legacy=(agent.skills||[]).filter(s=>s.enabled);
   return `<section class="agent-detail-section"><div class="agent-section-heading"><div><h2>工作技能</h2><p>额外技能固定到发布版本，供任务按需使用。</p></div>${packages.length||legacy.length?agentDetailEditAction(agent,'配置技能','skills'):''}</div>${packages.length||legacy.length?`<div class="agent-detail-skills">${packages.map(s=>`<article><span class="agent-skill-icon">${icon('puzzle')}</span><div><h3>${esc(s.package?.name||s.skill_id)}</h3><p>固定发布版本 v${s.version}</p><p>${esc(s.package?.metadata?.description||'')}</p><details class="agent-skill-description"><summary>查看技能说明</summary><div>${esc(s.package?.body||'尚无补充说明')}</div></details></div></article>`).join('')}${legacy.map(s=>`<article><span class="agent-skill-icon">${icon('puzzle')}</span><div><h3>${esc(s.name)}</h3><p>兼容内联方法</p><details><summary>查看方法</summary><p>${esc(s.instructions)}</p></details></div></article>`).join('')}</div>`:`<div class="agent-tab-empty">${icon('puzzle')}<h3>尚未添加额外技能</h3><p>已保留${esc(agentDomainLabel(agent))}的内置方法。需要时可在配置中绑定已发布的技能。</p>${agentDetailEditAction(agent,'添加技能','skills',true)}</div>`}</section>`;
@@ -170,7 +170,6 @@ function initAgentFormLayout(){
   const guidance=document.createElement('p');guidance.id='agent-next-guidance';guidance.className='agent-next-guidance';guidance.setAttribute('role','status');guidance.setAttribute('aria-live','polite');previous.after(guidance);
   for(const panel of Object.values(panels)){const notes=document.createElement('div');notes.className='agent-editor-notes';panel.append(notes);}
   if(typeof MutationObserver!=='undefined'){const observer=new MutationObserver(scheduleAgentConfigurationRefresh);observer.observe($('#agent-skills'),{childList:true,subtree:true});observer.observe($('#agent-legacy-skills'),{childList:true,subtree:true});}
-  $('#agent-prompt').setAttribute('aria-describedby','agent-prompt-guidance');promptHelp.id='agent-prompt-guidance';
   const mcpDetails=document.createElement('details');mcpDetails.className='agent-extension agent-legacy-mcps';const mcpSummary=document.createElement('summary');mcpSummary.textContent='历史 MCP 配置与迁移';mcpDetails.append(mcpSummary);mcps.before(mcpDetails);mcpDetails.append(mcps);
   const stateLine=document.createElement('p');stateLine.id='agent-form-state';stateLine.className='agent-form-state';stateLine.setAttribute('role','status');stateLine.setAttribute('aria-live','polite');
   nav.before(stateLine);
@@ -280,11 +279,51 @@ function refreshAgentSkillContext(){
  if(container.innerHTML!==markup)container.innerHTML=markup;
  const add=$('[data-action="add-agent-skill"]');if(add){add.disabled=!!state.agentSaving||!choices.length||bindings.length+legacy.length>=8;add.title=!choices.length?'请先管理并发布 Skill':bindings.length+legacy.length>=8?'最多绑定 8 个 Skill（含兼容方法）':'选择并固定一个发布版本';}
 }
+function agentReviewText(field,title){
+ const value=$('#agent-'+field).value,characters=Array.from(value);
+ const long=characters.length>130||value.split('\n').length>4;
+ const compact=long?value.replace(/\s+/g,' ').trim():value;
+ const preview=long?Array.from(compact).slice(0,100).join(''):value;
+ const excerpt=preview.length<compact.length?preview+'…':preview;
+ const edit=(value.trim()?'修改':'填写')+(field==='prompt'?'指令':'用途');
+ return `<section class="agent-review-copy">
+  <div><h4>${title}</h4><button type="button" class="text-button" data-agent-review-field="agent-${field}">${edit}</button></div>
+  ${long?`<details id="agent-review-${field}">
+   <summary><span>查看${title}全文（${characters.length} 字）</span><span>收起${title}</span>${icon('chevron')}</summary>
+   <p>${esc(value)}</p>
+  </details>`:''}
+  <p>${value.trim()?esc(excerpt):'尚未填写'}</p>
+ </section>`;
+}
+let agentReviewSnapshot=null;
 function refreshAgentReviewSummary(steps){
  const container=$('#agent-review-summary');if(!container)return;
+ if(state.agentConfigSection!=='advanced')return;
  const missing=steps.filter(step=>step.issues.length||step.busy),runtime=$('#agent-runtime').value,definition=serializeRoleDefinition();
- const markup=`<h3>确认智能体配置</h3><p>${missing.length?'还有 '+missing.length+' 项设置需要补齐。':'配置已就绪，保存后可用于新任务。'}</p><dl class="facts">${fact('智能体',$('#agent-name').value.trim()||'尚未命名')}${fact('处理领域',agentEditorDomainLabel())}${state.agentProcessingDomain?fact('领域版本','v'+state.agentProcessingDomain.revision):''}${state.agentProcessingDomain?fact('领域用途',state.agentProcessingDomain.description||'未填写'):''}${state.agentProcessingDomain?fact('工作方式',domainWorkMethod(state.agentProcessingDomain)||'尚未填写'):''}${fact('执行配置',state.roleDefinition.domain_pack_ref==='general-assistant@1.0.0'?'自定义工作指令':agentExecutionLabels[state.roleDefinition.domain_pack_ref]||'历史配置')}${fact('岗位角色',$('#agent-role').value)}${fact('职责与标准',definition.responsibilities.length+' 项职责 · '+definition.standard_refs.length+' 项标准')}${fact('执行方式',runtime==='mock'?'模拟运行时':runtimeLabel(runtime))}${fact('模型',runtime==='mock'?'内置规划器':$('#agent-model').value||'尚未选择',runtime!=='mock')}${fact('额外技能',(state.agentSkillBindings||[]).filter(binding=>binding.enabled).length+' 项启用')}</dl>${missing.length?`<div class="toolbar">${missing.map(step=>`<button type="button" class="button secondary" data-agent-review-step="${step.id}">${esc(step.label)}：${step.busy?'读取中':'去补齐'}</button>`).join('')}</div>`:''}<details class="agent-instruction-preview"><summary>工作指令</summary><p>${esc($('#agent-prompt').value)}</p></details><p class="field-help">创建后可在新任务中选择此智能体。任务授权会在执行时单独确认。</p>`;
- if(container.innerHTML!==markup)container.innerHTML=markup;
+ const markup=`<h3>确认智能体配置</h3>
+  <p>${missing.length?'还有 '+missing.length+' 项设置需要补齐。':'配置已就绪，保存后可用于新任务。'}</p>
+  ${missing.length?`<div class="toolbar">${missing.map(step=>`<button type="button" class="button secondary" data-agent-review-step="${step.id}">${esc(step.label)}：${step.busy?'读取中':'去补齐'}</button>`).join('')}</div>`:''}
+  ${$('#agent-description').value.trim()?agentReviewText('description','用途描述'):''}
+  ${agentReviewText('prompt','工作指令')}
+  <dl class="facts">
+   ${fact('智能体',$('#agent-name').value.trim()||'尚未命名')}
+   ${fact('处理领域',agentEditorDomainLabel())}
+   ${state.agentProcessingDomain?fact('领域版本','v'+state.agentProcessingDomain.revision):''}
+   ${state.agentProcessingDomain?fact('领域用途',state.agentProcessingDomain.description||'未填写'):''}
+   ${state.agentProcessingDomain?fact('工作方式',domainWorkMethod(state.agentProcessingDomain)||'尚未填写'):''}
+   ${fact('执行配置',state.roleDefinition.domain_pack_ref==='general-assistant@1.0.0'?'自定义工作指令':agentExecutionLabels[state.roleDefinition.domain_pack_ref]||'历史配置')}
+   ${fact('岗位角色',$('#agent-role').value)}
+   ${fact('职责与标准',definition.responsibilities.length+' 项职责 · '+definition.standard_refs.length+' 项标准')}
+   ${fact('执行方式',runtime==='mock'?'模拟运行时':runtimeLabel(runtime))}
+   ${fact('模型',runtime==='mock'?'内置规划器':$('#agent-model').value||'尚未选择',runtime!=='mock')}
+   ${fact('额外技能',(state.agentSkillBindings||[]).filter(binding=>binding.enabled).length+' 项启用')}
+  </dl>
+  <p class="field-help">保存后可在新任务中选择此智能体。任务授权会在执行时单独确认。</p>`;
+ const session=state.agentEditorSession,sameSession=agentReviewSnapshot?.session===session;
+ if(sameSession&&agentReviewSnapshot.markup===markup)return;
+ const expanded=sameSession?$$('details[open]',container).map(item=>item.id):[];
+ container.innerHTML=markup;agentReviewSnapshot={session,markup};
+ for(const id of expanded){const detail=document.getElementById(id);if(detail)detail.open=true;}
 }
 function showAgentConfigurationIssue(issue){
  state.agentAttemptedSections||=new Set();state.agentAttemptedSections.add(issue.section);clearAgentFormErrors();showAgentFormError(issue.message,issue.fields,issue.source);refreshAgentConfiguration();
@@ -444,42 +483,82 @@ function beginAgentManagementOpening(kind){
  for(const {link} of links){link.setAttribute('aria-busy','true');link.textContent=kind==='skills'?'正在打开 Skills…':'正在打开领域管理…';}
  return request;
 }
-$('#agent-dialog').addEventListener('close',()=>{if(!$('#agent-dialog').open){finishAgentManagementOpening();const saved=state.agentDialogReturn;state.agentDialogReturn=null;if(typeof restoreTaskDialogReturn==='function')restoreTaskDialogReturn(saved,$('#agent-dialog'));}});
+$('#agent-dialog').addEventListener('close',()=>{
+ if($('#agent-dialog').open)return;
+ agentReviewSnapshot=null;$('#agent-review-summary')?.replaceChildren();
+ finishAgentManagementOpening();const saved=state.agentDialogReturn;state.agentDialogReturn=null;
+ if(saved?.attribute==='data-daily-agent'&&saved.scope===taskDialogReturnScope()&&!$('dialog[open]')){
+  render();
+  if(saved.dailyAgentId){startDailyTemplate(saved.dailyAgentId);return;}
+ }
+ if(saved?.attribute==='data-workbench-entry'&&saved.scope===taskDialogReturnScope()&&!document.querySelector('dialog[open]'))render();
+ if(typeof restoreTaskDialogReturn==='function')restoreTaskDialogReturn(saved,$('#agent-dialog'));
+});
 window.addEventListener('pagehide',()=>finishAgentManagementOpening());
 window.addEventListener('hashchange',()=>{if(agentManagementOpening&&!agentManagementOpeningCurrent(agentManagementOpening))finishAgentManagementOpening();});
-async function openAgent(identity=null,clone=false,provider=null,section='identity',draftRecord=null,returnTarget=undefined){
+async function openAgent(identity=null,clone=false,provider=null,section='identity',draftRecord=null,returnTarget=undefined,exampleKey=null,instruction=null){
   if(state.domainManagementReturn){toast('已保留一份智能体配置，请先完成该配置。');await useManagedDomain();return;}
   if(state.agentOpening||state.agentSaving||state.agentSaveReviewLoading||state.agentDomainSaving)return;if(typeof agentDraftBlocksOpen==='function'&&agentDraftBlocksOpen(draftRecord))return;finishAgentManagementOpening();if(typeof cancelAgentTemplateChange==='function')cancelAgentTemplateChange();state.agentOpening=true;state.agentEditorSession=(state.agentEditorSession||0)+1;state.agentModelRequest=(state.agentModelRequest||0)+1;state.agentModelLoading=false;state.agentEditing=!!identity;if(identity&&state.agentSavedNotice?.id===identity)state.agentSavedNotice=null;
   if(returnTarget===undefined)returnTarget=typeof captureTaskDialogReturn==='function'?captureTaskDialogReturn():null;
-  const request={scope:agentSaveContext(),hash:location.hash,args:[identity,clone,provider,section,draftRecord,returnTarget],returnTarget,presented:false};agentOpeningRequest=request;
+  const request={scope:agentSaveContext(),hash:location.hash,args:[identity,clone,provider,section,draftRecord,returnTarget,exampleKey,instruction],returnTarget,presented:false};agentOpeningRequest=request;
   request.timer=setTimeout(()=>showAgentOpening(request),180);
   try{
     const data=await readAgentOpening(request,identity,draftRecord);if(!data||!agentOpeningCurrent(request))return;
+    if(instruction&&!instruction.fromRun&&(data.profile.archived||data.profile.revision!==instruction.current.revision||data.profile.prompt!==instruction.current.prompt)){
+      cancelAgentOpening(false);
+      openInstructionHistory(false,'配置已变化，未带入旧指令。请重新核对。');
+      return;
+    }
     initAgentFormLayout();
     state.runtimeConfig=data.runtime;state.roleCatalog=data.catalog;state.agentDomains=data.domains;
     const profile=data.profile,baseDefinition=data.definition;
+    const example=exampleKey&&!identity&&!clone&&!draftRecord&&baseDefinition.domain_pack_ref==='general-assistant@1.0.0'
+      ?agentExamples.find(item=>item.key===exampleKey):null;
     state.agentProcessingDomain=profile?.processing_domain||null;state.agentSelectedDomain=profile?.processing_domain?.id||'';state.agentRoleDrafts={};
     const form=$('#agent-form');form.reset();state.agentSaveAttempt=null;state.agentSaveRecovery=null;renderAgentSaveRecovery();state.agentAttemptedSections=new Set();state.agentReviewVisited=false;clearAgentFormErrors();state.agentConfigScroll={};state.agentConfigSection=null;selectAgentConfigSection('identity');form.dataset.id=clone?'':identity||'';form.dataset.revision=String(clone?0:profile?.revision||0);
-    await initRoleEditor(baseDefinition);if(!agentOpeningCurrent(request))return;$('#agent-domain-create-fields').hidden=true;$('#agent-domain-create-fields').disabled=true;$('#agent-domain-new').setAttribute('aria-expanded','false');
+    await initRoleEditor(baseDefinition);if(!agentOpeningCurrent(request))return;quickDomainStatus();$('#agent-domain-create-fields').hidden=true;$('#agent-domain-create-fields').disabled=true;$('#agent-domain-new').setAttribute('aria-expanded','false');
     state.agentSuggestedRole=profile?null:'通用任务助手';$('#agent-execution-mode').hidden=baseDefinition.domain_pack_ref==='general-assistant@1.0.0';if(!profile)$('#agent-role').value=state.agentSuggestedRole;
     $('#agent-dialog-title').textContent=clone?'复制智能体':identity?'编辑智能体':'创建智能体';state.agentSaveLabel=clone?'创建副本':identity?'保存修改':'创建智能体';$('#agent-save').textContent=state.agentSaveLabel;
-    $('#agent-name').value=(profile?.name||'')+(clone?' · 副本':'');updateRolePreview();$('#agent-description').value=profile?.description||'';
+    $('#agent-name').value=instruction?.fromRun?runAgentSuggestedName(instruction.previous):(profile?.name||example?.name||'')+(clone?' · 副本':'');updateRolePreview();$('#agent-description').value=profile?.description||example?.description||'';
     $('#agent-runtime').value=profile?.runtime||provider||state.runtimeConfig.settings.default_runtime;
-    $('#agent-prompt').value=profile?.prompt||agentDefaultPrompt(baseDefinition.domain_pack_ref);state.agentSuggestedPrompt=profile?null:$('#agent-prompt').value;if(typeof updateAgentExperience==='function')updateAgentExperience();
+    $('#agent-prompt').value=profile?.prompt||example?.prompt||agentDefaultPrompt(baseDefinition.domain_pack_ref);state.agentSuggestedPrompt=profile||example?null:$('#agent-prompt').value;if(typeof updateAgentExperience==='function')updateAgentExperience();
     const options=profile?.options||state.runtimeConfig.settings.profiles[$('#agent-runtime').value]||{};
     $('#agent-timeout').value=options.timeout||60;$('#agent-attempts').value=options.max_attempts||2;$('#agent-effort').innerHTML=`<option>${esc(options.reasoning_effort||'medium')}</option>`;
     await initAgentSkills(profile,data.skills);if(!agentOpeningCurrent(request))return;$('#agent-mcps').innerHTML=(profile?.mcp_servers||[]).map(mcpRow).join('');$('#agent-form-error').hidden=true;
     state.agentDirty=false;
-    $('#agent-form-state').textContent=identity&&!clone?'正在编辑配置 v'+profile.revision+' · 保存后生成新版本':'新建配置 · 保存后可用于任务';
+    $('#agent-form-state').textContent=identity&&!clone?'正在编辑配置 v'+profile.revision+' · 保存后生成新版本':example?'已填入示例 · 可在「模型与指令」中修改':'新建配置 · 保存后可用于任务';
     if(typeof initializeAgentDraft==='function')initializeAgentDraft(draftRecord);if(draftRecord)applyAgentDraft(draftRecord);
     state.agentDialogReturn=request.returnTarget;request.presented=true;clearTimeout(request.timer);if($('#agent-opening-dialog').open)$('#agent-opening-dialog').close();
-    if(!$('#agent-dialog').open)$('#agent-dialog').showModal();selectAgentConfigSection(section,section!=='identity');if(state.agentConfigSection==='identity')$('#agent-name').focus({preventScroll:true});await loadAgentModels(false,profile?.model||state.runtimeConfig.settings.profiles[$('#agent-runtime').value]?.model||'',true);
+    if(!$('#agent-dialog').open)$('#agent-dialog').showModal();selectAgentConfigSection(section,section!=='identity');if(state.agentConfigSection==='identity')$('#agent-name').focus({preventScroll:true});
+    if(instruction){
+      const prompt=$('#agent-prompt');
+      state.agentSuggestedPrompt=null;
+      prompt.value=instruction.previous.prompt;
+      prompt.dispatchEvent(new Event('input',{bubbles:true}));
+      $('#agent-form-state').textContent='已带入 v'+instruction.previous.revision+' 的工作指令 · 尚未保存';
+      if(instruction.fromRun){
+        $('#agent-dialog-title').textContent='用历史指令新建智能体';
+        $('#agent-name').select();
+      }else{prompt.focus();prompt.scrollIntoView({block:'nearest',behavior:'instant'});}
+    }
+    await loadAgentModels(false,profile?.model||state.runtimeConfig.settings.profiles[$('#agent-runtime').value]?.model||'',true);
   }catch(e){if(agentOpeningCurrent(request)){clearTimeout(request.timer);showAgentOpening(request,e.message);}}
   finally{clearTimeout(request.timer);if(agentOpeningRequest===request){state.agentOpening=false;if(request.presented||!agentOpeningCurrent(request)){agentOpeningRequest=null;if($('#agent-opening-dialog').open)$('#agent-opening-dialog').close();}agentSetSaveAvailability();}}
 }
 const csv=value=>value.split(',').map(s=>s.trim()).filter(Boolean);
 function serializeSkills(){return structuredClone(state.agentLegacySkills||[]);}
 function serializeMcps(){return $$('#agent-mcps .mcp-row').map(row=>({name:$('[data-field="name"]',row).value,transport:$('[data-field="transport"]',row).value,command:$('[data-field="command"]',row).value,args:JSON.parse($('[data-field="args"]',row).value||'[]'),url:$('[data-field="url"]',row).value,env_vars:csv($('[data-field="env_vars"]',row).value),bearer_env:$('[data-field="bearer_env"]',row).value,tools:csv($('[data-field="tools"]',row).value),enabled:$('[data-field="enabled"]',row).checked}));}
+function finishAgentEditor(profile){
+ const target=state.agentDialogReturn;
+ if(target?.attribute==='data-daily-agent'){
+  target.dailyAgentId=profile.id;
+  state.operationsRequest=(state.operationsRequest||0)+1;
+  state.agentSavedFocus=null;
+ }
+ $('#agent-dialog').close();
+ if(target?.attribute!=='data-daily-agent')navigate('agents',profile.id);
+ state.fingerprint='';render();
+}
 function focusSavedAgent(){
  const identity=state.agentSavedFocus;if(!identity||state.view!=='agents')return;if(state.agentSavedWorkspace!==state.workspaceId){state.agentSavedFocus=null;return;}
  const target=document.getElementById('agent-saved-use-'+identity)||document.getElementById('agent-new-task-'+identity)||document.getElementById('agent-card-'+identity);if(!target)return;
@@ -542,7 +621,7 @@ async function resolveAgentSave(choice){
  const latest=state.agentSaveRecovery?.latest,form=$('#agent-form');
  if(choice==='reset'){if(latest||!state.agentSaveAttempt?.rejected)return;state.agentSaveAttempt=null;state.agentSaveRecovery=null;state.agentDirty=true;clearAgentFormErrors();if(typeof persistAgentDraft==='function')persistAgentDraft();renderAgentSaveRecovery();agentSetSaveAvailability();$('#agent-save')?.focus?.({preventScroll:true});return;}
  if(!latest||!['use','keep','copy'].includes(choice))return;
- if(choice==='use'){const profile=agentSaveProfile(latest);if(typeof finishAgentDraft==='function')finishAgentDraft(true);state.agents=[profile,...(state.agents||[]).filter(agent=>agent.id!==profile.id)];state.agentDirty=false;state.agentSaveAttempt=null;state.agentSaveRecovery=null;$('#agent-dialog').close();navigate('agents',profile.id);state.fingerprint='';render();return;}
+ if(choice==='use'){const profile=agentSaveProfile(latest);if(typeof finishAgentDraft==='function')finishAgentDraft(true);state.agents=[profile,...(state.agents||[]).filter(agent=>agent.id!==profile.id)];state.agentDirty=false;state.agentSaveAttempt=null;state.agentSaveRecovery=null;finishAgentEditor(profile);return;}
  if(choice==='keep'&&latest.archived)return;
  form.dataset.id=choice==='copy'?'':latest.id;form.dataset.revision=String(choice==='copy'?0:latest.revision);state.agentEditing=choice!=='copy';state.agentSaveAttempt=null;state.agentSaveRecovery=null;state.agentDirty=true;renderAgentSaveRecovery();
  state.agentSaveLabel=choice==='copy'?'创建副本':'保存修改';$('#agent-save').textContent=state.agentSaveLabel;if(typeof persistAgentDraft==='function')persistAgentDraft();await saveAgent(form);
@@ -568,7 +647,7 @@ async function saveAgent(form,retryOriginal=false){
   if(!agentSaveCurrent(scope)||state.agentSaveAttempt!==attempt)return;agentSaveValidateReceipt(packet,attempt);attempt.uncertain=false;attempt.rejected=false;
   if(agentSaveChanged(attempt)||packet.archived||packet.save_receipt.revision!==packet.revision){state.agentSaveRecovery={latest:packet,message:'已确认原提交保存成功。本页后续输入或当前配置已有变化，请核对后继续。'};state.agentDirty=true;return;}
   savedProfile=agentSaveProfile(packet);if(typeof finishAgentDraft==='function')finishAgentDraft(true);state.agentSaveAttempt=null;state.agentSaveRecovery=null;renderAgentSaveRecovery();form.dataset.id=savedProfile.id;form.dataset.revision=String(savedProfile.revision);state.agents=[savedProfile,...(state.agents||[]).filter(agent=>agent.id!==savedProfile.id)];
-  if(!attempt.identity){state.agentSearch='';state.agentStatus='all';state.agentDomain='all';state.agentRuntime='all';}state.agentSavedFocus=savedProfile.id;state.agentSavedWorkspace=scope.workspace;state.agentSavedNotice={id:savedProfile.id,name:savedProfile.name,revision:savedProfile.revision,workspace:scope.workspace};state.agentDirty=false;$('#agent-dialog').close();navigate('agents',savedProfile.id);state.fingerprint='';render();focusSavedAgent();
+  if(!attempt.identity){state.agentSearch='';state.agentStatus='all';state.agentDomain='all';state.agentRuntime='all';}state.agentSavedFocus=savedProfile.id;state.agentSavedWorkspace=scope.workspace;state.agentSavedNotice={id:savedProfile.id,name:savedProfile.name,revision:savedProfile.revision,workspace:scope.workspace};state.agentDirty=false;finishAgentEditor(savedProfile);focusSavedAgent();
  }catch(error){
   if(!agentSaveCurrent(scope)||state.agentSaveAttempt!==attempt)return;
   const rejected=[400,403,404,409,413,415].includes(error.status);attempt.uncertain=!!(wasUncertain||!rejected);attempt.rejected=rejected&&!attempt.uncertain;state.agentSaveRecovery={message:error.message+(attempt.rejected?' 本次提交未被接受，请核对当前配置或重新准备保存。':' 请核对或重试原保存，本页后续输入会保留。')};showAgentFormError(state.agentSaveRecovery.message,[],'general');
@@ -599,12 +678,21 @@ async function archiveAgent(identity,button=null){
     }
   }
 }
-function updateTaskAgentOptions(){const select=$('#task-agent');if($('#create-form').dataset?.simple==='true'){select.innerHTML='<option value="">请选择执行智能体</option>'+(state.agents||[]).filter(a=>!a.archived).map(a=>`<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('');return;}select.innerHTML='<option value="">内置变更评估助手 · 使用运行时配置</option>'+(state.agents||[]).filter(a=>!a.archived).map(a=>`<option value="${a.id}">${esc(a.name)} · ${runtimeLabel(a.runtime)} · v${a.revision}</option>`).join('');}
-function selectedTaskAgent(){return (state.agents||[]).find(a=>a.id===$('#task-agent').value);}
+function updateTaskAgentOptions(){
+ const select=$('#task-agent'),simple=$('#create-form').dataset?.simple==='true';
+ const available=(state.agents||[]).filter(a=>!a.archived);
+ if(simple)taskJourney.agentOptions=available;
+ const placeholder=simple?'请选择执行智能体':'内置变更评估助手 · 使用运行时配置';
+ select.innerHTML=`<option value="">${placeholder}</option>`+available.map(a=>`<option value="${esc(a.id)}">${esc(a.name)}${simple?'':' · '+esc(runtimeLabel(a.runtime))+' · v'+a.revision}</option>`).join('');
+}
+function selectedTaskAgent(){
+ const options=$('#create-form').dataset?.simple==='true'&&taskJourney.agentOptions;
+ return (options||state.agents||[]).find(a=>a.id===$('#task-agent').value);
+}
 function updateTaskAgent(){const agent=selectedTaskAgent();if($('#create-form').dataset?.simple==='true'){if(agent){$('#task-domain').value=agent.definition?.domain_pack_ref||'change-assessment@2.0.0';$('#planner-select').value=agent.runtime;}updateCompactTask();return;}$('#task-domain').disabled=!!agent;if(agent)$('#task-domain').value=agent.definition?.domain_pack_ref||'change-assessment@2.0.0';$('#planner-select').disabled=!!agent;if(agent)$('#planner-select').value=agent.runtime;const servers=(agent?.mcp_servers||[]).filter(s=>s.enabled);const reads=agent?.definition?.native_read_refs||[];if(reads.length)servers.push({name:'governed',tools:reads});$('#task-agent-info').textContent=agent?`${agent.description||agent.name} · ${agentEnabledSkillCount(agent)} 个 Skill · 配置 v${agent.revision}`:'使用内置 Agent；运行时仍可独立选择。';$('#task-mcp-consent').hidden=!servers.length;$('#create-form').mcp_consent.required=!!servers.length;$('#task-mcp-summary').textContent=servers.map(s=>s.name+' ['+s.tools.join(', ')+']').join('；');updateForm();updateTaskDomain();if(typeof updateTaskExperience==='function')updateTaskExperience();}
 document.addEventListener('click',e=>{
   const action=e.target.closest('[data-action]');const name=action?.dataset.action;
-  if(name==='new-agent')openAgent();
+  if(name==='new-agent')openAgent(null,false,null,'identity',null,typeof captureTaskDialogReturn==='function'?captureTaskDialogReturn(action):null,action.dataset.agentExample);
   if(name==='clear-agent-filter'){state.agentSearch='';state.agentStatus='all';state.agentDomain='all';state.agentRuntime='all';saveAgentDirectoryEntry(true);state.fingerprint='';render();$('#agent-search')?.focus();}
   if(name==='agent-refresh-models')loadAgentModels(true);
   if(name==='add-agent-skill')addAgentSkillBinding();
@@ -638,7 +726,16 @@ document.addEventListener('click',e=>{
   const tab=e.target.closest('[data-agent-config-tab]');if(tab)selectAgentConfigSection(tab.dataset.agentConfigTab,true);
   const direction=e.target.closest('[data-agent-config-direction]');if(direction){if(Number(direction.dataset.agentConfigDirection)>0)advanceAgentConfiguration();else{const current=agentConfigSections.findIndex(([id])=>id===state.agentConfigSection);if(agentConfigSections[current-1])selectAgentConfigSection(agentConfigSections[current-1][0],true);}}
   const reviewStep=e.target.closest('[data-agent-review-step]');if(reviewStep){const step=agentConfigurationSteps().find(item=>item.id===reviewStep.dataset.agentReviewStep);if(step){selectAgentConfigSection(step.id,true);if(step.issues.length)showAgentConfigurationIssue(step.issues[0]);}}
-  const errorLink=e.target.closest('[data-agent-error-field]');if(errorLink){e.preventDefault();const field=document.getElementById(errorLink.dataset.agentErrorField);if(field){revealAgentField(field);if(typeof focusFormControl==='function')focusFormControl(field);else{field.focus();field.scrollIntoView({block:'nearest',behavior:'instant'});}}}
+  const fieldLink=e.target.closest('[data-agent-error-field],[data-agent-review-field]');
+  if(fieldLink){
+    e.preventDefault();
+    const field=document.getElementById(fieldLink.dataset.agentErrorField||fieldLink.dataset.agentReviewField);
+    if(field){
+      revealAgentField(field);
+      if(typeof focusFormControl==='function')focusFormControl(field);
+      else{field.focus();field.scrollIntoView({block:'nearest',behavior:'instant'});}
+    }
+  }
   if(e.target.closest('#agent-form')&&e.target.closest('[data-action="add-agent-skill"],[data-action="add-agent-mcp"],[data-remove-extension],[data-remove-skill-binding],[data-remove-legacy-skill]'))queueMicrotask(()=>{markAgentFormChanged();refreshAgentReportedErrors();scheduleAgentConfigurationRefresh();});
 });
 document.addEventListener('keydown',e=>{

@@ -95,7 +95,46 @@ async function main() {
     check('大字号核对表格不拆分运行时名称',await table.locator('tbody th').evaluateAll(cells=>cells.every(e=>{const range=document.createRange(),text=e.firstChild;range.setStart(text,0);range.setEnd(text,text.textContent.split(' ')[0].length);return range.getClientRects().length===1;})));await page.screenshot({path:path.join(output,'recovery-reading.png')});
     await page.locator('#runtime-recovery-keep').click();await ready();check('明确保留后按当前版本继续且不自动保存',await page.evaluate(()=>!runtimeSettingsEditor.review&&runtimeSettingsEditor.base.revision===4)&&await page.locator('#codex-timeout').inputValue()==='95');await page.evaluate(()=>{document.getSelection().removeAllRanges();document.documentElement.style.fontSize='100%';});await settled();await page.locator('#runtime-save').click();await ready();
     check('保留输入后实际保存为下一配置版本',await page.evaluate(async()=>{const s=(await api('/api/runtime-config')).settings;return s.revision===5&&s.profiles.codex.timeout===95&&s.profiles.cursor.timeout===75&&s.default_runtime==='cursor';}));
-    await page.locator('#codex-timeout').fill('96');await page.locator('[data-action="reload-runtime"]').click();await ready();await page.locator('#runtime-recovery-adopt').click();await ready();check('明确采用当前配置可以放弃本页差异',await page.locator('#codex-timeout').inputValue()==='95'&&await page.locator('#runtime-save-state-title').innerText()==='没有未保存修改');
+    await page.locator('#codex-timeout').fill('96');
+    // A failed shell poll and a configuration comparison have independent recovery controls.
+    const refreshReads=[],writesBeforeRetry=configWrites.length;
+    const observeRefresh=request=>{
+      const endpoint=new URL(request.url()).pathname;
+      if(request.method()==='GET'&&(endpoint==='/api/operation-status'||endpoint.startsWith('/api/runtime-config')))refreshReads.push(endpoint);
+    };
+    page.on('request',observeRefresh);
+    const banner=page.locator('#error-banner'),retry=page.locator('#page-error-retry');
+    for(const [label,button,target] of [
+      ['错误横幅',retry,'#content'],
+      ['顶部刷新',page.locator('.topbar [data-action="refresh"]'),'.topbar [data-action="refresh"]']
+    ]){
+      let limitedAt;
+      await page.route('**/api/operation-status',route=>{
+        limitedAt=refreshReads.length;
+        return route.fulfill({status:429,json:{error:'页面状态读取过于频繁'}});
+      },{times:1});
+      await retry.waitFor({timeout:6000});
+      await ready();
+      if(button===retry)await delay(1700); // Cross the next scheduled 1.5 s poll.
+      check(label+'重试前保留页面限流提示和未保存参数',await banner.isVisible()&&
+        (await banner.innerText()).includes('页面状态读取过于频繁')&&await retry.innerText()==='重新读取'&&
+        limitedAt===refreshReads.length&&await page.locator('#codex-timeout').inputValue()==='96');
+      const before=refreshReads.length;
+      await button.press('Enter');await ready();
+      const calls=refreshReads.slice(before);
+      const focus=await page.evaluate(()=>document.activeElement.id||document.activeElement.dataset.action||document.activeElement.tagName);
+      geometry.push({label,calls,focus});
+      check(label+'按回车只重试页面读取，不进入配置核对',calls.length>0&&calls.every(path=>path==='/api/operation-status')&&
+        await banner.isHidden()&&await page.evaluate(()=>!state.pageReadIssue&&!runtimeSettingsEditor.review));
+      check(label+'成功后焦点可用且原配置编辑仍在',await page.locator(target).evaluate(node=>node===document.activeElement&&node.checkVisibility())&&
+        await page.locator('#codex-timeout').inputValue()==='96'&&await page.locator('#runtime-save-state-title').innerText()==='1 项未保存修改'&&configWrites.length===writesBeforeRetry);
+    }
+    const beforeCompare=refreshReads.length;
+    await page.locator('[data-action="reload-runtime"]').click();await ready();
+    page.off('request',observeRefresh);
+    check('配置专用刷新仍只读一次配置并允许核对未保存修改',refreshReads.slice(beforeCompare).filter(p=>p.startsWith('/api/runtime-config')).join()==='/api/runtime-config'&&
+      await page.locator('#runtime-recovery-adopt').isVisible()&&await page.locator('#codex-timeout').inputValue()==='96'&&configWrites.length===writesBeforeRetry);
+    await page.locator('#runtime-recovery-adopt').click();await ready();check('明确采用当前配置可以放弃本页差异',await page.locator('#codex-timeout').inputValue()==='95'&&await page.locator('#runtime-save-state-title').innerText()==='没有未保存修改');
     await page.evaluate(()=>{window.savedStorageSet=Storage.prototype.setItem;Storage.prototype.setItem=function(key,value){if(key.startsWith('runtime-settings-draft:'))throw new DOMException('测试注入','QuotaExceededError');return savedStorageSet.call(this,key,value);};});await page.locator('#codex-timeout').fill('97');await settled();check('恢复副本失败明确提醒并提供可复制配置',await page.locator('#runtime-settings-recovery').innerText().then(t=>t.includes('无法保存恢复副本'))&&await page.locator('#runtime-copy-summary').isVisible()&&await page.locator('#runtime-save-state-title').innerText()==='恢复副本需要处理');
     await page.evaluate(()=>Storage.prototype.setItem=savedStorageSet);await page.locator('#codex-timeout').fill('98');await page.reload();await ready();await provider('codex');await advanced('codex');check('刷新恢复本标签页的未保存参数',await page.locator('#codex-timeout').inputValue()==='98'&&await page.evaluate(()=>runtimeSettingsEditor.base.revision===5&&!runtimeSettingsEditor.review));
     await page.locator('[data-action="runtime-create-agent"]').click();await page.waitForFunction(()=>document.getElementById('agent-dialog').open&&!state.agentOpening&&!state.agentModelLoading);await settled();

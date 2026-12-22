@@ -1,0 +1,68 @@
+#reply-quote-dialog {
+ width:min(64rem,calc(100vw - 36px));max-width:none;--quote-pad:24px;
+}
+#reply-quote-dialog [hidden] {display:none}
+#reply-quote-dialog .structured-dialog-form {height:min(38rem,calc(100dvh - 40px))}
+#reply-quote-dialog .dialog-head {padding:14px var(--quote-pad);border-bottom:0}
+#reply-quote-title {margin:0;font-size:var(--type-dialog)}
+#reply-quote-tools {
+ display:flex;align-items:center;gap:10px;flex:none;padding:0 var(--quote-pad) 16px;
+ border-bottom:1px solid var(--border);
+}
+#reply-quote-tools :is(input,button),#reply-quote-dialog .button {
+ margin:0;font-size:var(--type-label);min-height:44px;height:auto;line-height:var(--line-help);
+}
+#reply-quote-search {
+ flex:1;min-width:0;padding:9px 12px;border:1px solid var(--border);
+ border-radius:8px;color:var(--ink);background:var(--surface);
+}
+#reply-quote-tools button {flex:none;white-space:nowrap}
+#reply-quote-tools .icon-button {min-width:44px}
+#reply-quote-prev svg {transform:rotate(180deg)}
+#reply-quote-dialog :is(input,textarea) {caret-color:var(--blue)}
+#reply-quote-dialog :is(button,input,textarea,[tabindex]):focus-visible {outline:2px solid var(--control-focus);outline-offset:2px}
+#reply-quote-dialog ::selection {color:var(--ink);background:color-mix(in srgb,var(--blue) 26%,var(--surface))}
+#reply-quote-content {
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:minmax(0,1fr);
+ padding:16px var(--quote-pad) 10px;gap:24px;flex:1;min-height:0;
+}
+.reply-quote-pane {position:relative;display:flex;flex-direction:column;gap:10px;min-height:0;min-width:0}
+.reply-quote-pane label,#reply-quote-label {
+ display:flex;align-items:baseline;gap:12px;margin:0;color:var(--ink);font-size:var(--type-label);
+ line-height:var(--line-body);font-weight:500;
+}
+.reply-quote-pane span,#reply-quote-matches,.reply-quote-feedback,#reply-quote-note {
+ font-size:var(--type-help);line-height:var(--line-help);color:var(--muted);font-weight:400;
+ font-variant-numeric:tabular-nums;
+}
+#reply-quote-dialog :is(textarea,pre) {
+ box-sizing:border-box;flex:1;width:100%;height:auto;min-height:0;max-height:none;overflow:auto;
+ margin:0;resize:none;white-space:pre-wrap;overflow-wrap:anywhere;scrollbar-gutter:stable;
+ font:inherit;font-size:var(--type-body);line-height:var(--line-body);padding:12px 14px;
+ border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--ink);
+}
+#reply-quote-dialog .reply-quote-measure {position:absolute;visibility:hidden;height:1px;min-height:0;inset:0}
+#reply-quote-dialog pre {background:var(--subtle);border-color:transparent;user-select:text}
+#reply-quote-note {flex:none;margin:0;padding:4px var(--quote-pad) 14px}
+#reply-quote-note:empty,#reply-quote-matches:empty {display:none}
+#reply-quote-dialog .dialog-foot {padding:12px var(--quote-pad);gap:14px}
+#reply-quote-dialog .toolbar {margin-left:auto;display:flex;flex:none;gap:10px;align-items:center}
+.reply-quote-feedback {min-width:0;flex:1;overflow:auto;max-height:16dvh;overflow-wrap:anywhere}
+#reply-quote-error {color:var(--red)}
+#reply-quote-dialog.quote-unavailable {width:min(39rem,calc(100vw - 36px))}
+#reply-quote-dialog.quote-unavailable .structured-dialog-form {height:auto}
+#reply-quote-dialog.quote-unavailable :is(#reply-quote-tools,#reply-quote-content,#reply-quote-note,#reply-quote-chat,#reply-quote-task,#reply-quote-references) {display:none}
+#reply-quote-dialog.quote-unavailable .dialog-foot {border-top:none;padding-top:0}
+#reply-quote-status.is-warning {color:var(--amber)}
+#reply-quote-references {padding:0 var(--quote-pad) var(--quote-pad)}
+#reply-quote-references h3 {font-size:var(--type-label);font-weight:500;color:var(--muted);overflow-wrap:anywhere}
+#reply-quote-dialog:has(#reply-quote-references) .structured-dialog-form {height:auto;max-height:calc(100dvh - 40px)}
+#reply-quote-dialog:has(#reply-quote-references) .dialog-foot:has(#reply-quote-retry[hidden]):has(#reply-quote-status:empty) {display:none}
+.task-chat-message [data-chat-references] {display:inline-flex;align-items:center;gap:6px;min-height:40px;font-size:var(--type-help)}
+.task-chat-message [data-chat-references] svg {width:1em;height:1em}
+@media (max-height:680px) {
+ #reply-quote-dialog {--quote-pad:18px}
+ #reply-quote-dialog .dialog-head,#reply-quote-dialog .dialog-foot {padding-block:7px}
+ #reply-quote-tools,#reply-quote-note {padding-bottom:8px}
+ #reply-quote-content {padding-block:8px}
+}

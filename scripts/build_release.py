@@ -60,6 +60,18 @@ def publish(source,target):
     finally:staging.unlink(missing_ok=True)
 
 
+def release_documents(root):
+    """A checkout can include a separate pair of release-specific documents."""
+    supplied = root / 'docs/release'
+    names = ('INSTALL.md', 'RELEASE_NOTES.md')
+    directory = supplied if any((supplied / name).exists() for name in names) else root / 'scripts/release'
+    paths = tuple(directory / name for name in names)
+    for path in paths:
+        if path.is_symlink() or not path.is_file() or not path.read_text(encoding='utf-8').strip():
+            raise ValueError('missing or invalid release document: ' + str(path))
+    return paths
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output-dir',type=Path,help='Separate output directory for a source candidate; existing artifacts are never replaced')
@@ -79,6 +91,7 @@ def main():
 def build(metadata,version,dist):
     if (dist / ('agent-framework-' + version + '.tar.gz')).exists() or any(dist.glob('bounded_agent_mvp-' + version + '-*.whl')):
         raise FileExistsError('release already exists; use a new version instead of overwriting published artifacts')
+    installation,notes=release_documents(ROOT)
     current_source=source_manifest(ROOT,metadata)
     with tempfile.TemporaryDirectory(prefix='agent-release-') as temporary:
         staging = Path(temporary)
@@ -121,8 +134,8 @@ def build(metadata,version,dist):
         (bundle / 'scripts').mkdir()
         for name in ('install.sh', 'start.sh'):
             shutil.copy2(ROOT / 'scripts' / name, bundle / 'scripts' / name)
-        shutil.copy2(ROOT / 'docs/release/INSTALL.md', bundle / 'README.md')
-        shutil.copy2(ROOT / 'docs/release/RELEASE_NOTES.md', bundle / 'RELEASE_NOTES.md')
+        shutil.copy2(installation, bundle / 'README.md')
+        shutil.copy2(notes, bundle / 'RELEASE_NOTES.md')
         (bundle / 'requirements.txt').write_text('PyYAML==6.0.3\n' + str('./' + wheel.name) + '\n')
         # pip resolves relative wheel entries from cwd; installer runs from the bundle root.
         (bundle / 'release.json').write_text(json.dumps({

@@ -106,20 +106,28 @@ class Library:
         with self.store.connect() as db:schema(db)
 
     @staticmethod
-    def _record(row):
+    def _record(row, *, verify=False):
+        try:
+            body=json.loads(row['data'])
+            if verify and (not isinstance(body,dict) or digest(body)!=row['hash']):
+                raise KnowledgeUnavailable('asset content hash mismatch')
+        except (ValueError,TypeError,RecursionError):
+            if not verify:raise
+            raise KnowledgeUnavailable('asset content hash mismatch') from None
         return {'ref': f"{row['id']}@{row['version']}", 'id':row['id'], 'version':row['version'],
                 'kind':row['kind'], 'status':row['status'], 'owner':row['owner'],
                 'tenant_id':row['tenant'],'project_id':row['project'],'environment':row['environment'],
-                'visibility':row['visibility'], 'content_hash':row['hash'], **json.loads(row['data'])}
+                'visibility':row['visibility'], 'content_hash':row['hash'], **body}
 
     @staticmethod
     def _scope(access, review=False):
-        # Review privileges allow inspecting source episodes only through the
-        # explicit review path, not sharing their private contents with models.
-        owner = '' if review and 'reviewer' in access.roles else " AND (visibility='PROJECT' OR owner=?)"
-        params = [access.tenant, access.project, access.environment]
-        if owner:params.append(access.principal)
-        return 'tenant=? AND project=? AND environment=?'+owner, params
+        # Only experience evaluation and review can cross a private owner
+        # boundary. The lifecycle path also handles ordinary private assets.
+        visible = "visibility='PROJECT' OR owner=?"
+        if review and 'reviewer' in access.roles:
+            visible += " OR kind='EXPERIENCE'"
+        params = [access.tenant, access.project, access.environment, access.principal]
+        return 'tenant=? AND project=? AND environment=? AND ('+visible+')', params
 
     def assert_writable(self,db,access):
         """Fence new asset changes; unregistered CLI projects remain supported."""
@@ -135,9 +143,24 @@ class Library:
             row=connection.execute('SELECT * FROM asset_versions WHERE '+scope+' AND id=? AND version=?',
                            (*params, identity, version)).fetchone()
         if not row:raise KeyError('asset not found in authorized scope')
-        if digest(json.loads(row['data'])) != row['hash']:
-            raise KnowledgeUnavailable('asset content hash mismatch')
-        return self._record(row)
+        return self._record(row,verify=True)
+
+    def history(self, access, ref):
+        """Read the requested asset and its visible revisions and audit in one snapshot."""
+        scope,params=self._scope(access)
+        with self.store.read_snapshot() as db:
+            self.assert_writable(db,access)
+            asset=self.get(access,ref,db=db)
+            # Visibility can change between revisions. A shared entry point
+            # does not confer access to other owners' private versions.
+            visible=scope+' AND kind=? AND id=?'
+            params.extend([asset['kind'],asset['id']])
+            rows=db.execute('SELECT * FROM asset_versions WHERE '+visible+' ORDER BY created DESC,version DESC',params)
+            versions=[asset if row['version']==asset['version'] else self._record(row,verify=True) for row in rows]
+            events=db.execute('''SELECT e.version,e.time,e.actor,e.event,e.data FROM asset_events e
+                JOIN (SELECT tenant,id,version FROM asset_versions WHERE '''+visible+''') v
+                ON e.tenant=v.tenant AND e.id=v.id AND e.version=v.version ORDER BY e.rowid''',params)
+            return {'versions':versions,'events':[dict(event) for event in events]}
 
     def list(self, access, *, include_unpublished=False, kind=None, evaluation_summaries=False):
         scope, params=self._scope(access)

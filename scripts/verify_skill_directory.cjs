@@ -32,7 +32,8 @@ async function main() {
       await delay(100);
     }
     browser = await chromium.launch({headless: true, channel: process.env.AGENT_TEST_BROWSER || 'chrome'});
-    const page = await browser.newPage({viewport: {width: 1024, height: 768}, reducedMotion: 'reduce'});
+    const context = await browser.newContext({viewport: {width: 1024, height: 768}, reducedMotion: 'reduce'});
+    const page = await context.newPage();
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(url);
@@ -56,23 +57,57 @@ async function main() {
     const ids=await page.evaluate(()=>auditSkills.map(s=>s.id)),card=i=>page.locator('#skill-card-'+ids[i]),control=(i,part)=>page.locator('#skill-control-'+ids[i]+'-'+part),search=page.locator('#skill-search'),filter=page.locator('#skill-filter');
     const settled=async()=>{await page.waitForFunction(()=>!controlsQueued);await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));};
     const ready=async()=>{await page.waitForFunction(()=>skillPendingOperations.size===0);await settled();};
-    const all=async()=>{await filter.selectOption('all',{force:true});await search.fill('cross-team-project');await settled();};
+    const picker=page.locator('#skill-filter-picker'),options=page.locator('#skill-filter-options');
+    const selectFilter=async value=>{
+      if(await filter.inputValue()===value)return;
+      const label=await filter.locator('option[value="'+value+'"]').innerText();
+      await picker.click();
+      await options.getByRole('option',{name:label,exact:true}).click();
+      await settled();assert.equal(await filter.inputValue(),value);
+    };
+    const all=async()=>{await selectFilter('all');await search.fill('cross-team-project');await settled();};
     const visibleIDs=()=>page.locator('.skill-card').evaluateAll(es=>es.map(e=>e.id.replace('skill-card-','')));
     const confirm=page.locator('#confirm-dialog'),submit=page.locator('#confirm-submit');
     const openVersions=async i=>{if(!(await card(i).locator('.skill-versions').evaluate(e=>e.open)))await control(i,'versions').click();};
-    const failNextCatalog=()=>page.route(url=>url.pathname==='/api/skills',route=>route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'测试注入：目录读取暂不可用'})}),{times:1});
+    // The 1.5 s background poll also requests the catalog. Arm the fault
+    // only when the operation has committed, before delivering its receipt.
+    const failCatalogAfter=async(index,operation)=>{
+      await page.route(url=>url.pathname==='/api/skills/'+ids[index]+'/'+operation,async route=>{
+        assert.equal(route.request().method(),'POST');
+        const response=await route.fetch();
+        if(response.ok())await page.route(url=>url.pathname==='/api/skills',read=>{
+          assert.equal(read.request().method(),'GET');
+          return read.fulfill({status:503,json:{error:'测试注入：目录读取暂不可用'}});
+        },{times:1});
+        await route.fulfill({response});
+      },{times:1});
+      // Exercise the competing read deterministically before the click.
+      await page.evaluate(()=>loadSkills());
+    };
     const writes=[];page.on('request',r=>{if(r.method()==='POST'&&/\/api\/skills\/[^/]+\/(publish|withdraw|archive|restore)$/.test(new URL(r.url()).pathname))writes.push({path:new URL(r.url()).pathname,body:r.postDataJSON()});});
     await all();
     check('五个真实技能包分别展示可选用、待发布、暂无可用版本和归档状态',await visibleIDs().then(a=>a.length===5)&&await card(0).locator('.pill').first().innerText()==='可选用 v1'&&await card(1).locator('.pill').first().innerText()==='待发布'&&await card(3).locator('.pill').first().innerText()==='暂无可用版本'&&await card(4).locator('.pill').first().innerText()==='已归档');
     check('已有发布版与最新草稿明确区分，归档卡片直接提供恢复',await card(0).locator('.skill-availability').innerText().then(t=>t.includes('最新 v2')&&t.includes('草稿')&&t.includes('可选用 v1'))&&await control(4,'restore').isVisible()&&await card(4).locator('[data-skill-edit],[data-skill-operation="publish"]').count()===0);
+    await openVersions(0);
+    const [download]=await Promise.all([page.waitForEvent('download'),control(0,'export').click()]);
+    const exportUrl=new URL(download.url()),params=exportUrl.searchParams;
+    check('技能包原生导出绑定最新草稿版本、空间和本次服务启动标识',
+      exportUrl.origin===url&&exportUrl.pathname==='/api/skills/'+ids[0]+'/export'&&params.get('version')==='2'&&
+      [...params.keys()].sort().join()==='generation,version,workspace_id'&&
+      await page.evaluate(([workspace,generation])=>workspace===state.workspaceId&&!!generation&&
+        generation===state.meta.stream_generation&&generation!==state.meta.csrf_token,[params.get('workspace_id'),params.get('generation')]));
+    const zip=await fs.readFile(await download.path());
+    check('导出的技能包包含技能说明文件',download.suggestedFilename()===await page.evaluate(()=>auditSkills[0].name+'.zip')&&
+      zip.readUInt32LE(0)===0x04034b50&&zip.includes('SKILL.md'));
+    await control(0,'versions').click();
     await control(0,'description').click();
     check('完整说明保留原文、换行和完整名称，标记按文本显示',await card(0).locator('.skill-full-description>p').last().innerText().then(t=>t.includes('\n\n')&&t.includes('<draft>')&&t.includes('完整说明尾部'))&&await card(0).locator('.skill-full-name').innerText().then(t=>t.endsWith('package-1'))&&await card(0).locator('draft').count()===0);
     await control(0,'description').focus();const top=await page.evaluate(()=>scrollY);await page.evaluate(()=>render());await settled();
     check('目录重绘保留完整说明展开、焦点与阅读位置',await card(0).locator('.skill-full-description').evaluate(e=>e.open)&&await page.evaluate(id=>document.activeElement?.id==='skill-control-'+id+'-description',ids[0])&&Math.abs(await page.evaluate(()=>scrollY)-top)<2);
     await search.fill('完整说明尾部');await settled();check('搜索能命中预览之外的完整说明',await visibleIDs().then(a=>a.length===1&&a[0]===ids[0]));
-    await all();await filter.selectOption('published',{force:true});await settled();check('可用筛选包含有旧发布版的新草稿，排除撤回与归档',await visibleIDs().then(a=>a.length===2&&a.includes(ids[0])&&a.includes(ids[2])));
-    await filter.selectOption('draft',{force:true});await settled();check('草稿筛选按最新版本筛选，同时保留旧发布版信息',await visibleIDs().then(a=>a.length===2&&a.includes(ids[0])&&a.includes(ids[1])));
-    await filter.selectOption('archived',{force:true});await settled();check('归档筛选只保留可恢复的包',await visibleIDs().then(a=>a.length===1&&a[0]===ids[4]));
+    await all();await selectFilter('published');check('可用筛选包含有旧发布版的新草稿，排除撤回与归档',await visibleIDs().then(a=>a.length===2&&a.includes(ids[0])&&a.includes(ids[2])));
+    await selectFilter('draft');check('草稿筛选按最新版本筛选，同时保留旧发布版信息',await visibleIDs().then(a=>a.length===2&&a.includes(ids[0])&&a.includes(ids[1])));
+    await selectFilter('archived');check('归档筛选只保留可恢复的包',await visibleIDs().then(a=>a.length===1&&a[0]===ids[4]));
     await search.fill('no-matching-skill');await settled();await page.locator('.resource-empty [data-skill-clear]').click();await settled();check('无结果清除筛选恢复目录并回到搜索框',await search.inputValue()===''&&await filter.inputValue()==='all'&&await page.evaluate(()=>document.activeElement?.id==='skill-search'));
     await all();await card(0).locator('.skill-full-description').evaluate(e=>e.open=false);
     for(const width of [1024,1280,1440,1920]){
@@ -88,9 +123,42 @@ async function main() {
       }
     }
     await page.setViewportSize({width:1024,height:768});await page.evaluate(()=>document.documentElement.style.fontSize='200%');await settled();await all();
+    // Hold a real keyboard choice across a poll that observes another tab's
+    // new skill. Its name deliberately falls outside the five fixture matches.
+    const peer=await context.newPage();
+    peer.on('pageerror',error=>errors.push(error.message));
+    try{
+      await peer.goto(url+'/#/skills');
+      await peer.waitForFunction(()=>state.connected&&!state.busy&&!!document.getElementById('skill-filter'));
+      await page.bringToFront();
+      await picker.press('Enter');await options.waitFor();await page.keyboard.press('End');await settled();
+      const choosingArchived=()=>page.evaluate(()=>{
+        const list=document.getElementById('skill-filter-options'),button=document.getElementById('skill-filter-picker');
+        const active=document.getElementById(list?.getAttribute('aria-activedescendant'));
+        return document.activeElement===list&&button?.getAttribute('aria-expanded')==='true'&&
+          active?.textContent==='已归档'&&document.getElementById('skill-filter').value==='all';
+      });
+      check('键盘移到已归档时只高亮选项，暂不改变当前筛选',await choosingArchived());
+      const added=await peer.evaluate(async()=>{
+        const folder='catalog-poll-change',files={'SKILL.md':{encoding:'utf-8',content:'---\nname: '+folder+'\ndescription: 验证目录同步\n---\n\n查看项目进度。'}};
+        return (await api('/api/skills',{folder,files,revision:0,request_id:'skill-save-'+crypto.randomUUID()})).id;
+      });
+      await page.waitForFunction(id=>!state.busy&&state.skills?.some(s=>s.id===id),added);
+      await settled();
+      await page.screenshot({path:path.join(output,'directory-keyboard-after-poll.png')});
+      check('另一页新增技能后自然刷新保留展开的菜单、键盘焦点和待确认选择',await choosingArchived());
+      await page.keyboard.press('Enter');await settled();
+      check('刷新后回车应用归档筛选，搜索词不变且焦点回到筛选按钮',
+        await filter.inputValue()==='archived'&&await search.inputValue()==='cross-team-project'&&
+        await picker.evaluate(e=>e===document.activeElement&&e.getAttribute('aria-expanded')==='false')&&
+        await visibleIDs().then(a=>a.length===1&&a[0]===ids[4]));
+      await selectFilter('all');await search.fill('catalog-poll-change');await settled();
+      check('确认选择后可搜索到另一页刚刚新增的技能',await visibleIDs().then(a=>a.length===1&&a[0]===added));
+      await all();
+    }finally{await peer.close();}
     await control(1,'view').click();await page.waitForFunction(()=>document.getElementById('skill-editor-dialog').open&&!state.skillOpening);await page.locator('#skill-editor-dialog .dialog-foot [data-close]').click();await page.waitForFunction(id=>document.activeElement?.id==='skill-control-'+id+'-view',ids[1]);
     check('查看技能后关闭返回原目录操作',true);
-    await failNextCatalog();await control(1,'publish').click();await ready();
+    await failCatalogAfter(1,'publish');await control(1,'publish').click();await ready();
     check('发布已成功但目录读取失败时保留真实结果和重读入口',await card(1).locator('.pill').first().innerText()==='可选用 v1'&&await page.locator('#skill-feedback').innerText().then(t=>t.includes('操作已完成')&&t.includes('本次结果已保留'))&&await page.locator('#skill-feedback-refresh').isVisible()&&writes.length===1);
     await page.locator('#skill-feedback-refresh').click();await page.waitForFunction(()=>!state.skillFeedback.refreshing&&!state.skillFeedback.refreshError);await settled();
     check('重新读取目录只发 GET，焦点落在已确认结果',writes.length===1&&await page.evaluate(()=>document.activeElement?.id==='skill-feedback'));
@@ -100,7 +168,7 @@ async function main() {
     await control(1,'archive').click();await submit.click();await page.waitForFunction(()=>!document.getElementById('confirm-dialog').open&&skillPendingOperations.size===0);await settled();
     check('确认归档后显示实际归档结果并将焦点移到结果',await card(1).locator('.pill').first().innerText()==='已归档'&&await filter.inputValue()==='archived'&&await page.evaluate(()=>document.activeElement?.id==='skill-feedback'));
     await control(1,'restore').click();await ready();check('恢复操作直接可达，恢复后编辑和已发布版本重新可用',await card(1).locator('.pill').first().innerText()==='可选用 v1'&&await control(1,'edit').isVisible()&&await page.evaluate(()=>document.activeElement?.id==='skill-feedback'));
-    await all();await openVersions(0);await control(0,'withdraw-1').click();await failNextCatalog();await submit.click();await page.waitForFunction(()=>!document.getElementById('confirm-dialog').open&&skillPendingOperations.size===0);await settled();
+    await all();await openVersions(0);await control(0,'withdraw-1').click();await failCatalogAfter(0,'withdraw');await submit.click();await page.waitForFunction(()=>!document.getElementById('confirm-dialog').open&&skillPendingOperations.size===0);await settled();
     check('撤回旧版后即使刷新失败，也保留最新 v2 草稿而非退回 v1',await page.evaluate(id=>{const s=state.skills.find(s=>s.id===id);return s.version===2&&s.status==='DRAFT'&&s.versions.find(v=>v.version===1).status==='WITHDRAWN';},ids[0])&&await card(0).locator('.pill').first().innerText()==='待发布'&&await page.locator('#skill-feedback-refresh').isVisible());
     await page.locator('#skill-feedback-refresh').click();await page.waitForFunction(()=>!state.skillFeedback.refreshing&&!state.skillFeedback.refreshError);
     check('旧发布版撤回后保留历史内容且不再可绑定',await page.evaluate(async id=>{const old=await api('/api/skills/'+id+'?version=1');return old.status==='WITHDRAWN'&&old.package.files['SKILL.md'].content.includes('交付复核');},ids[0]));
@@ -110,11 +178,17 @@ async function main() {
     await confirm.locator('[data-close]').first().click();await page.waitForFunction(()=>!document.getElementById('confirm-dialog').open);
     let release,arrived;const gate=new Promise(r=>release=r),arrival=new Promise(r=>arrived=r);const postPattern='**/api/skills/'+ids[2]+'/publish*';
     await page.route(postPattern,async route=>{const response=await route.fetch();arrived();await gate;await route.fulfill({response});},{times:1});
-    await control(2,'publish').click();await arrival;await page.evaluate(()=>render());await settled();
+    await control(2,'publish').click();await arrival;
+    await page.evaluate(async()=>{await loadSkills();render();});await settled();
+    check('后台已读取发布版，操作回执到达前保留原版本和具体进度',
+      await page.evaluate(id=>state.skills.find(s=>s.id===id).status==='PUBLISHED',ids[2])&&
+      await card(2).locator('[data-skill-progress]').innerText()==='正在发布 v2…'&&await control(2,'publish').innerText()==='发布 v2');
     check('请求处理中目录重绘仍保持操作禁用与忙碌状态',await control(2,'publish').isDisabled()&&await control(2,'publish').getAttribute('aria-busy')==='true');
     await search.fill('package-4');await search.focus();release();await ready();
     check('等待期间修改筛选，迟到结果保留新关键词和输入焦点',await search.inputValue()==='package-4'&&await page.evaluate(()=>document.activeElement?.id==='skill-search')&&await visibleIDs().then(a=>a.length===1&&a[0]===ids[3]));
-    await all();await openVersions(1);let releaseOld,oldArrived;const oldGate=new Promise(r=>releaseOld=r),oldReady=new Promise(r=>oldArrived=r);
+    await all();
+    check('回执到达后切换至已确认版本，清除处理中提示',!await control(2,'publish').count()&&!await card(2).locator('[data-skill-progress]').isVisible()&&await card(2).locator('.pill').first().innerText()==='可选用 v2');
+    await openVersions(1);let releaseOld,oldArrived;const oldGate=new Promise(r=>releaseOld=r),oldReady=new Promise(r=>oldArrived=r);
     await page.route('**/api/skills/'+ids[1]+'/archive*',async route=>{const response=await route.fetch();oldArrived();await oldGate;await route.fulfill({response});},{times:1});
     await control(1,'archive').click();await submit.click();await oldReady;await confirm.locator('[data-close]').first().click();await page.waitForFunction(()=>!document.getElementById('confirm-dialog').open);
     await openVersions(2);await control(2,'withdraw-2').click();const newTitle=await page.locator('#confirm-title').innerText();releaseOld();await ready();

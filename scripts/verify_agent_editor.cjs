@@ -67,6 +67,15 @@ async function main() {
     check('再次选择当前步骤不会回到顶部',await panel('runtime').evaluate(el=>Math.abs(el.scrollTop-auditReading.outer)<2));
     check('常规指导与草稿说明都位于当前可滚动内容',await page.locator('#agent-next-guidance').evaluate(el=>el.closest('.agent-config-panel')?.id==='agent-config-panel-runtime')&&await page.locator('#agent-draft-status').evaluate(el=>el.closest('.agent-config-panel')?.id==='agent-config-panel-runtime'));
 
+    await tab('advanced').click();
+    const instructions=page.locator('#agent-review-prompt'),expand=instructions.locator('summary');
+    check('长工作指令默认显示摘要，明确告知全文长度',await expand.innerText().then(text=>text.includes('查看工作指令全文'))&&await instructions.locator('p').isHidden());
+    await expand.focus();await page.keyboard.press('Enter');
+    await page.evaluate(()=>refreshAgentConfiguration());
+    check('键盘展开后重绘保留焦点和完整指令',await expand.evaluate(el=>document.activeElement===el)&&await instructions.locator('p').innerText()===await page.evaluate(()=>auditPrompt));
+    await expand.press('Space');await instructions.locator('p').waitFor({state:'hidden'});
+    await page.locator('[data-agent-review-field="agent-prompt"]').click();
+    check('返回原指令编辑框保留完整文本',await prompt.evaluate(el=>document.activeElement===el&&el.value===auditPrompt));
     for(const theme of ['light','dark']){
       await page.evaluate(theme=>{document.documentElement.dataset.theme=theme;},theme);
       for(const width of [1024,1280,1440,1920]){
@@ -86,7 +95,18 @@ async function main() {
           check(theme+' / '+width+' / '+scale+'：三个步骤均可读，编辑区域和底栏保持分离',cases.every(m=>m.inside&&!m.overflow&&m.panelHeight>=300&&m.distinct&&m.labels.every(f=>f>=(scale==='200%'?28:14))&&m.status.every(f=>f>=(scale==='200%'?24:12))&&m.tabs.every(t=>t.height>=44&&!t.overflow)&&m.actions.every(Boolean)&&(scale!=='200%'||!m.summaryVisible)));
         }
       }
-      await page.setViewportSize({width:1024,height:768});await tab('runtime').click();
+      await page.setViewportSize({width:1024,height:768});await tab('advanced').click();
+      await expand.focus();await expand.press('Enter');
+      const readable=await instructions.evaluate(el=>{
+        const parent=el.closest('#agent-review-summary'),text=el.querySelector('p'),summary=el.querySelector('summary');
+        return el.open&&el.scrollWidth<=el.clientWidth+1&&parent.scrollWidth<=parent.clientWidth+1&&
+          text.innerText===auditPrompt&&parseFloat(getComputedStyle(text).fontSize)>=28&&
+          parseFloat(getComputedStyle(summary).fontSize)>=26&&parseFloat(getComputedStyle(parent.querySelector('.fact dd')).fontSize)>=26;
+      });
+      check(theme+'：放大后指令全文、修改入口和配置明细仍可阅读',readable);
+      await expand.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+      await page.screenshot({path:path.join(output,'review-large-'+theme+'.png')});
+      await expand.press('Enter');await tab('runtime').click();
       await prompt.focus();
       await prompt.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
       check(theme+'：大字号下指令编辑框的可见部分可操作',await prompt.evaluate(el=>{const r=el.getBoundingClientRect(),p=el.closest('.agent-config-panel').getBoundingClientRect(),top=Math.max(r.top,p.top),bottom=Math.min(r.bottom,p.bottom);return bottom-top>=150&&document.elementFromPoint(r.left+30,(top+bottom)/2)===el;}));

@@ -1,7 +1,10 @@
 'use strict';
 // The main view follows observed runtime events, never a fabricated phase chain.
 function runUsesDirectModel(run){return run.task.execution_mode==='direct'||!!run.snapshot.compiled_agent?.execution_protocol;}
-function runToolName(ref){return ({'knowledge.search@1.0.0':'检索已发布资料','knowledge.read@1.0.0':'读取资料','change.read@1.0.0':'读取变更信息','standards.read@1.0.0':'读取业务规范'})[ref]||'调用已配置的工具';}
+function runToolName(ref){
+ const names={'knowledge.search@1.0.0':'检索已发布资料','knowledge.read@1.0.0':'读取资料','change.read@1.0.0':'读取变更信息','standards.read@1.0.0':'读取业务规范','report.draft.create@1.0.0':'创建评估报告草稿','report.read@1.0.0':'回读评估报告草稿'};
+ return Object.hasOwn(names,ref)?names[ref]:'调用已配置的工具';
+}
 function runFailureText(reason,status){
  const cleanup='；本地模型进程清理未确认，请先检查运行环境。';
  if(String(reason||'').startsWith('认知调用失败：')&&String(reason).endsWith(cleanup))return runFailureText(String(reason).slice(0,-cleanup.length),status)+' 本地模型进程清理未确认，请先检查运行环境。';
@@ -57,16 +60,16 @@ function runReviewText(detail){
  lines.push('','以上来自已保存的运行记录；查看或复制摘要不会执行操作，也不会确认任务已完成。');
  return lines.join('\n');
 }
-function renderRunReview(detail){
+function renderRunReview(detail,{inspector=false}={}){
  if(detail.run.status!=='NEEDS_REVIEW')return '';
- const {run,fields,pending,unmet}=runReviewData(detail),copy=runReviewCopyState(detail),prefix='run-review-'+run.run_id,facts=items=>`<dl>${items.map(([name,value])=>`<dt>${esc(name)}</dt><dd>${esc(value)}</dd>`).join('')}</dl>`;
+ const {run,fields,pending,unmet}=runReviewData(detail),copy=runReviewCopyState(detail,inspector),prefix=(inspector?'inspector-review-':'run-review-')+run.run_id,facts=items=>`<dl>${items.map(([name,value])=>`<dt>${esc(name)}</dt><dd>${esc(value)}</dd>`).join('')}</dl>`;
  return `<section class="run-review" data-review-scope="${esc(copy.scope)}" data-inspector-section="review" aria-label="人工核对信息"><div class="run-review-heading"><h3 id="${esc(prefix)}-heading" tabindex="-1" data-inspector-anchor>需要核对的内容</h3><button id="${esc(prefix)}-copy" type="button" class="button secondary" data-run-review-copy aria-describedby="${esc(prefix)}-status"${copy.pending?' aria-busy="true" aria-disabled="true"':''}>${copy.pending?'正在复制…':'复制核对摘要'}</button></div><p id="${esc(prefix)}-status" data-run-review-status role="status">${esc(copy.message)}</p><p>${esc(runFailureText(run.last_error,run.status))}</p>${facts(fields)}${pending.length?`<p>请按操作编号和幂等键核对对应系统中的实际结果；已收到回执的操作仍需检查结果是否符合预期。</p><div class="run-review-operations">${pending.map(a=>`<article><h4>${esc(a.label)} <code>${esc(a.status)}</code></h4><p><code>${esc(a.tool)}</code></p>${facts([['操作编号',a.id],...a.fields])}</article>`).join('')}</div>`:'<p>请核对未通过或尚未完成的检查项，再决定后续处理。</p>'}${unmet.length?`<ul class="run-review-checks">${unmet.map(c=>`<li><strong>${esc(c.name)} · ${c.status}</strong>${c.detail?`<p>${esc(c.detail)}</p>`:''}${c.refs.length?`<p>依据：${c.refs.map(esc).join('、')}</p>`:''}</li>`).join('')}</ul>`:'<p>当前记录没有未通过的检查项；仍需按上述原因核对实际结果。</p>'}<p class="field-help">查看或复制不会执行操作，也不会将任务标记为完成。</p><details data-key="run-review-text-${esc(run.run_id)}"${copy.manual?' open':''}><summary>查看核对摘要全文</summary><textarea id="${esc(prefix)}-text" readonly rows="8" aria-label="核对摘要" aria-describedby="${esc(prefix)}-status" data-run-review-text>${esc(copy.text)}</textarea><button id="${esc(prefix)}-select" type="button" class="button secondary" data-run-review-select>全选摘要</button></details></section>`;
 }
 const runReviewCopies=new Map();
 let runReviewCopyScopeValue=null;
 function runReviewCopyScope(){return JSON.stringify([state.meta?.tenant,state.workspaceId,state.meta?.principal,state.routeVersion,state.view,state.selected]);}
-function runReviewCopyState(detail){
- const scope=runReviewCopyScope(),key=JSON.stringify([scope,detail.run.run_id]),text=runReviewText(detail),owner=typeof runInspector!=='undefined'&&runInspector?.identity===detail.run.run_id?runInspector:null;
+function runReviewCopyState(detail,inspector){
+ const scope=runReviewCopyScope(),key=JSON.stringify([scope,detail.run.run_id,inspector]),text=runReviewText(detail),owner=inspector?runInspector:null;
  if(runReviewCopyScopeValue!==scope){for(const r of runReviewCopies.values())clearTimeout(r.timer);runReviewCopies.clear();runReviewCopyScopeValue=scope;}
  let record=runReviewCopies.get(key);
  if(!record||record.text!==text||record.owner!==owner){clearTimeout(record?.timer);record={scope:key,context:scope,run:detail.run.run_id,owner,text,pending:false,manual:false,message:''};runReviewCopies.set(key,record);}
@@ -106,6 +109,12 @@ async function copyRunReview(button){
  finally{clearTimeout(record.timer);record.pending=false;paintRunReviewCopy(record);}
 }
 function resetRunReviewCopies(){for(const [key,record] of runReviewCopies){clearTimeout(record.timer);const idle={...record,pending:false,manual:false,message:'',timer:null};runReviewCopies.set(key,idle);paintRunReviewCopy(idle);}}
+function releaseRunReviewCopy(owner){
+ if(!owner)return;
+ for(const [key,record] of runReviewCopies){
+  if(record.owner===owner){clearTimeout(record.timer);runReviewCopies.delete(key);}
+ }
+}
 document.addEventListener('click',event=>{const copy=event.target.closest('[data-run-review-copy]');if(copy)void copyRunReview(copy);const select=event.target.closest('[data-run-review-select]');if(select)selectRunReviewText(select);});
 if(typeof window!=='undefined'){window.addEventListener('hashchange',resetRunReviewCopies);window.addEventListener('pagehide',resetRunReviewCopies);}
 function runProcessEntries(detail){
@@ -155,27 +164,199 @@ function runProcessEntries(detail){
  }
  return rows;
 }
-function renderRunProcess(detail){
- const run=detail.run,entries=runProcessEntries(detail),active=!run.interruption&&!run.cancellation?.pending&&!terminal.has(run.status)&&(!!detail.job?.active||['RUNNING','CREATED'].includes(run.status)&&detail.lease.active);
- const item=row=>`<li class="runtime-entry is-${esc(row.kind)}" data-runtime-entry="${row.key}"><span class="runtime-entry-mark" aria-hidden="true">${icon(row.kind==='tool'?'box':row.kind==='error'?'alert':row.kind==='done'?'check':row.kind==='question'?'help':'agent')}</span><div class="runtime-entry-content"><div class="runtime-entry-head"><strong>${esc(row.title)}</strong><time datetime="${new Date(row.time*1000).toISOString()}">${time(row.time)}</time></div>${row.text?`<div class="runtime-entry-text">${esc(row.text)}</div>`:''}</div></li>`;
- const hasPublicSummary=entries.some(row=>['message','summary'].includes(row.kind));
- const shown=entries.length>80?entries.slice(-80):entries;
- return `${renderRunReview(detail)}<section class="runtime-process" aria-label="模型运行过程"><div class="runtime-process-heading"><div><h3>运行过程</h3><p>展示运行时实际返回的动态、公开摘要和工具操作。</p></div>${active?'<span class="runtime-live"><span aria-hidden="true"></span>正在运行</span>':''}</div>${shown.length?`<ol class="runtime-feed">${shown.map(item).join('')}</ol>`:'<p class="runtime-empty">任务尚未返回运行记录。</p>'}${active?`<p class="runtime-waiting" role="status"><span class="runtime-spinner" aria-hidden="true"></span>${hasPublicSummary?'等待模型继续返回输出…':'模型正在运行，当前尚未返回可展示的过程摘要。'}</p>`:!hasPublicSummary&&run.snapshot.planner?' <p class="field-help">此运行时未保存公开过程摘要，可查看模型结果和运行记录。</p>':''}${entries.length>80?`<details class="runtime-earlier" data-key="runtime-earlier-${esc(run.run_id)}"><summary>查看较早的运行动态</summary><ol class="runtime-feed">${entries.slice(0,-80).map(item).join('')}</ol></details>`:''}<details class="runtime-audit" data-key="runtime-audit-${esc(run.run_id)}"><summary>查看完整运行记录 <span>${detail.events.length} 条</span></summary>${run.plan.length?`<details><summary>此任务保存的计划</summary><ol>${run.plan.map(step=>`<li>${esc(step.description)}</li>`).join('')}</ol></details>`:''}<ol class="runtime-audit-events">${[...detail.events].reverse().map(event=>`<li><details data-key="event-${event.seq}"><summary>${esc(events[event.kind]||eventLabel(event.kind))}<time>${time(event.time)}</time></summary><pre>${json(event.data)}</pre></details></li>`).join('')}</ol></details></section>`;
+function runPlanDisclosure(run){
+ if(!run.plan.length)return '';
+ return `<details data-key="runtime-plan"><summary>此任务保存的计划</summary><ol>${run.plan.map(step=>`<li>${esc(step.description)}</li>`).join('')}</ol></details>`;
 }
-function runMoreRecords(detail){return `<details class="run-more-records" data-key="run-more-${esc(detail.run.run_id)}"><summary>更多运行记录</summary><div class="toolbar"><button type="button" class="text-button" data-open-run-tab="evidence">来源与检查记录</button>${detail.run.actions.length?'<button type="button" class="text-button" data-open-run-tab="actions">工具操作记录</button>':''}</div></details>`;}
+function renderRunProcess(detail,{inspector=false}={}){
+ const run=detail.run,entries=runProcessEntries(detail);
+ const active=!run.interruption&&!run.cancellation?.pending&&!terminal.has(run.status)&&!['WAITING_AUTH','WAITING_INPUT'].includes(run.status)&&(!!detail.job?.active||['RUNNING','CREATED'].includes(run.status)&&detail.lease.active);
+ const item=row=>{
+  const link=inspector?`data-inspector-event="${row.key}" id="run-inspector-link-${row.key}"`:
+   `data-chat-inspect-run="${esc(run.run_id)}" data-run-event="${row.key}" id="detail-event-${row.key}" aria-haspopup="dialog"`;
+  return `<li class="runtime-entry is-${esc(row.kind)}" data-runtime-entry="${row.key}">
+   <span class="runtime-entry-mark" aria-hidden="true">${icon(row.kind==='tool'?'box':row.kind==='error'?'alert':row.kind==='done'?'check':row.kind==='question'?'help':'agent')}</span>
+   <div class="runtime-entry-content"><div class="runtime-entry-head"><strong>${esc(row.title)}</strong>
+    <button type="button" class="text-button process-record-link" ${link} aria-label="查看${esc(row.title)}的原始记录，序号 ${row.key}">记录 #${row.key}</button>
+    <time datetime="${new Date(row.time*1000).toISOString()}">${time(row.time)}</time></div>
+    ${row.text?`<div class="runtime-entry-text">${esc(row.text)}</div>`:''}
+   </div></li>`;
+ };
+ const hasPublicSummary=entries.some(row=>['message','summary'].includes(row.kind));
+ const shown=entries.slice(-80);
+ return `${inspector?'':renderRunReview(detail)}<section class="runtime-process" aria-label="模型运行过程">
+  <div class="runtime-process-heading"><div><h3>运行过程</h3><p>共 ${entries.length} 条动态${entries.length>80?'，先显示最近 80 条':''}</p></div>
+   ${active?'<span class="runtime-live"><span aria-hidden="true"></span>正在运行</span>':''}</div>
+  ${shown.length?`<ol class="runtime-feed">${shown.map(item).join('')}</ol>`:active?'':'<p class="runtime-empty">任务尚未返回运行记录。</p>'}
+  ${active?`<p class="runtime-waiting" role="status"><span class="runtime-spinner" aria-hidden="true"></span>${hasPublicSummary?'等待后续运行动态…':'正在执行，等待返回运行动态…'}</p>`:
+    !hasPublicSummary&&run.snapshot.planner?' <p class="field-help">此运行时未保存公开过程摘要，可查看模型结果和运行记录。</p>':''}
+  ${entries.length>80?`<details class="runtime-earlier" data-key="runtime-earlier-${esc(run.run_id)}"><summary>查看较早的 ${entries.length-80} 条动态</summary><ol class="runtime-feed">${entries.slice(0,-80).map(item).join('')}</ol></details>`:''}
+ </section>`;
+}
+function runDetailTitle(detail){
+ const goal=detail.run.task.goal,name=typeof taskNameDisplay==='function'?taskNameDisplay(detail):goal;
+ const chars=Array.from(name.trim().replace(/\s+/g,' '));
+ const preview=chars.length>32?chars.slice(0,32).join('')+'…':chars.join('');
+ const expand=preview!==goal;
+ return `<div class="detail-title"><h2>${esc(preview)}</h2>${expand?`
+  <details class="run-requirement" data-key="run-goal-${esc(detail.run.run_id)}">
+   <summary id="run-goal-summary"><span>查看完整要求</span><span>收起要求</span></summary>
+   <div id="run-full-goal" tabindex="0" role="region" aria-label="完整任务要求">${name!==goal?`任务名称\n${esc(name)}\n\n任务要求\n`:''}${esc(goal)}</div>
+  </details>`:''}</div>`;
+}
+function runDetailInfo(r,provider,model,direct){
+ return `<details class="run-configuration" data-key="run-config-${esc(r.run_id)}">
+   <summary id="run-configuration-summary">配置与运行标识</summary>
+   <dl class="facts">
+    ${fact('执行智能体',r.snapshot.agent_profile?.name||r.snapshot.agent.identity.name)}
+    ${fact('配置版本',r.snapshot.agent_profile?'v'+r.snapshot.agent_profile.revision:'内置配置')}
+    ${fact('运行时',provider==='Mock'?'离线运行':provider)}${model?fact('模型',model):''}
+    ${fact('模型调用',r.model_calls||0,true)}${fact('已记录用量',(r.model_tokens||0)+' tokens',true)}
+    ${fact('运行 ID',r.run_id,true)}${fact('项目',r.task.project_id,true)}${fact('执行身份',r.task.principal,true)}
+    ${fact('执行协议',direct?'模型直接执行':'历史业务流程')}${fact('创建时间',time(r.created_at,true))}
+    ${r.task.source_run_id?`<div class="fact"><dt>来源任务</dt><dd><a href="#/runs/${encodeURIComponent(r.task.source_run_id)}">${esc(r.task.source_run_id)}</a></dd></div>`:''}
+   </dl><button type="button" class="text-button" id="detail-copy-id" data-action="copy-id">${icon('copy')}复制运行 ID</button>
+  </details>`;
+}
+function runDetailRecords(detail){
+ const r=detail.run;
+ return `<details class="run-more-records" data-key="run-more-${esc(r.run_id)}">
+  <summary id="run-more-records-summary">导出运行记录</summary>
+  <div class="aside-downloads">${download(r.run_id,'bundle','完整记录包 .zip')}${r.report?download(r.run_id,'report','任务结果 .md'):''}
+   ${download(r.run_id,'result','运行结果 .json')}${download(r.run_id,'events','运行记录 .jsonl')}</div>
+ </details>`;
+}
+function runCheckSummary(run){
+ const required=run.task.acceptance;
+ const passed=required.filter(id=>run.checks[id]?.passed===true).length;
+ const failed=required.filter(id=>run.checks[id]?.passed===false).length;
+ const untested=required.length-passed-failed;
+ return required.length?`<span>检查通过 ${passed}/${required.length}${failed?' · '+failed+' 项未通过':''}${untested?' · '+untested+' 项未检查':''}</span>`:'';
+}
+function runElapsed(detail){
+ const start=detail.run.created_at,end=detail.events.at(-1)?.time;
+ if(!terminal.has(detail.run.status)||!Number.isFinite(start)||!Number.isFinite(end)||end<start)return '';
+ const secs=Math.round(end-start);
+ const value=secs<1?'不足 1 秒':secs<60?secs+' 秒':Math.floor(secs/60)+' 分 '+secs%60+' 秒';
+ return `<span>用时 ${value}</span>`;
+}
+function runDetailResult(detail){
+ const run=detail.run;
+ if(run.report){
+  const stats=runCheckSummary(run);
+  return `<div class="run-report-download">
+   ${stats?`<button type="button" class="text-button" id="run-report-checks" data-open-run-tab="evidence">${stats}${icon('arrow')}</button>`:''}
+   ${download(run.run_id,'report','下载任务结果 .md')}
+  </div>${report(detail)}`;
+ }
+ if(terminal.has(run.status))return emptyTab('本次运行没有生成结果','可在运行过程中核对最后一条动态和工具操作。');
+ return report(detail);
+}
+// Preserve reading only inside the same run, and only for unchanged text.
+function captureRunDetailReading(){
+ const root=document.querySelector('#run-detail.runtime-detail');
+ if(!root)return null;
+ const selection=document.querySelector('dialog[open]')?null:document.getSelection();
+ const items=new Map();
+ for(const node of root.querySelectorAll('[data-run-reading]')){
+  const range=selection&&!selection.isCollapsed&&selection.anchorNode===node.firstChild&&selection.focusNode===node.firstChild
+   ?[selection.anchorOffset,selection.focusOffset]:null;
+  if(node.scrollTop||node.scrollLeft||range)items.set(node.id,{text:node.textContent,top:node.scrollTop,left:node.scrollLeft,range});
+ }
+ return {id:root.dataset.runId,workspace:root.dataset.workspace,items};
+}
+function prepareRunDetailReading(saved){
+ const root=document.querySelector('#run-detail.runtime-detail');
+ if(!root)return;
+ const same=saved?.id===root.dataset.runId&&saved.workspace===root.dataset.workspace;
+ const panel=root.querySelector('#tab-content'),prefix='run-reading-'+panel.getAttribute('aria-labelledby')+'-';
+ // Use stable identities when a new action or check can appear before the focused one.
+ const key=node=>{
+  const detail=node.closest('details[data-key]');
+  return detail?encodeURIComponent(detail.dataset.key):'';
+ };
+ for(const [i,node] of root.querySelectorAll('summary,button,a').entries()){
+  if(node.id)continue;
+  if(node.dataset.action)node.id='detail-control-'+node.dataset.action;
+  else if(node.hasAttribute('download'))node.id=(panel.contains(node)?'detail-tab-':'detail-')+'download-'+new URL(node.href).searchParams.get('kind');
+  else if(node.tagName==='SUMMARY'&&key(node))node.id=prefix+'summary-'+key(node);
+  else node.id=prefix+'control-'+i;
+ }
+ const nodes=root.querySelectorAll('#run-full-goal,.runtime-entry-text,.report-section p,.task-deliverable,.knowledge-answer,blockquote,pre');
+ for(const [i,node] of nodes.entries()){
+  const entry=node.closest('[data-runtime-entry]');
+  if(!node.id)node.id=prefix+(entry?'event-'+entry.dataset.runtimeEntry:node.tagName==='PRE'&&key(node)?'pre-'+key(node):i);
+  node.dataset.runReading='';
+  if(node.tagName==='PRE'){
+   node.tabIndex=0;node.setAttribute('role','region');node.setAttribute('aria-label','记录详情，可滚动阅读');
+  }
+  const item=same&&saved.items.get(node.id);
+  if(!item||node.textContent!==item.text||!node.checkVisibility())continue;
+  node.scrollTop=item.top;node.scrollLeft=item.left;
+  const selection=document.getSelection();
+  if(item.range&&selection?.isCollapsed&&node.firstChild?.nodeType===Node.TEXT_NODE){
+   selection.setBaseAndExtent(node.firstChild,item.range[0],node.firstChild,item.range[1]);
+  }
+ }
+}
+const runContentTabs=[['trace','运行过程'],['report','结果'],['evidence','来源与检查'],['actions','工具操作']];
+function selectRunContent(id){
+ if(!runContentTabs.some(([key])=>key===id)||!document.querySelector('#run-detail.runtime-detail'))return;
+ state.tab=id;state.runTabTouched=true;state.fingerprint='';render();
+ const tab=document.getElementById('tab-'+id);
+ tab?.focus({preventScroll:true});tab?.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
+}
+function moveRunContent(tab,key){
+ const ids=runContentTabs.map(([id])=>id),index=ids.indexOf(tab.dataset.tab);
+ const next=key==='Home'?0:key==='End'?ids.length-1:(index+(key==='ArrowRight'?1:-1)+ids.length)%ids.length;
+ selectRunContent(ids[next]);
+}
+function runDisplayStatus(detail){
+ const {run,permissions}=detail,request=permissions?.request;
+ if(terminal.has(run.status))return run.status;
+ if(run.cancellation?.pending)return run.cancellation.error?'INTERRUPTED':'CANCELLING';
+ if(request)return request.error?'INTERRUPTED':request.state==='RUNNING'?'RUNNING':'QUEUED';
+ if(run.interruption)return 'INTERRUPTED';
+ if(run.status==='WAITING_AUTH'&&permissions?.authorized)return 'AUTHORIZED';
+ return run.status;
+}
 function renderRunDetail(detail){
  if(detail.conversation&&(detail.conversation.can_reply||detail.conversation.turns?.length>1||detail.conversation.cleanup_review?.length)&&typeof renderTaskConversation==='function')return renderTaskConversation(detail);
  const r=detail.run,active=!!detail.job?.active,ended=terminal.has(r.status),direct=runUsesDirectModel(r),lease=detail.lease.active;
- const pending=r.actions.find(a=>a.tool_ref.startsWith('report.draft.create')&&a.status==='PREPARED');
  const canResume=!r.cancellation?.pending&&!ended&&!active&&!lease&&!detail.permissions?.request&&(r.status!=='WAITING_AUTH'||detail.permissions?.authorized&&r.interruption)&&(r.status!=='WAITING_INPUT'||!!r.snapshot.context_policy);
- const tabs=[['trace','运行过程'],['report','结果']];if(state.tab==='evidence')tabs.push(['evidence','来源与检查记录']);if(state.tab==='actions'||pending)tabs.push(['actions','工具操作']);
- const selected=tabs.some(([id])=>id===state.tab)?state.tab:'trace';
+ const selected=runContentTabs.some(([id])=>id===state.tab)?state.tab:'trace';
  const provider=runtimeLabel(r.snapshot.planner_ref),model=r.snapshot.planner?.config?.model;
  const cancellation=r.cancellation,interruption=cancellation?.error||r.interruption?.message||detail.job?.error;
  let notice='';if(interruption)notice=`<div class="notice" role="status">${icon('alert')}<span>${esc(interruption)}</span></div>`;
  if(cancellation?.pending&&!cancellation.error)notice='<div class="notice info" role="status">停止请求已保存，当前操作结束并核对后停止。已有内容与结果保留。</div>';else if(!cancellation&&detail.job?.cancel_requested&&active)notice='<div class="notice info" role="status">正在停止运行，已收到的内容会保留。</div>';
  else if(!cancellation?.pending&&!active&&lease&&!ended)notice=`<div class="notice info" role="status">等待当前执行进程释放运行记录，约 ${Math.max(1,Math.ceil(detail.lease.until-Date.now()/1000))} 秒后可恢复。</div>`;
- const controls=`${!active&&['FAILED','EXPIRED','CANCELLED','WAITING_INPUT','SUCCEEDED'].includes(r.status)?'<button class="button secondary" data-action="copy-run">'+icon('copy')+'基于此任务新建</button>':''}${canResume?`<button class="button primary" data-action="resume">${icon('play')}${r.cleanup_failure?'核对并结束本轮':r.status==='CREATED'?'开始任务':'恢复运行'}</button>`:''}${!ended?`<button class="button secondary" data-action="cancel" ${cancellation?.pending&&!cancellation.error||detail.job?.cancel_requested&&!cancellation?.error?'disabled':''}>${icon('stop')}${cancellation?.error?'重试停止':cancellation?.pending?'正在停止…':'取消运行'}</button>`:''}`;
- const last=(detail.events||[]).at(-1)?.time||r.created_at,elapsed=Math.max(0,Math.round((ended?last:Date.now()/1000)-r.created_at));
- return `<section class="detail-section runtime-detail" id="run-detail" tabindex="-1" aria-label="任务运行详情"><a class="agent-back-link" href="#/runs">${icon('arrow')}返回运行记录</a><article class="panel"><header class="detail-head"><div class="detail-title"><p class="run-runtime-label">${esc(provider==='Mock'?'离线运行':provider)}${model?' · '+esc(model):''}</p><h2>${esc(typeof taskNameDisplay==='function'?taskNameDisplay(detail):r.task.goal)}</h2><div class="run-summary-meta">${statusPill(detail.permissions?.request&&!cancellation?.pending?(detail.permissions.request.error?'INTERRUPTED':detail.permissions.request.state==='RUNNING'?'RUNNING':'QUEUED'):cancellation?.pending?(cancellation.error?'INTERRUPTED':'CANCELLING'):r.interruption?'INTERRUPTED':r.status)}<span>${esc(r.snapshot.agent_profile?.name||r.snapshot.agent.identity.name)}</span><time>开始于 ${time(r.created_at,true)}</time>${ended?`<span>用时 ${elapsed} 秒</span>`:''}</div></div><div class="detail-controls">${typeof taskFavoriteButton==='function'?taskFavoriteButton():''}${typeof taskNameButton==='function'?taskNameButton():''}${controls}${typeof taskArchiveAction==='function'?taskArchiveAction(detail):''}</div></header>${typeof taskArchiveNotice==='function'?taskArchiveNotice(detail):''}${typeof taskFavoriteNotice==='function'?taskFavoriteNotice():''}${notice}${r.status==='WAITING_INPUT'?`<div class="runtime-question" role="status"><strong>需要补充信息</strong><p>${esc(r.last_error||'请补充完成任务所需的信息。')}</p></div>`:''}${typeof runPermissionNotice==='function'?runPermissionNotice(detail):!cancellation?.pending&&r.status==='WAITING_AUTH'?runNextStep(detail):''}<div class="detail-grid"><div class="detail-main"><div class="tabs" role="tablist" aria-label="运行内容">${tabs.map(([id,label])=>`<button class="tab ${selected===id?'active':''}" role="tab" tabindex="${selected===id?0:-1}" aria-selected="${selected===id}" aria-controls="tab-content" id="tab-${id}" data-tab="${id}">${label}</button>`).join('')}</div><div class="tab-content" id="tab-content" role="tabpanel" aria-labelledby="tab-${selected}">${({trace:renderRunProcess,report:report,evidence:evidence,actions:actions})[selected](detail)}</div></div><aside class="detail-aside"><div><h3>本次运行</h3><dl class="facts">${fact('执行智能体',r.snapshot.agent_profile?.name||r.snapshot.agent.identity.name)}${fact('配置版本',r.snapshot.agent_profile?'v'+r.snapshot.agent_profile.revision:'内置配置')}${fact('运行时',provider==='Mock'?'离线运行':provider)}${model?fact('模型',model):''}${fact('模型调用',r.model_calls||0,true)}${fact('已记录用量',(r.model_tokens||0)+' tokens',true)}</dl></div>${runMoreRecords(detail)}<details class="run-configuration" data-key="run-config-${esc(r.run_id)}"><summary>配置与运行标识</summary><dl class="facts">${fact('运行 ID',r.run_id,true)}${fact('项目',r.task.project_id,true)}${fact('执行身份',r.task.principal,true)}${fact('执行协议',direct?'模型直接执行':'历史业务流程')}${fact('创建时间',time(r.created_at,true))}${r.task.source_run_id?`<div class="fact"><dt>来源任务</dt><dd><a href="#/runs/${encodeURIComponent(r.task.source_run_id)}">${esc(r.task.source_run_id)}</a></dd></div>`:''}</dl><button class="text-button" data-action="copy-id">${icon('copy')}复制运行 ID</button></details><div class="aside-block"><h3>导出</h3><div class="aside-downloads">${download(r.run_id,'bundle','完整记录包 .zip')}${r.report?download(r.run_id,'report','任务结果 .md'):''}${download(r.run_id,'result','运行结果 .json')}${download(r.run_id,'events','运行记录 .jsonl')}</div></div></aside></div></article></section>`;
+ const controls=`${!active&&['FAILED','EXPIRED','CANCELLED','WAITING_INPUT','SUCCEEDED'].includes(r.status)?'<button class="button secondary" data-action="copy-run">'+icon('copy')+'基于此任务新建</button>':''}${canResume?`<button class="button primary" data-action="resume">${icon('play')}${r.cleanup_failure?'核对并结束本轮':r.status==='CREATED'?'开始任务':'恢复运行'}</button>`:''}${!ended?`<button class="button secondary" data-action="cancel" aria-haspopup="dialog" ${cancellation?.pending&&!cancellation.error||detail.job?.cancel_requested&&!cancellation?.error?'disabled':''}>${icon('stop')}${cancellation?.error?'重试停止':cancellation?.pending?'正在停止…':'取消运行'}</button>`:''}`;
+ const status=runDisplayStatus(detail);
+ const history=state.view==='runs',agent=r.snapshot.agent_profile?.name||r.snapshot.agent.identity.name;
+ const panels={trace:renderRunProcess,report:runDetailResult,evidence,actions};
+ return `<section class="detail-section runtime-detail" id="run-detail" data-workspace="${esc(state.workspaceId)}" data-run-id="${esc(r.run_id)}" tabindex="-1" aria-label="任务运行详情">
+  <div class="run-detail-tools">
+   <a id="run-detail-back" class="agent-back-link" href="#/${history?'runs':'workbench'}">${icon('arrow')}返回${history?'运行记录':'工作台'}</a>
+   <button type="button" class="text-button" id="run-detail-audit" data-chat-inspect-run="${esc(r.run_id)}" aria-haspopup="dialog">${icon('search')}完整记录 · ${detail.events.length} 条</button>
+   ${runDetailInfo(r,provider,model,direct)}${runDetailRecords(detail)}
+  </div>
+  <article class="panel">
+   <header class="detail-head">
+    <div class="run-summary-meta">${statusPill(status)}<span>${esc(agent)}</span>
+     <span>${esc(provider==='Mock'?'离线运行':provider)}</span><time>创建于 ${time(r.created_at,true)}</time>${runElapsed(detail)}
+    </div>
+    ${runDetailTitle(detail)}
+    <div class="detail-controls">${typeof taskFavoriteButton==='function'?taskFavoriteButton():''}${typeof taskNameButton==='function'?taskNameButton():''}${controls}${typeof taskArchiveAction==='function'?taskArchiveAction(detail):''}</div>
+   </header>
+   ${typeof taskArchiveNotice==='function'?taskArchiveNotice(detail):''}${typeof taskFavoriteNotice==='function'?taskFavoriteNotice():''}${notice}
+   ${r.status==='WAITING_INPUT'?`<div class="runtime-question" role="status"><strong>需要补充信息</strong><p>${esc(r.last_error||'请补充完成任务所需的信息。')}</p></div>`:''}
+   ${typeof runPermissionNotice==='function'?runPermissionNotice(detail):!cancellation?.pending&&r.status==='WAITING_AUTH'?runNextStep(detail):''}
+   <div class="detail-main">
+    <div class="tabs" role="tablist" aria-label="运行内容">${runContentTabs.map(([id,label])=>`
+     <button type="button" class="tab ${selected===id?'active':''}" role="tab" tabindex="${selected===id?0:-1}" aria-selected="${selected===id}" aria-controls="tab-content" id="tab-${id}" data-tab="${id}">${label}${id==='actions'&&r.actions.length?` <span>${r.actions.length}</span>`:''}</button>`).join('')}
+    </div>
+    <div class="tab-content" id="tab-content" tabindex="0" role="tabpanel" aria-labelledby="tab-${selected}">${panels[selected](detail)}</div>
+   </div>
+  </article>
+ </section>`;
 }

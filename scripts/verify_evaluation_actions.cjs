@@ -55,7 +55,21 @@ db.commit();db.close()`;
   const lost=await gate(evaluatePattern,true);await clickEvaluate();await lost.arrived;await lost.release();await finishEvaluate();check('补评响应丢失明确提示可能部分完成',await page.locator('#evaluation-history-feedback').textContent().then(t=>t.includes('部分或全部'))&&await page.evaluate(()=>evaluationHistoryOperation().phase==='unconfirmed'));
   const beforeReview=evaluationWrites;await clickEvaluate();await finishEvaluate();check('不确定状态的主按钮只读取当前结果',evaluationWrites===beforeReview&&await page.evaluate(()=>evaluationHistoryOperation().phase==='observed')&&(await page.locator('#evaluation-history-feedback').textContent()).includes('是否完整完成仍未确认'));
   await clickEvaluate();await finishEvaluate();check('用户核对后可明确重新评测',evaluationWrites===beforeReview+1&&await page.evaluate(()=>evaluationHistoryOperation().phase==='confirmed'));
-  await page.locator('#evaluation-history-search').fill('');await page.waitForFunction(()=>state.evaluationHistory.data?.filtered_total===54&&!state.evaluationHistory.pending);await page.locator('#evaluation-history-next').click();await page.waitForFunction(()=>state.evaluationHistory.stack.length===1&&!state.evaluationHistory.pending);const cursor=await page.evaluate(()=>state.evaluationHistory.cursor);
+  await page.locator('#evaluation-history-search').fill('');
+  await page.waitForFunction(()=>state.evaluationHistory.data?.filtered_total===54&&!state.evaluationHistory.pending&&!state.busy);
+  const slowHistory=await gate(historyPattern);
+  await page.evaluate(()=>{void loadEvaluationHistory({background:true});});
+  await slowHistory.arrived;
+  let cursor;
+  try{
+   await page.evaluate(()=>{window.slowHistoryPoll=state.evaluationHistory.promise;});
+   await page.locator('#evaluation-history-next').click();
+   check('后台刷新时下一页立即响应',await page.evaluate(()=>state.evaluationHistory.stack.length===1));
+   await page.waitForFunction(()=>!state.evaluationHistory.pending&&state.evaluationHistory.data?.offset===50);
+   cursor=await page.evaluate(()=>state.evaluationHistory.cursor);
+  }finally{await slowHistory.release();}
+  const applied=await page.evaluate(()=>window.slowHistoryPoll);
+  check('迟到的首页结果不覆盖下一页及其游标',applied===false&&await page.evaluate(c=>state.evaluationHistory.stack.length===1&&state.evaluationHistory.cursor===c&&state.evaluationHistory.data?.offset===50,cursor));
   await clickEvaluate();await finishEvaluate();check('补评不重置已有历史页码与游标',await page.evaluate(c=>state.evaluationHistory.stack.length===1&&state.evaluationHistory.cursor===c,cursor));
   const late=await gate(evaluatePattern);await clickEvaluate();await late.arrived;await page.locator('[data-operation="policy-edit"]').click();await page.locator('#evaluation-threshold').fill('87');await late.release();await finishEvaluate();check('补评迟到回执不覆盖后开的设置与输入焦点',await page.evaluate(()=>$('#operations-dialog').open&&$('#evaluation-threshold').value==='87'&&document.activeElement.id==='evaluation-threshold'));await page.locator('#evaluation-threshold').fill('80');await page.locator('#operations-dialog .dialog-foot [data-close]').click();await page.waitForFunction(()=>!$('#operations-dialog').open);
   const navigation=await gate(evaluatePattern);await clickEvaluate();await navigation.arrived;await page.evaluate(()=>navigate('agents'));await page.waitForFunction(()=>state.view==='agents'&&!state.busy);await navigation.release();await finishEvaluate();check('补评迟到回执不导航回评测页',await page.evaluate(()=>state.view==='agents'&&!$('dialog[open]')));await page.evaluate(()=>navigate('evaluations'));await page.waitForFunction(()=>state.view==='evaluations'&&!state.busy);check('返回原空间后仍能看到补评回执',await page.locator('#evaluation-history-feedback').getAttribute('data-phase')==='confirmed');
@@ -95,6 +109,7 @@ print('scopes-ok')`;
   const switchRead=await page.evaluate(()=>({selected:state.selected,agent:state.evaluationAlertList.agent,pending:state.evaluationAlertList.pending,data:state.evaluationAlertList.data===null,request:state.evaluationAlertList.request,route:state.routeVersion}));if(!(switchRead.pending&&switchRead.data))console.log('Switch read: '+JSON.stringify(switchRead));check('旧确认回执不会取消另一评测对象的在途读取',switchRead.selected===secondAgent.id&&switchRead.agent===secondAgent.id&&switchRead.pending&&switchRead.data);await newList.release();await page.waitForFunction(()=>!state.busy&&!!state.evaluationAlertList.data&&!state.evaluationAlertList.pending);check('新对象的读取完成后保持所选范围',await page.evaluate(id=>state.selected===id&&state.evaluationAlertList.data.agent_id===id&&state.evaluationAlertList.data.alerts.length===0,secondAgent.id));
   check('浏览器无未捕获异常',errors.length===0);
   await fs.writeFile(path.join(output,'results.json'),JSON.stringify({passed:checks.length,checks,geometry,errors},null,2));
+  console.log(JSON.stringify({output,checks:checks.length,errors}));
  }finally{if(browser)await browser.close();if(server.exitCode===null){server.kill('SIGINT');await Promise.race([new Promise(r=>server.once('exit',r)),delay(3000)]);if(server.exitCode===null)server.kill('SIGKILL');}await fs.writeFile(path.join(output,'server.log'),serverLog);}
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

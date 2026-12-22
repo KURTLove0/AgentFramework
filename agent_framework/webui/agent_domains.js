@@ -75,22 +75,82 @@ async function changeAgentExecutionTemplate(ref){
 $('#agent-dialog').addEventListener('close',()=>{if(!$('#agent-dialog').open)cancelAgentTemplateChange();});
 window.addEventListener('pagehide',cancelAgentTemplateChange);
 window.addEventListener('hashchange',()=>{if(agentTemplateRequest&&!agentTemplateCurrent(agentTemplateRequest))cancelAgentTemplateChange();});
+function quickDomainStatus(attempt=null,action='review'){
+ state.quickDomainSave=attempt?{attempt,action}:null;
+ const panel=$('#agent-domain-recovery'),button=$('#agent-domain-create');
+ panel.hidden=true;panel.replaceChildren();button.removeAttribute('aria-describedby');
+ button.textContent=attempt?'核对保存结果':'创建并选用';
+ $('#agent-domain-cancel').textContent=attempt?'收起':'取消新建';
+ $('#agent-domain-create-fields legend').textContent=attempt?'核对处理领域':'新建处理领域';
+ $('#agent-domain-new').textContent=attempt?'继续核对领域':'＋ 快捷新建';
+}
+function quickDomainIssue(attempt,error){
+ quickDomainStatus(attempt,error.directoryIssue==='missing'?'retry':'review');
+ directoryPendingNotice('agent-domain',$('#agent-domain-create'),attempt,error,()=>{
+  state.quickDomainSave.action='review';void createAndUseAgentDomain();
+ });
+}
+function quickDomainInputs(){
+ return {name:$('#agent-domain-name').value,description:$('#agent-domain-description').value,work_method:$('#agent-domain-method').value};
+}
 async function createAndUseAgentDomain(){
  if(!$('#agent-dialog').open||$('#agent-domain-create-fields').hidden||state.agentSaving||state.agentSaveReviewLoading||state.agentDomainSaving||state.agentRoleLoading)return;
  const name=$('#agent-domain-name'),description=$('#agent-domain-description'),method=$('#agent-domain-method');
- if(!name.value.trim()){showAgentFormError('请填写新领域的名称。',[name]);return;}
- if(!name.checkValidity()||!description.checkValidity()||!method.checkValidity()){showAgentFormError('请检查领域名称、用途说明与工作方式的长度。',[name,description]);return;}
- const scope=agentSaveContext(),form=$('#agent-form'),data={name:name.value.trim(),description:description.value.trim(),work_method:method.value},button=$('#agent-domain-create');
+ const scope=agentSaveContext(),form=$('#agent-form'),button=$('#agent-domain-create'),pending=state.quickDomainSave;
  const current=()=>agentSaveCurrent(scope)&&$('#agent-dialog').open&&$('#agent-form')===form&&document.contains(form);
- state.agentDomainSaving=true;button.disabled=true;button.textContent='正在创建…';agentSetSaveAvailability();
- const unlock=typeof lockFormSubmission==='function'?lockFormSubmission(form):()=>{};
+ let {attempt,action='save'}=pending||{};
+ if(action==='save'){
+  if(!name.value.trim()){showAgentFormError('请填写新领域的名称。',[name]);return;}
+  if(!name.checkValidity()||!description.checkValidity()||!method.checkValidity()){showAgentFormError('请检查领域名称、用途说明与工作方式的长度。',[name,description,method]);return;}
+  const revision=pending?.saved?.revision;
+  attempt=directorySaveAttempt('domain',pending?.saved?.id||'',{...quickDomainInputs(),...(revision?{revision}:{})},scope.workspace);
+ }
+ if(attempt.workspace!==scope.workspace)return;
+ clearAgentFormErrors();state.agentDomainSaving=true;agentSetSaveAvailability();
+ button.textContent=action==='review'?'正在核对…':'正在保存…';
+ const unlock=lockFormSubmission(form);
+ let outcome,error;
  try{
-  const domain=await api('/api/agent-domains',data,15000,true,{workspace:scope.workspace,payload:JSON.stringify(data)});
-  if(!current())return;
+  state.quickDomainSave={attempt,action:'review'};
+  persistAgentDraft({keepUnchanged:true});
+  outcome=await directorySaveRequest(attempt,action);
+ }catch(e){error=e;}
+ finally{unlock();state.agentDomainSaving=false;agentSetSaveAvailability();scheduleAgentConfigurationRefresh();}
+ if(!current())return;
+ try{
+  if(error){
+   if(error.directoryIssue)quickDomainIssue(attempt,error);
+   else{
+    // A rejected edit must stay attached to the original domain.
+    if(attempt.id){
+     quickDomainStatus(attempt,'save');
+     state.quickDomainSave.saved={id:attempt.id,revision:attempt.data.revision};
+     button.textContent='保存更改并选用';
+     directoryNotice('agent-domain','领域更改未保存',pageReadMessage(error));
+    }else{quickDomainStatus();showAgentFormError(pageReadMessage(error),[name]);}
+   }
+   return;
+  }
+  const {saved,current:latest}=outcome;
+  if(!latest||latest.archived||latest.revision>saved.revision){
+   quickDomainStatus(attempt);
+   directoryNotice('agent-domain','原提交已保存，暂未选用',!latest||latest.archived?
+    '该领域已不可用，请在领域管理中核对。':'该领域已更新到 v'+latest.revision+'。请前往领域管理核对最新内容后再选用。');
+   return;
+  }
+  const domain=domainSnapshot(latest);
   state.agentDomains=[...(state.agentDomains||[]).filter(d=>d.id!==domain.id),domain];
-  state.agentDomainSaving=false;toggleAgentDomainEditor(false);await changeAgentDomain(domain.id,true);name.value='';description.value='';method.value='';
- }catch(error){if(current())showAgentFormError(error.message,[name]);}
- finally{unlock();state.agentDomainSaving=false;button.disabled=false;button.textContent='创建并选用';agentSetSaveAvailability();scheduleAgentConfigurationRefresh();}
+  renderAgentDomainOptions();
+  if(directorySubmittedValues('domain',attempt.data)!==directorySubmittedValues('domain',quickDomainInputs())){
+   quickDomainStatus(attempt,'save');state.quickDomainSave.saved=saved;
+   $('#agent-domain-create-fields legend').textContent='编辑处理领域';
+   button.textContent='保存更改并选用';
+   directoryNotice('agent-domain','原提交已保存，暂未选用','本页后续修改已保留。保存更改会更新同一领域并选用新版本。',directoryRecordDetails('domain',saved,'查看原提交'));
+   return;
+  }
+  quickDomainStatus();toggleAgentDomainEditor(false);await changeAgentDomain(domain.id,true);
+  name.value='';description.value='';method.value='';
+ }finally{if(current())persistAgentDraft({keepUnchanged:true});}
 }
 document.addEventListener('click',event=>{
  const upgrade=event.target.closest('[data-domain-upgrade]');if(upgrade)void changeAgentDomain(upgrade.dataset.domainUpgrade,true);
@@ -101,7 +161,9 @@ document.addEventListener('click',event=>{
 
 document.addEventListener('keydown',event=>{
  if(event.key==='Enter'&&!event.isComposing&&!state.agentComposing&&event.target.id==='agent-domain-name'){
-  event.preventDefault();void createAndUseAgentDomain();
+  event.preventDefault();
+  if(state.quickDomainSave?.action==='retry')$('#agent-domain-create').focus();
+  else void createAndUseAgentDomain();
  }
 });
 

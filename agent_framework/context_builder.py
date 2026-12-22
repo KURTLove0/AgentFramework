@@ -44,10 +44,14 @@ def build(store, state, phase, base):
     knowledge_query,knowledge_query_record=(context_query(retrieval['query'],'workflow-query') if retrieval else (memory_query,memory_query_record))
     result=library.search(access,knowledge_query,spaces=binding['spaces'],for_context=True,
                           limit=50 if retrieval else 12)
-    conversation=None;history_redactions=[]
+    conversation=None;history_redactions=[];reference_sources=[]
     if state['task'].get('conversation_context'):
         from .task_conversations import refresh_history
+        from .reply_references import for_model
         conversation,sources,history_redactions=refresh_history(library,access,state['task']['conversation_context'])
+        passages,reference_sources=for_model(store,state['task'],binding['spaces'])
+        if passages:
+            conversation['reply_references']=passages
         present={a['ref'] for a in result['items']}
         result['items'] += [a for a in sources if a['ref'] not in present and a['space_ref'] in binding['spaces']]
     if retrieval:
@@ -111,7 +115,11 @@ def build(store, state, phase, base):
               'budget':{'optional_bytes':used,'max_optional_bytes':binding['max_optional_bytes'],'mandatory_evidence_trimmed':False}}
     if conversation:
         from .history_dependencies import history_sources
-        manifest['conversation_sources']=history_sources(conversation['messages'])
+        from .conversation_history import compact_citations
+        manifest['conversation_sources']=compact_citations(history_sources(conversation['messages'])+reference_sources)
+        manifest['conversation_source_version']=2
+        if reference_sources:
+            manifest['reply_references']=[item['reference'] for item in conversation['reply_references']]
         manifest['conversation_history_hash']=conversation['history_hash']
         manifest['conversation_context_hash']=digest(conversation)
         manifest['conversation_message_count']=len(conversation['messages'])

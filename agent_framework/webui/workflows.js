@@ -1,12 +1,12 @@
 'use strict';
 const flowLabels={QUEUE_ERROR:'等待重试',QUEUED:'排队中',CANCELLING:'正在取消',SKIPPED:'分支已跳过',CREATED:'待启动',PENDING:'待执行',RUNNING:'执行中',PAUSED:'已保存进度',INTERRUPTED:'中断待恢复',WAITING_AUTH:'等待授权',WAITING_INPUT:'等待材料',SUCCEEDED:'已完成',FAILED:'失败',NEEDS_REVIEW:'待人工核对',CANCELLED:'已取消',EXPIRED:'已超时'};
 const flowStatusHelp={CREATED:'流程已创建，即将按依赖顺序执行。',RUNNING:'节点按依赖执行，验收成功后才向下游传递结果。',PAUSED:'进度已保存。继续时复用已有任务和已确认的结果。',INTERRUPTED:'执行已中断。恢复后先核对已有结果，再继续未完成的步骤。',WAITING_AUTH:'写入前已暂停。审查下方具体提案后，可仅授权该提案。',WAITING_INPUT:'需要补充材料。可打开对应的 Agent 任务查看缺少的内容。',SUCCEEDED:'全部必要节点已完成，结果已通过独立验收。',FAILED:'执行未完成。查看节点任务中的原因与证据。',NEEDS_REVIEW:'结果需要人工核对。请先检查节点任务和审计证据。',CANCELLED:'流程已取消，已有执行记录和证据仍可查看。',EXPIRED:'本次运行已超时，已有结果仍保留。'};
-async function loadFlows(){
+async function loadFlows(signal,{force=false}={}){
   const workspace=state.workspaceId,view=state.view,id=state.selected,route=state.routeVersion,
     revision=state.flowDataRevision||0,agentRevision=state.agentListRequest||0,request=state.flowReadRequest=(state.flowReadRequest||0)+1;
   const current=()=>workspace===state.workspaceId&&view===state.view&&id===state.selected&&route===state.routeVersion&&
     revision===(state.flowDataRevision||0)&&agentRevision===(state.agentListRequest||0)&&request===state.flowReadRequest;
-  const context={workspace,payload:undefined},read=path=>api(path,undefined,15000,true,context);
+  const context={workspace,payload:undefined,signal},read=path=>api(path,undefined,15000,true,context);
   try{
     const flows=await read('/api/workflows?view=definitions');if(!current())return false;
     const chats=(await read('/api/workflow-chat')).conversations;if(!current())return false;
@@ -16,7 +16,7 @@ async function loadFlows(){
     // current. A delayed read cannot roll back a newer refresh or write receipt.
     if(flowHistoryDetailChanged(detail))flowInvalidateHistory();
     state.flows={...flows,runs:flowHistory().data?.runs||[]};state.flowChats=chats;state.agents=agents;state.flowDetail=detail;
-    await loadFlowHistory({background:true});if(!current())return false;
+    await loadFlowHistory({background:!force,signal});if(!current())return false;
     if(state.flowFeedback?.workspace===workspace&&state.flowFeedback.refreshError){state.flowFeedback.refreshError='';state.fingerprint='';}
     return true;
   }catch(error){if(!current())return false;throw error;}
@@ -58,20 +58,25 @@ function syncFlowHistoryNavigation(){
  measure();flowHistoryNavigationObserver=new ResizeObserver(measure);flowHistoryNavigationObserver.observe(navigation);
 }
 function renderFlowHistory(){if(state.view==='workflows'&&!state.selected){state.fingerprint='';render();}}
-function loadFlowHistory({background=false}={}){
+function loadFlowHistory({background=false,signal}={}){
  const h=flowHistory(),path=flowHistoryPath(h),route=state.routeVersion,selected=state.selected,revision=state.flowDataRevision||0;
  if(background&&h.pending&&h.pendingPath===path&&h.pendingRoute===route&&h.pendingRevision===revision)return h.promise;
  if(background&&(h.error||h.timer))return Promise.resolve(false);
  const request=++h.request,workspace=state.workspaceId;
- const current=()=>h===flowHistory()&&request===h.request&&path===flowHistoryPath(h)&&route===state.routeVersion&&selected===state.selected&&state.view==='workflows'&&revision===(state.flowDataRevision||0);
+ const ownsPage=()=>route===state.routeVersion&&selected===state.selected&&state.view==='workflows'&&
+  revision===(state.flowDataRevision||0)&&h===flowHistory()&&request===h.request;
+ const current=()=>ownsPage()&&path===flowHistoryPath(h);
  const retryFocused=document.activeElement?.id==='flow-history-retry';
  h.pending=true;h.pendingPath=path;h.pendingRoute=route;h.pendingRevision=revision;h.error='';if(!background){renderFlowHistory();if(retryFocused)$('#flow-history-search')?.focus({preventScroll:true});}
  h.promise=(async()=>{
   try{
-   const data=await api(path,undefined,15000,true,{workspace,payload:undefined});if(!current())return false;
+   const data=await api(path,undefined,15000,true,{workspace,payload:undefined,signal});if(!current())return false;
    const changed=JSON.stringify(h.data)!==JSON.stringify(data);h.data=data;h.cursor=data.cursor;h.pending=false;h.invalidated=false;state.flows={...(state.flows||{workflows:[]}),runs:data.runs};if(!background||changed)renderFlowHistory();return true;
-  }catch(error){if(!current())return false;h.error=error.message||'读取未完成';h.pending=false;renderFlowHistory();return false;}
-  finally{if(request===h.request)h.pending=false;}
+  }catch(error){if(!current())return false;h.error=pageReadMessage(error);h.pending=false;renderFlowHistory();return false;}
+  finally{
+   if(request===h.request)h.pending=false;
+   if(!background&&!selected&&ownsPage()&&state.connected)updatePageSyncLabel();
+  }
  })();return h.promise;
 }
 function changeFlowHistory({search,status,cursor,fresh=false}={}){

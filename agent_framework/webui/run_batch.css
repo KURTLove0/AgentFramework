@@ -1,0 +1,66 @@
+/* Keep the action row and page controls in the same measured sticky area. */
+#run-batch-bar,.run-batch-actions {
+ display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;
+}
+#run-batch-bar {
+ flex:1 0 100%;min-width:0;color:var(--ink);font-size:var(--type-label);line-height:var(--line-help);
+}
+#run-batch-bar label,.run-batch-select label {
+ display:flex;align-items:center;gap:10px;min-height:44px;margin:0;cursor:pointer;
+ font-size:var(--type-label);color:var(--ink);
+}
+#run-batch-bar .text-button {font-size:inherit;min-height:44px}
+#run-batch-bar .button {padding-inline:12px;font-size:inherit}
+.run-batch-actions {margin-left:auto;gap:8px}
+#run-batch-count {font-variant-numeric:tabular-nums;color:var(--muted)}
+#run-batch-recover {color:var(--amber)}
+.run-list-table .run-col-select {width:max(52px,2.75rem)}
+.run-list-table .run-batch-select {padding-inline:0;text-align:center}
+.run-list-table td.run-batch-select {padding-block:6px}
+.run-batch-select label {justify-content:center}
+.run-list-table tr:has([data-batch-task]:checked) {background:var(--blue-soft)}
+#run-batch-bar input,.run-batch-select input {
+ margin:0;cursor:pointer;width:max(18px,1rem);height:max(18px,1rem);
+ scroll-margin-block:calc(var(--topbar-height,76px) + var(--run-list-navigation-height,0px) + 12px) 24px;
+}
+#run-batch-dialog {
+ width:calc(100vw - 48px);max-width:min(44rem,940px);max-height:calc(100dvh - 48px);padding:0;overflow:hidden;
+}
+#run-batch-dialog[open] {display:flex;flex-direction:column}
+#run-batch-dialog .dialog-head {
+ flex:none;align-items:center;margin:0;padding:16px 24px;border-bottom:1px solid var(--border);
+}
+#run-batch-dialog .dialog-head .icon-button {flex:none;margin:0}
+#run-batch-title {font-size:var(--type-dialog);line-height:var(--line-heading);margin:0}
+#run-batch-body {
+ min-height:0;overflow:auto;overscroll-behavior:contain;padding:18px 24px;
+ font-size:var(--type-label);line-height:var(--line-body);overflow-wrap:anywhere;
+}
+#run-batch-dialog p {margin:0;color:var(--ink);font-size:var(--type-body);line-height:var(--line-body)}
+#run-batch-dialog #run-batch-error {margin-top:10px;color:var(--red);font-size:var(--type-label)}
+#run-batch-items {margin:0;padding:0;list-style:none}
+#run-batch-items:not(:empty) {margin-top:14px}
+#run-batch-items li {
+ display:grid;grid-template-columns:minmax(0,1fr) fit-content(40%);align-items:start;
+ gap:6px 18px;border-top:1px solid var(--border);padding-block:14px;
+}
+#run-batch-items small {
+ display:block;color:var(--muted);font-size:var(--type-help);line-height:var(--line-help);margin-top:4px;
+}
+#run-batch-items li>span {color:var(--muted)}
+#run-batch-items [data-batch-status=ready]>span {color:var(--blue)}
+#run-batch-items [data-batch-status=changed]>span {color:var(--green)}
+#run-batch-items :is([data-batch-status=conflict],[data-batch-status=blocked],[data-batch-status=unavailable])>span {color:var(--amber)}
+#run-batch-dialog .dialog-foot {flex:none;justify-content:flex-end;flex-wrap:wrap;gap:12px;padding:14px 24px;margin:0}
+#run-batch-dialog :is(button,#run-batch-body):focus-visible,#run-batch-bar :focus-visible,.run-batch-select :focus-visible {
+ outline:2px solid var(--control-focus);outline-offset:2px;
+}
+#run-batch-dialog #run-batch-body:focus-visible {outline-offset:-3px}
+@container (max-width:40rem) {
+ .run-list-navigation:has(#run-batch-bar) {position:static}
+ .run-batch-actions {margin-left:0}
+}
+@media (max-height:600px) {
+ .run-list-navigation:has(#run-batch-bar) {position:static}
+ #run-batch-dialog .dialog-head,#run-batch-dialog .dialog-foot {padding-block:8px}
+}

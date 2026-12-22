@@ -47,7 +47,16 @@ async function main() {
     const settled=async()=>{await page.waitForFunction(()=>!controlsQueued);await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));};
     const dialog=page.locator('#asset-dialog'),content=page.locator('#asset-content'),name=page.locator('#asset-name'),save=page.locator('#asset-save'),pane=n=>page.locator('#asset-pane-'+n);
     const original=await page.evaluate(()=>auditAsset),writes=[];page.on('request',r=>{if(r.method()==='POST'&&new URL(r.url()).pathname==='/api/knowledge/assets')writes.push(r.postDataJSON());});
-    const open=async ref=>{const card=page.locator('[id="library-asset-'+ref+'"]');await card.locator('.resource-actions-more').evaluate(e=>e.open=true);await card.locator('[data-revise-asset]').click();await page.waitForFunction(()=>document.getElementById('asset-dialog').open);await settled();};
+    const open=async ref=>{
+      const card=page.locator('[id="library-asset-'+ref+'"]');
+      const edit=card.locator('[data-revise-asset]');
+      // Opening a detached details node has no effect. Use the visible
+      // disclosure, then check that an actual redraw preserves it.
+      if(!await edit.isVisible())await card.locator('.resource-actions-more > summary').click();
+      await page.evaluate(()=>render());
+      await edit.click();
+      await dialog.waitFor({state:'visible'});await settled();
+    };
     const selectPane=async p=>{await page.evaluate(p=>setAssetEditorPane(p),p);await settled();};
     const close=()=>dialog.locator('.dialog-foot [data-close]').click();
     await open(original.ref);

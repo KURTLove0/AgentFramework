@@ -93,12 +93,16 @@ async function main() {
     check('恢复后归档范围移除记录且计数更新',await page.locator('.agent-directory-row').count()===1&&(await page.locator('[data-agent-scope=archived]').innerText()).includes('1'));
     await page.locator('[data-agent-scope=all]').click();
 
-    // Long model identifiers are a display-only fixture; no external runtime is contacted.
-    await page.evaluate(()=>{
-      window.auditCatalog=state.agents;
-      state.agents=state.agents.map((a,i)=>i===3?{...a,runtime:'codex',model:'organization/private/research-model-with-long-context-and-review-capabilities'}:a);
-      state.fingerprint='';render();
-    });
+    // Keep the display fixture on subsequent catalog polls until both themes are checked.
+    const catalogURL=url=>url.pathname==='/api/agents'&&url.searchParams.get('view')==='catalog';
+    const displayCatalog=async route=>{
+      const response=await route.fetch(),data=await response.json();
+      data.agents[3]={...data.agents[3],runtime:'codex',model:'organization/private/research-model-with-long-context-and-review-capabilities'};
+      await route.fulfill({response,json:data});
+    };
+    await page.route(catalogURL,displayCatalog);
+    await settled();await page.evaluate(()=>refresh());
+    await page.waitForFunction(()=>!state.busy&&state.agents.some(a=>a.runtime==='codex'));
     for(const theme of ['light','dark']){
       await page.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);
       for(const width of [1024,1280,1440,1920]){
@@ -129,15 +133,35 @@ async function main() {
       await page.setViewportSize({width:1024,height:768});
       await page.evaluate(()=>{document.documentElement.style.fontSize='200%';scrollTo(0,0);});
       await page.screenshot({path:path.join(output,'agent-directory-large-'+theme+'.png')});
-      await page.locator('.agent-directory-row').first().scrollIntoViewIfNeeded();
+      // A background refresh can replace the row while Playwright waits for
+      // layout stability. Position the current row in one DOM operation.
+      await page.evaluate(()=>document.querySelector('.agent-directory-row')
+        .scrollIntoView({block:'center',behavior:'instant'}));
+      await page.waitForFunction(()=>{
+        const row=document.querySelector('.agent-directory-row')?.getBoundingClientRect();
+        return row&&row.height>0&&row.top<innerHeight&&row.bottom>0;
+      });
       await page.screenshot({path:path.join(output,'agent-directory-large-row-'+theme+'.png')});
       await page.locator('#agent-filter-toggle').click();
       check(theme+'：大字号筛选区可按需展开且标签、下拉内容未挤出',await page.locator('#agent-directory-filters').isVisible()&&await page.locator('#agent-directory-filters').evaluate(el=>[...el.querySelectorAll('label,.select-trigger')].every(e=>e.scrollWidth<=e.clientWidth+1)));
-      await page.locator('#agent-runtime-filter-picker').click();await page.keyboard.press('End');await page.keyboard.press('Enter');
+      const picker=page.locator('#agent-runtime-filter-picker');
+      await picker.click();await page.keyboard.press('End');
+      const held=await page.evaluate(async()=>{
+        const list=document.activeElement,active=list.getAttribute('aria-activedescendant');
+        state.fingerprint='';await refresh();
+        return {active,focused:list===document.activeElement,connected:list.isConnected,
+          current:document.activeElement.getAttribute('aria-activedescendant')};
+      });
+      if(!held.active||!held.focused||held.active!==held.current)console.error('Picker after refresh',held);
+      check(theme+'：更新目录时保留执行方式列表的键盘焦点和高亮选项',
+        held.active&&held.focused&&held.connected&&held.active===held.current&&await picker.getAttribute('aria-expanded')==='true');
+      await page.keyboard.press('Enter');
       check(theme+'：大字号执行方式选项仍可键盘选取',await page.locator('#agent-runtime-filter').inputValue()==='codex'&&await page.locator('.agent-directory-row').count()===1);
       await page.locator('#agent-clear-filters').click();
     }
-    await page.evaluate(()=>{state.agents=auditCatalog;state.fingerprint='';render();document.documentElement.style.fontSize='100%';});
+    await page.unroute(catalogURL,displayCatalog);
+    await settled();await page.evaluate(()=>{document.documentElement.style.fontSize='100%';return refresh();});
+    await page.waitForFunction(()=>!state.busy&&state.agents.every(a=>a.runtime==='mock'));
     await page.setViewportSize({width:1280,height:768});
     const first=page.locator('[data-agent-new-task]').first(),buttonId=await first.getAttribute('id');
     const selectedAgent=await first.getAttribute('data-agent-new-task');

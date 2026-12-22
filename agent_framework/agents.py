@@ -72,6 +72,10 @@ class AgentRegistry:
             db.execute('''CREATE TABLE IF NOT EXISTS agent_save_requests(
                 tenant TEXT,workspace TEXT,principal TEXT,request_id TEXT,request_hash TEXT,
                 agent_id TEXT,revision INTEGER,created REAL,PRIMARY KEY(tenant,workspace,principal,request_id))''')
+            db.execute('''CREATE TABLE IF NOT EXISTS agent_instruction_history(
+                tenant TEXT NOT NULL, workspace TEXT NOT NULL, agent_id TEXT NOT NULL,
+                revision INTEGER NOT NULL, updated_at REAL NOT NULL, archived INTEGER NOT NULL,
+                prompt TEXT NOT NULL, PRIMARY KEY(tenant,workspace,agent_id,revision))''')
             if 'workspace_id' not in {r[1] for r in db.execute('PRAGMA table_info(agent_profiles)')}:
                 db.execute("ALTER TABLE agent_profiles ADD COLUMN workspace_id TEXT NOT NULL DEFAULT 'workspace-default'")
 
@@ -100,6 +104,60 @@ class AgentRegistry:
             row=db.execute('SELECT * FROM agent_profiles WHERE tenant=? AND id=? AND workspace_id=?',(self.tenant,identity,self.workspace_id)).fetchone()
         if not row:raise KeyError('Agent not found')
         return self._row(row)
+
+    def _record_instruction(self, db, identity):
+        # Only the revision being replaced is historical. A legacy writer can
+        # leave gaps, so never reconstruct an instruction from a newer profile.
+        db.execute('''INSERT INTO agent_instruction_history
+            (tenant,workspace,agent_id,revision,updated_at,archived,prompt)
+            SELECT tenant,workspace_id,id,revision,updated,archived,json_extract(data,'$.prompt')
+            FROM agent_profiles WHERE tenant=? AND workspace_id=? AND id=?''',
+                   (self.tenant, self.workspace_id, identity))
+
+    def instruction_history(self, identity, *, before=None, revision=None, workspace_id=None):
+        """Read the profile, an older page and an optional pinned revision in one snapshot."""
+        identifier(identity)
+        for value in (before, revision):
+            if value is not None and (type(value) is not int or not 1 <= value <= 2**53 - 1):
+                raise ValueError('工作指令历史版本号无效')
+
+        def instruction(row):
+            return {'revision': row['revision'], 'prompt': row['prompt'],
+                    'updated_at': row['updated_at'], 'archived': bool(row['archived'])}
+
+        with self.store.read_snapshot() as db:
+            if workspace_id is None:
+                self._assert_workspace_active(db)
+                workspace_id = self.workspace_id
+            else:
+                # HTTP uses the first active workspace when no header is set.
+                # Do not create a scoped registry (or migrate tables) on GET.
+                space = db.execute('''SELECT id FROM workspaces WHERE tenant=? AND deleted=0
+                    AND (?='' OR id=?) ORDER BY created,id LIMIT 1''',
+                                   (self.tenant, workspace_id, workspace_id)).fetchone()
+                if not space:
+                    raise KeyError('workspace unavailable')
+                workspace_id = space['id']
+            scope = self.tenant, workspace_id, identity
+            row = db.execute('''SELECT revision,updated AS updated_at,archived,json_extract(data,'$.prompt') AS prompt
+                FROM agent_profiles WHERE tenant=? AND workspace_id=? AND id=?''', scope).fetchone()
+            if not row:
+                raise KeyError('Agent not found')
+            result = {'agent_id': identity, 'current': instruction(row), 'items': [], 'next_before': None, 'target': None}
+            if not self.store._optional_table_available(db, 'agent_instruction_history'):
+                return result
+            query = '''SELECT revision,prompt,updated_at,archived FROM agent_instruction_history
+                WHERE tenant=? AND workspace=? AND agent_id=?'''
+            cutoff = min(before, row['revision']) if before else row['revision']
+            rows = db.execute(query+' AND revision<? ORDER BY revision DESC LIMIT 11', (*scope, cutoff)).fetchall()
+            result['items'] = [instruction(item) for item in rows[:10]]
+            if len(rows) > 10:
+                result['next_before'] = rows[9]['revision']
+            if revision is not None and revision < row['revision']:
+                target = db.execute(query+' AND revision=?', (*scope, revision)).fetchone()
+                if target:
+                    result['target'] = instruction(target)
+            return result
 
     def prepare(self,data,identity=None):
         """Normalize and validate a profile without creating an Agent record."""
@@ -236,6 +294,8 @@ class AgentRegistry:
             if (row['revision'] if row else 0)!=revision:raise ConfigConflict('Agent 已被其他页面更新，请重新加载')
             if not row and not creating:raise KeyError('Agent not found')
             if row and row['archived']:raise ConfigConflict('此智能体已归档，请恢复后再编辑，或另建副本')
+            if row:
+                self._record_instruction(db, identity)
             db.execute('INSERT OR REPLACE INTO agent_profiles(tenant,id,revision,data,created,updated,archived,workspace_id) VALUES(?,?,?,?,?,?,?,?)',
                        (self.tenant,identity,revision+1,canonical(profile),row['created'] if row else now,now,row['archived'] if row else 0,self.workspace_id))
             saved={**profile,'id':identity,'revision':revision+1,'created_at':row['created'] if row else now,'updated_at':now,'archived':False}
@@ -318,7 +378,9 @@ class AgentRegistry:
             row=db.execute('SELECT revision FROM agent_profiles WHERE tenant=? AND id=? AND workspace_id=?',(self.tenant,identity,self.workspace_id)).fetchone()
             if not row:raise KeyError('Agent not found')
             if row['revision']!=revision:raise ConfigConflict('Agent 已更新，请重新加载')
-            db.execute('UPDATE agent_profiles SET archived=?,revision=revision+1,updated=? WHERE tenant=? AND id=?',(int(archived),time.time(),self.tenant,identity))
+            self._record_instruction(db, identity)
+            db.execute('UPDATE agent_profiles SET archived=?,revision=revision+1,updated=? WHERE tenant=? AND id=? AND workspace_id=?',
+                       (int(archived),time.time(),self.tenant,identity,self.workspace_id))
         return self.get(identity)
 
     def planner(self,profile):

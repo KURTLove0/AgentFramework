@@ -51,7 +51,18 @@ SCENARIO_LABELS = {
     "source-changed": ("变更版本更新", "条件写失败后重新读取并评估"),
     "missing-evidence": ("缺少测试证据", "停止生成报告并说明需要补充的材料"),
 }
-WAITING = {"WAITING_AUTH", "WAITING_INPUT", "NEEDS_REVIEW", "INTERRUPTED"}
+WAITING = {"WAITING_AUTH", "WAITING_INPUT", "NEEDS_REVIEW", "INTERRUPTED", "QUEUE_PAUSED"}
+
+
+def run_status_group(status, active):
+    """Use a single bucket per task, even while a finished worker is winding down."""
+    if status == 'SUCCEEDED':
+        return 'succeeded'
+    if status in WAITING:
+        return 'waiting'
+    if status in {'RUNNING', 'RECONCILING', 'VERIFYING', 'CANCELLING'} or (active and status not in TERMINAL):
+        return 'running'
+    return 'other'
 
 
 class Application:
@@ -69,10 +80,15 @@ class Application:
         self.models = ModelCatalog(self.data_dir, self.tenant)
         self.agents = AgentRegistry(self.data_dir, self.tenant, self.configuration, self.models)
         self.workspaces = WorkspaceRegistry(self.runtime().store,self.tenant)
+        from . import directory_saves
+        directory_saves.schema(self.control_store)
         self.workspace = next(w for w in self.workspaces.list() if not w['deleted'])
         if self.workspace['id']!=DEFAULT_WORKSPACE:
             self.agents=AgentRegistry(self.data_dir,self.tenant,self.configuration,self.models,self.workspace['id'])
         self.token = secrets.token_urlsafe(32)
+        # EventSource and native links cannot set headers. This public value
+        # detects a changed process and never authorizes a request.
+        self.stream_generation = secrets.token_hex(16)
         self.pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="agent-web")
         self.cancellation_pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix='agent-stop')
         self.lock = threading.RLock()
@@ -101,8 +117,24 @@ class Application:
         names_schema(self.control_store)
         from .task_favorites import schema as favorites_schema
         favorites_schema(self.control_store)
+        from .task_reminders import schema as reminders_schema
+        reminders_schema(self.control_store)
+        from .reminder_batch import schema as reminder_batch_schema
+        reminder_batch_schema(self.control_store)
+        from .task_shelf import schema as task_shelf_schema
+        task_shelf_schema(self.control_store)
+        from .task_organization import schema as organization_schema
+        organization_schema(self.control_store)
+        from .reply_marks import schema as reply_marks_schema
+        reply_marks_schema(self.control_store)
+        from .reply_inbox import schema as reply_inbox_schema
+        reply_inbox_schema(self.control_store)
+        from .reply_list_history import discard_orphans
+        discard_orphans(self.control_store)
         from .task_message_edits import schema as edits_schema
         edits_schema(self.control_store)
+        from .task_queue import schema as queue_schema
+        queue_schema(self.control_store)
         from .task_cleanup import schema as cleanup_schema
         cleanup_schema(self.control_store)
         self.conversation_stop=threading.Event()
@@ -263,14 +295,15 @@ class Application:
     def metadata(self):
         snapshot = registry_snapshot()
         from .definitions import capability_definitions, get_domain
-        return {"csrf_token": self.token, "version": __version__, "tenant": self.tenant,"principal":self.principal,"workspace":self.workspace,
+        return {"csrf_token": self.token, "stream_generation": self.stream_generation,
+                "version": __version__, "tenant": self.tenant,"principal":self.principal,"workspace":self.workspace,
                 "model": self.model_info(), "agent": snapshot["agent"], "skill": snapshot["skill"],
                 "domain_pack_ref": snapshot['compiled_agent']['domain_pack']['ref'],
                 "compiled_agent_hash": snapshot['compiled_agent']['hash'],
                 "capability_contracts": capability_definitions(),
                 "domain_packs": [get_domain(ref).descriptor() for ref in ("general-assistant@1.0.0","change-assessment@2.0.0","knowledge-answer@1.0.0")],
                 "scenarios": [{"id": key, "label": SCENARIO_LABELS[key][0], "description": SCENARIO_LABELS[key][1]} for key in SCENARIOS],
-                "business_tools": "simulated", "max_workers": 4, "runtime_config": self.runtime_settings()}
+                "business_tools": "simulated", "max_workers": 4, "task_queue_step": True, "runtime_config": self.runtime_settings()}
 
     def runtime_settings(self):
         return {"settings": self.configuration.get(), "providers": self.configuration.catalog()}
@@ -370,6 +403,7 @@ class Application:
             "project_id": state["task"]["project_id"], "planner_ref": state["snapshot"]["planner_ref"],
             "domain_pack_ref": state["task"]["domain_pack_ref"], "source_run_id": state["task"].get("source_run_id"),
             "execution_mode":state['task'].get('execution_mode'),
+            "queue_paused":state.get('queue_paused',False),"queued_count":state.get('queued_count',0),
             "interruption":state.get('interruption'),'cancellation':state.get('cancellation'),"last_error":(state.get('cancellation') or {}).get('error') or (state.get('interruption') or {}).get('message') or state.get('last_error'),
             "processing_domain":{k:v for k,v in (state['snapshot'].get('agent_profile',{}).get('processing_domain') or {}).items() if k in ('id','name','revision')} or None,
             "updated_at": state.get("updated_at", state["created_at"]),
@@ -388,27 +422,40 @@ class Application:
             states=accessible_roots(self,store,compact=compact,db=connection)
             return TaskConversations(self,store).summary_states(states,db=connection)
 
-    def runs(self, params=None):
+    def runs(self, params=None, *, reminder_targets=False):
         from .run_catalog import HistoryQuery
-        query=HistoryQuery(params or {},(self.tenant,self.workspace['id'],self.principal))
+        scope=(self.tenant,self.workspace['id'],self.principal)
+        query=HistoryQuery(params or {},scope+('reminder-targets',) if reminder_targets else scope)
         observed=self.observe_jobs()
         with self.control_store.read_snapshot() as db:
-            return self._runs(query,db,observed)
+            return self._runs(query,db,observed,reminder_targets=reminder_targets)
 
-    def _runs(self,query,db,observed):
+    def _runs(self,query,db,observed,*,reminder_targets=False):
         states = self.accessible_run_states(compact=True,db=db)
+        if reminder_targets:
+            from .task_reminders import eligible_tasks
+            states=eligible_tasks(self,db,states)
         identities={s.get('_conversation_active_run',s['run_id']) for s in states}
         jobs={identity:self.job(identity,db=db,observed=observed) for identity in identities}
         domain_facets={}
         for state in states:
             domain=state['snapshot'].get('agent_profile',{}).get('processing_domain')
             if domain:domain_facets.setdefault(domain['id'],{'id':domain['id'],'name':domain['name']})
-        counts = {"total": len(states), "running": 0, "waiting": 0, "succeeded": 0}
+        counts = {"total": len(states), "running": 0, "waiting": 0, "succeeded": 0, "other": 0}
+        # Count the same accessible conversation roots as the legend, before
+        # history filters and pagination. "active" is the unarchived scope.
+        status_counts = {}
+        groups = {}
         for state in states:
             job = jobs.get(state.get('_conversation_active_run',state['run_id']))
-            counts["running"] += bool(job and job["active"]) or state["status"] in {"RUNNING", "RECONCILING", "VERIFYING",'CANCELLING'}
-            counts["waiting"] += state["status"] in WAITING
-            counts["succeeded"] += state["status"] == "SUCCEEDED"
+            group = run_status_group(state['status'], bool(job and job['active']))
+            groups[state['run_id']] = group
+            counts[group] += 1
+            row = status_counts.setdefault(state['status'], {'active': 0, 'archived': 0, 'group': group})
+            row['archived' if state.get('archive', {}).get('archived') else 'active'] += 1
+            # A worker can already be active while its task still says CREATED.
+            if row['group'] != group:
+                row['group'] = None
         search,status,agent,domain=query.search,query.status,query.agent,query.domain
         if query.favorites=='only':states=[s for s in states if s.get('favorite',{}).get('favorited')]
         if query.visibility!='all':states=[s for s in states if bool(s.get('archive',{}).get('archived'))==(query.visibility=='archived')]
@@ -422,10 +469,9 @@ class Application:
             states=[s for s in states if s['run_id'] in headers or s['run_id'] in hits]
             for state in states:
                 if state['run_id'] in hits:state['_search_match']=hits[state['run_id']]
-        if status == 'group:running':
-            states = [s for s in states if (jobs.get(s.get('_conversation_active_run',s['run_id'])) or {}).get('active') or s['status'] in {'RUNNING','RECONCILING','VERIFYING','CANCELLING'}]
-        elif status == 'group:waiting':
-            states = [s for s in states if s['status'] in WAITING]
+        if status in {'group:running', 'group:waiting', 'group:other'}:
+            group = status.split(':', 1)[1]
+            states = [s for s in states if groups[s['run_id']] == group]
         elif status and status != 'all':
             states = [s for s in states if s['status'] == status]
         if agent:
@@ -439,11 +485,15 @@ class Application:
         states=query.following(states);limit=query.limit
         page, has_more = states[:limit], len(states) > limit
         next_cursor = query.cursor(page[-1]) if has_more and page else None
+        if reminder_targets:
+            return {'runs':[{'run_id':s['run_id'],'title':s.get('task_name',{}).get('name') or s['task']['goal'],
+                             'archive':{'archived':bool(s.get('archive',{}).get('archived'))}} for s in page],
+                    'next_cursor':next_cursor}
         return {"runs": [self.summary(s,jobs=jobs)|({'search_match':s['_search_match']} if '_search_match' in s else {}) for s in page], "counts": counts, "limit": limit,
-                "filtered_total": filtered_total, "next_cursor": next_cursor, "sort": query.sort,"processing_domains":list(domain_facets.values())}
+                "status_counts": status_counts, "filtered_total": filtered_total, "next_cursor": next_cursor, "sort": query.sort,"processing_domains":list(domain_facets.values())}
 
     def _attention_tasks(self,db,observed):
-        kinds = {'CREATED':'start','WAITING_AUTH':'auth','WAITING_INPUT':'input','NEEDS_REVIEW':'review','FAILED':'failed','EXPIRED':'expired'}
+        kinds = {'CREATED':'start','WAITING_AUTH':'auth','WAITING_INPUT':'input','NEEDS_REVIEW':'review','FAILED':'failed','EXPIRED':'expired','QUEUE_PAUSED':'queue'}
         tasks = []
         states=[s for s in self.accessible_run_states(compact=True,db=db) if not s.get('archive',{}).get('archived')]
         from .run_catalog import active_leases
@@ -469,9 +519,13 @@ class Application:
         return tasks
 
     def attention(self):
+        from .reply_inbox import unread_count
+        from .task_reminders import due_count
         observed=self.observe_jobs()
         with self.control_store.read_snapshot() as db:
             tasks=self._attention_tasks(db,observed)
+            unread=unread_count(self,db)
+            reminders=due_count(self,db)
         flow_kinds = {'WAITING_AUTH':'auth','WAITING_INPUT':'input','INTERRUPTED':'resume','PAUSED':'resume','NEEDS_REVIEW':'review','FAILED':'failed','EXPIRED':'expired'}
         flows = [dict(r,attention_kind=flow_kinds.get(r['display_status'],'resume')) for r in self.workflows().attention()]
         flows.sort(key=lambda r:(r.get('deadline') or float('inf'),r.get('created_at') or 0,r['id']))
@@ -482,26 +536,26 @@ class Application:
         with self.runtime().store.connect() as db:
             alerts = db.execute('SELECT COUNT(*) FROM agent_alerts WHERE tenant=? AND project=? AND principal=? AND acknowledged IS NULL',
                                 (self.tenant,self.workspace['project_id'],self.principal)).fetchone()[0]
-        return {'tasks':tasks,'workflow_runs':flows,'daily_plans':plans,
+        return {'tasks':tasks,'workflow_runs':flows,'daily_plans':plans,'unread_reply_count':unread,
+                'due_reminder_count':reminders,
                 'counts':{'total':len(tasks)+len(flows)+len(plans),'tasks':len(tasks),'workflows':len(flows),'daily':len(plans)},'open_alert_count':alerts}
 
     def task_draft(self):
-        with self.control_store.connect() as db:return self._task_draft(db)
+        with self.control_store.read_snapshot() as db:return self._task_draft(db)
 
     def _task_draft(self,db):
-        row=db.execute('SELECT revision,data,updated FROM task_drafts WHERE tenant=? AND workspace=? AND principal=?',
-                       (self.tenant,self.workspace['id'],self.principal)).fetchone()
-        return {'draft':json.loads(row['data']) if row else None,'revision':row['revision'] if row else 0,'updated_at':row['updated'] if row else None}
+        from .task_shelf import read_active
+        return read_active(self,db)
 
     def _clear_task_draft(self,db,revision,*,strict):
+        from .task_shelf import write_active
         saved=self._task_draft(db)
         if saved['revision']!=revision:
             if not strict or (saved['draft'] is None and saved['revision']==revision+1):return saved
             raise ConfigConflict('任务草稿已在其他页面更新，请重新检查后再放弃')
         if saved['draft'] is None:return saved
         now=time.time()
-        db.execute("UPDATE task_drafts SET revision=revision+1,data='null',updated=? WHERE tenant=? AND workspace=? AND principal=?",
-                   (now,self.tenant,self.workspace['id'],self.principal))
+        write_active(db,(self.tenant,self.workspace['id'],self.principal),revision+1,None,now)
         return {'draft':None,'revision':revision+1,'updated_at':now}
 
     @staticmethod
@@ -511,29 +565,10 @@ class Application:
         elif 'draft_revision' in data:raise ValueError('草稿版本仅用于明确清理已查看的草稿')
 
     def save_task_draft(self, data):
-        allowed = {'domain_pack_ref','goal','change_id','agent_id','planner','max_steps','max_wall_seconds','step','source_run_id'}
+        from .task_shelf import validate_draft,write_active
         if not isinstance(data,dict) or set(data) != {'revision','draft'} or type(data['revision']) is not int or data['revision']<0 or not isinstance(data['draft'],dict):
             raise ValueError('任务草稿需要 revision 和 draft')
-        source = data['draft']
-        if set(source) - allowed:
-            raise ValueError('任务草稿包含不支持或许可字段')
-        for key in {'goal','change_id','agent_id','source_run_id'} & set(source):
-            if not isinstance(source[key],str) or len(source[key]) > (2000 if key == 'goal' else 100):
-                raise ValueError('任务草稿文本字段无效')
-        if source.get('domain_pack_ref') not in {None,'general-assistant@1.0.0','change-assessment@2.0.0','knowledge-answer@1.0.0'}:
-            raise ValueError('任务草稿领域无效')
-        if source.get('planner') not in {None,'mock','codex','cursor','qoder'}:
-            raise ValueError('任务草稿运行时无效')
-        if source.get('agent_id'):
-            identifier(source['agent_id'])
-        if source.get('source_run_id'):
-            identifier(source['source_run_id'])
-        if 'step' in source and (type(source['step']) is not int or not 0 <= source['step'] <= 2):
-            raise ValueError('任务草稿步骤无效')
-        for key,maximum in (('max_steps',100),('max_wall_seconds',3600)):
-            if key in source and (type(source[key]) is not int or not 1 <= source[key] <= maximum):
-                raise ValueError('任务草稿预算无效')
-        clean = {key:source[key] for key in allowed if key in source}
+        clean = validate_draft(data['draft'])
         now = time.time()
         with self.control_store.transaction() as db:
             assert_workspace_active(db,self.tenant,self.workspace['id'])
@@ -543,8 +578,7 @@ class Application:
             if current != data['revision']:
                 raise ConfigConflict('任务草稿已在其他页面更新，请重新读取')
             revision = current + 1
-            db.execute('INSERT OR REPLACE INTO task_drafts VALUES(?,?,?,?,?,?)',
-                       (self.tenant,self.workspace['id'],self.principal,revision,canonical(clean),now))
+            write_active(db,(self.tenant,self.workspace['id'],self.principal),revision,clean,now)
         return {'draft':clean,'revision':revision,'updated_at':now}
 
     def discard_task_draft(self,data):
@@ -591,6 +625,11 @@ class Application:
                 conversation=TaskConversations(self,runtime.store).view(run_id,db=db,jobs=jobs)
                 current=detail if conversation['active_run_id']==run_id else self._raw_detail(conversation['active_run_id'],runtime,db,jobs)
                 detail={**detail,'conversation':{**conversation,'current':current}}
+                # Personal marks belong to the reader, not the exported conversation.
+                from .reply_marks import read as read_reply_marks
+                detail['reply_marks']=read_reply_marks(self,conversation['id'],db)
+                from .reply_inbox import read as read_reply_states
+                detail['reply_reads']=read_reply_states(self,conversation['id'],db)
             from .task_archive import read as read_archive
             detail['archive']=detail.get('conversation',{}).get('archive') or read_archive(self,runtime.store,run_id,db)
             from .task_names import read as read_name
@@ -624,6 +663,16 @@ class Application:
             raise KeyError('task submission unavailable')
         return {**self.detail(identity),'task_draft':self.task_draft(),'submission':{'request_id':request_id,'run_id':identity}}
 
+    @staticmethod
+    def task_change_id(profile, goal, run_id):
+        domain = (profile.get('definition') or {}).get('domain_pack_ref', 'change-assessment@2.0.0')
+        if domain != 'change-assessment@2.0.0':
+            return run_id
+        from .reply_references import change_target_text
+        match = re.search(r'(?<![A-Za-z0-9_.-])(?:change|chg|cr)[-_][A-Za-z0-9][A-Za-z0-9_.-]{0,80}',
+                          '\n'.join(change_target_text(goal)), re.I)
+        return match.group(0) if match else run_id
+
     def start_task(self, data, *, run_id=None, start=True):
         """Start the selected agent; no business-write authorization is implied."""
         allowed={'goal','agent_id','agent_revision','request_id','source_run_id','clear_draft','draft_revision'}
@@ -648,11 +697,7 @@ class Application:
             if existing:
                 return self._task_submission_receipt(existing,data,start=start)
             profile=self.agents.get(agent_id)
-            domain=(profile.get('definition') or {}).get('domain_pack_ref','change-assessment@2.0.0')
-            change_id=run_id
-            if domain=='change-assessment@2.0.0':
-                match=re.search(r'(?<![A-Za-z0-9_.-])(?:change|chg|cr)[-_][A-Za-z0-9][A-Za-z0-9_.-]{0,80}',goal,re.I)
-                change_id=match.group(0) if match else run_id
+            change_id=self.task_change_id(profile, goal, run_id)
             try:
                 result=self._create({'goal':goal.strip(),'agent_id':agent_id,'agent_revision':data.get('agent_revision'),
                     'change_id':change_id,'source_run_id':data.get('source_run_id'),'clear_draft':data.get('clear_draft',False),
@@ -1008,6 +1053,11 @@ class Handler(BaseHTTPRequestHandler):
             raise APIError(400,'请求正文长度不明确，请使用单个 Content-Length')
         length=int(lengths[0]) if lengths else 0
         limit=1_500_000 if path.startswith('/api/skills') or path.startswith('/api/agents') else 500000 if path.startswith(('/api/learning-proposals','/api/ontologies','/api/ontology-validate')) else 65536
+        if path == '/api/prompt-templates':
+            limit = 200000  # A 16,000-character body may use JSON surrogate pairs.
+        if path == '/api/workspace-schedule':
+            # Up to 16 goals with 2,000 escaped characters and 128 dates each.
+            limit = 500000
         if not 0<length<=limit:raise APIError(413,'请求超过该接口的大小预算')
         # read1 returns available bytes so a trickling sender cannot keep resetting
         # an inactivity timeout indefinitely. No shared lock is held while reading.
@@ -1066,6 +1116,30 @@ class Handler(BaseHTTPRequestHandler):
         if mutation:
             if self.headers.get("Content-Type", "").split(";")[0].strip() != "application/json":
                 raise APIError(415, "请使用 JSON 请求")
+        # An old tab must not load another identity's personal text if the
+        # local service restarts on the same port under a different principal.
+        path = urlsplit(self.path).path
+        # Once the UI has a session, bind even directory and filtered reads
+        # to it. Keep existing requirements for clients without an optional
+        # header, including the initial workspace and session bootstrap.
+        scoped_read = ('X-Agent-Token' in self.headers and path.lstrip('/').startswith('api/')
+                       and path != '/api/session')
+        # Match the dispatcher's treatment of leading and trailing separators.
+        parts = path.strip('/').split('/')
+        source_read = ((len(parts)==5 and parts[:3]==['api','knowledge','assets'] and parts[-1]=='usage') or
+                       (len(parts)==4 and parts[:2]==['api','agents'] and parts[2]!='save-requests' and parts[-1]=='instruction-history') or
+                       (len(parts)==4 and parts[:2]==['api','runs'] and parts[-1] in ('citation-source','source-agent','agent-comparison')))
+        reminder_read = (parts[:2]==['api','task-reminders'] or
+                         (len(parts)==4 and parts[:2]==['api','tasks'] and parts[-1]=='reminder'))
+        personal_read = (parts[:2] in (['api','reply-lists'],['api','task-shelf']) or
+                         parts in (['api','daily-plans'],['api','daily-plan-report']) or
+                         (len(parts)==3 and parts[:2]==['api','daily-plans'] and
+                          'adjacent' in parse_qs(urlsplit(self.path).query,keep_blank_values=True)) or
+                         (len(parts)==4 and parts[:2]==['api','daily-plans'] and parts[3] in ('preview','progress')) or
+                         (parts[:3] in (['api','workspaces','save-requests'],['api','agent-domains','save-requests'])) or
+                         (path=='/api/reply-inbox' and 'mark' in parse_qs(urlsplit(self.path).query,keep_blank_values=True)) or
+                         (len(parts)>=4 and parts[:2]==['api','tasks'] and parts[3]=='queue'))
+        if mutation or path == '/api/prompt-templates' or scoped_read or source_read or reminder_read or personal_read:
             if not secrets.compare_digest(self.headers.get("X-Agent-Token", ""), self.server.application.token):
                 raise APIError(403, "页面会话已失效，请刷新后重试")
 
@@ -1102,7 +1176,7 @@ class Handler(BaseHTTPRequestHandler):
                     last=payload;heartbeat=time.monotonic()
                 elif time.monotonic()-heartbeat>=10:
                     self.wfile.write(b': keep-alive\n\n');self.wfile.flush();heartbeat=time.monotonic()
-                if not view['can_reply'] or (view.get('interruption') and not (view.get('cancellation') or {}).get('pending')) or (view.get('cancellation') or {}).get('error') or (not view['active'] and not view['queued_count']):
+                if not view['can_reply'] or (view.get('interruption') and not (view.get('cancellation') or {}).get('pending')) or (view.get('cancellation') or {}).get('error') or (not view['active'] and (view.get('queue_paused') or not view['queued_count'])):
                     self.wfile.write(b'event: settled\ndata: {}\n\n');self.wfile.flush();break
                 app.conversation_stop.wait(.08)
         except (BrokenPipeError,ConnectionResetError,TimeoutError,OSError,KeyError,PolicyDenied,ValueError):pass
@@ -1117,20 +1191,241 @@ class Handler(BaseHTTPRequestHandler):
             self.guard(mutation)
             app = self.server.application
             path = urlsplit(self.path).path
+            parts = path.strip('/').split('/')
+            if parts in (['api', 'daily-plans'], ['api', 'daily-plan-report']):
+                from .workspace_scheduler import WorkspaceScheduler
+                report = parts[-1] == 'daily-plan-report'
+                label = '每日计划报告' if report else '计划历史'
+                if mutation:
+                    raise APIError(405, label + '仅支持读取')
+                if len(self.headers.get_all('X-Agent-Token', [])) != 1:
+                    raise APIError(403, '页面会话已失效，请刷新后重试')
+                if (self.headers.get_all('Transfer-Encoding')
+                        or self.headers.get_all('Content-Length', []) not in ([], ['0'])
+                        or any(len(self.headers.get_all(k, [])) > 1 for k in ('Host', 'Origin', 'X-Agent-Workspace'))):
+                    raise ValueError(label + '查询参数无效')
+                workspace = self.headers.get('X-Agent-Workspace', '')
+                service = WorkspaceScheduler(app)
+                if report:
+                    from .daily_report import parameters
+                    try:
+                        result = service.report(workspace_id=workspace, **parameters(urlsplit(self.path).query))
+                    except KeyError:
+                        raise APIError(404, '无法读取此工作空间的每日计划报告') from None
+                    return self.reply(200, result)
+                from .daily_archive import parameters
+                return self.reply(200, service.archive(workspace_id=workspace, **parameters(urlsplit(self.path).query)))
+            if len(parts) == 4 and parts[:2] == ['api', 'daily-plans'] and parts[-1] in ('preview', 'progress'):
+                from .workspace_scheduler import WorkspaceScheduler
+                progress = parts[-1] == 'progress'
+                label = '每日计划进度' if progress else '每日计划派发核对'
+                if mutation:
+                    raise APIError(405, label + '仅支持读取')
+                if len(self.headers.get_all('X-Agent-Token', [])) != 1:
+                    raise APIError(403, '页面会话已失效，请刷新后重试')
+                if (urlsplit(self.path).query or self.headers.get_all('Transfer-Encoding')
+                        or self.headers.get_all('Content-Length', []) not in ([], ['0'])
+                        or any(len(self.headers.get_all(k, [])) > 1 for k in ('Host', 'Origin', 'X-Agent-Workspace'))):
+                    raise ValueError(label + '不接受额外参数')
+                service = WorkspaceScheduler(app)
+                read = service.progress if progress else service.preview
+                try:
+                    result = read(parts[2], workspace_id=self.headers.get('X-Agent-Workspace', ''))
+                except KeyError:
+                    raise APIError(404, '未找到可读取的每日计划') from None
+                return self.reply(200, result)
+            if len(parts) == 4 and parts[:2] == ['api', 'runs'] and parts[-1] in ('source-agent', 'agent-comparison'):
+                # No scoped registry initialization, run detail or job observation on this read.
+                from .task_source_agent import source
+                if mutation:
+                    raise APIError(405, '来源智能体仅支持读取')
+                if len(self.headers.get_all('X-Agent-Token', [])) != 1:
+                    raise APIError(403, '页面会话已失效，请刷新后重试')
+                if (urlsplit(self.path).query or self.headers.get_all('Transfer-Encoding')
+                        or self.headers.get_all('Content-Length', []) not in ([], ['0'])
+                        or any(len(self.headers.get_all(k, [])) > 1 for k in ('Host', 'Origin', 'X-Agent-Workspace'))):
+                    raise ValueError('来源智能体查询参数无效')
+                try:
+                    item = source(app, parts[2], workspace_id=self.headers.get('X-Agent-Workspace', ''),
+                                  compare=parts[-1] == 'agent-comparison')
+                except KeyError:
+                    raise APIError(404, '未找到可读取的来源任务') from None
+                return self.reply(200, item)
             query = parse_qs(urlsplit(self.path).query)
             data = None
+            if (not mutation and len(parts)==4 and parts[0]=='api'
+                    and parts[3] in ('download','export','stream','skill')):
+                generation=parse_qs(urlsplit(self.path).query,keep_blank_values=True).get('generation')
+                if generation is not None and generation != [app.stream_generation]:
+                    raise APIError(403, '本地服务已重启，请先重新读取页面')
+            if (len(parts) == 4 and parts[:2] == ['api', 'agents'] and
+                    parts[2] != 'save-requests' and parts[3] == 'instruction-history'):
+                if mutation:
+                    raise APIError(405, '工作指令历史仅支持读取')
+                if len(self.headers.get_all('X-Agent-Token', [])) != 1:
+                    raise APIError(403, '页面会话已失效，请刷新后重试')
+                try:
+                    params = parse_qs(urlsplit(self.path).query, keep_blank_values=True,
+                                      strict_parsing=True, max_num_fields=2)
+                except ValueError:
+                    raise ValueError('工作指令历史查询参数无效') from None
+                if (len(self.headers.get_all('X-Agent-Workspace', [])) > 1 or
+                        set(params) - {'before', 'revision'} or
+                        any(len(v) != 1 or not re.fullmatch(r'[1-9][0-9]{0,15}', v[0]) for v in params.values())):
+                    raise ValueError('工作指令历史查询参数无效')
+                selected = self.headers.get('X-Agent-Workspace', '')
+                if selected:
+                    identifier(selected)
+                try:
+                    result = app.agents.instruction_history(
+                        parts[2], workspace_id=selected, **{k: int(v[0]) for k, v in params.items()})
+                except KeyError as exc:
+                    if exc.args == ('workspace unavailable',):
+                        raise
+                    raise APIError(404, '未找到该智能体') from None
+                return self.reply(200, result)
+            if parts[:2] == ['api', 'reply-lists']:
+                # Preview and lost-response reconciliation read one snapshot.
+                # Do not initialize a scoped registry before checking the list.
+                selected = self.headers.get('X-Agent-Workspace', '')
+                if len(parts) in (4, 5) and parts[3] == 'history':
+                    from . import reply_list_history
+                    if urlsplit(self.path).query or len(self.headers.get_all('X-Agent-Workspace', [])) > 1:
+                        raise ValueError('清单历史查询参数无效。')
+                    if len(parts) == 5 and parts[4] == 'restore':
+                        if not mutation:
+                            raise APIError(405, '请在清单历史中确认还原。')
+                        data = self.read_json_body(path)
+                        with app.mutation_lock:
+                            result = reply_list_history.restore(app, parts[2], data, workspace_id=selected)
+                        return self.reply(200, result)
+                    if mutation:
+                        raise APIError(405, '清单历史仅支持读取。')
+                    try:
+                        if len(parts) == 4:
+                            result = reply_list_history.catalog(app, parts[2], workspace_id=selected)
+                        else:
+                            if not re.fullmatch(r'[1-9][0-9]{0,15}', parts[4]):
+                                raise ValueError('历史版本号无效。')
+                            result = reply_list_history.detail(app, parts[2], int(parts[4]), workspace_id=selected)
+                    except KeyError as exc:
+                        if exc.args == ('workspace unavailable',):
+                            raise
+                        return self.reply(404, {'error': '找不到这份回复清单。', 'code': 'reply_list_missing'})
+                    return self.reply(200, result)
+                if len(parts) == 4 and parts[3] in ('repair-preview', 'repair'):
+                    if not mutation:
+                        raise APIError(405, '请在清单详情中选择需要找回的回复。')
+                    if urlsplit(self.path).query or len(self.headers.get_all('X-Agent-Workspace', [])) > 1:
+                        raise ValueError('找回回复的请求参数无效。')
+                    from . import reply_list_repair
+                    data = self.read_json_body(path)
+                    if parts[3] == 'repair-preview':
+                        result = reply_list_repair.preview(app, parts[2], data, workspace_id=selected)
+                    else:
+                        with app.mutation_lock:
+                            result = reply_list_repair.repair(app, parts[2], data, workspace_id=selected)
+                    return self.reply(200, result)
+                if not mutation and len(parts) in (2, 3):
+                    from . import reply_lists
+                    params = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
+                    selected = selected or params.get('workspace_id', [''])[0]
+                    if params and (not selected or params != {'workspace_id': [selected]}):
+                        raise ValueError('回复清单查询参数无效。')
+                    if len(parts) == 2:
+                        return self.reply(200, reply_lists.catalog(app, workspace_id=selected))
+                    try:
+                        result = reply_lists.detail(app, parts[2], workspace_id=selected)
+                    except KeyError as exc:
+                        if exc.args == ('workspace unavailable',):
+                            raise
+                        return self.reply(404, {'error': '找不到这份回复清单。', 'code': 'reply_list_missing'})
+                    return self.reply(200, result)
+            if path == '/api/reply-inbox' and not mutation:
+                from .reply_inbox import page
+                params = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
+                return self.reply(200, page(app, params, workspace_id=self.headers.get('X-Agent-Workspace', '')))
+            if path in ('/api/reply-inbox/preview', '/api/reply-inbox/mark', '/api/reply-inbox/mark-lookup'):
+                # Keep private references out of URLs. Resolve workspace and
+                # reply together without bootstrapping a scoped agent registry.
+                from . import reply_inbox
+                if not mutation:
+                    raise APIError(405, '请从回复收件箱选择回复')
+                if urlsplit(self.path).query:
+                    raise ValueError('回复操作不接受查询参数')
+                selected = self.headers.get('X-Agent-Workspace', '')
+                data = self.read_json_body(path)
+                if path.endswith('/mark'):
+                    with app.mutation_lock:
+                        result = reply_inbox.mark(app, data, workspace_id=selected)
+                else:
+                    action = reply_inbox.preview if path.endswith('/preview') else reply_inbox.mark_lookup
+                    result = action(app, data, workspace_id=selected)
+                return self.reply(200, result)
             if mutation:
                 data=self.read_json_body(path)
-                if not (self.is_stop_request(path) or self.is_proposal_request(path)):
+                # Pause is serialized with turn creation in the database.
+                # Do not queue it behind a long-running message preparation.
+                segments=path.strip('/').split('/')
+                pause=(len(segments)==4 and segments[:2]==['api','tasks'] and segments[3]=='queue'
+                       and isinstance(data,dict) and data.get('paused') is True)
+                if not (pause or self.is_stop_request(path) or self.is_proposal_request(path)):
                     app.mutation_lock.acquire()
                     self._mutation_lock=app.mutation_lock
+            if parts[:2] in (['api','workspaces'], ['api','agent-domains']):
+                lookup = len(parts) == 4 and parts[2] == 'save-requests'
+                saving = mutation and len(parts) in (2, 3) and 'request_id' in data
+                if lookup or saving:
+                    from . import directory_saves
+                    if lookup and mutation:
+                        raise APIError(405, '保存回执仅支持读取')
+                    if len(self.headers.get_all('X-Agent-Token', [])) != 1:
+                        raise APIError(403, '页面会话已失效，请刷新后重试')
+                    params = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
+                    selected = self.headers.get('X-Agent-Workspace') or params.get('workspace_id', [''])[0]
+                    if (len(self.headers.get_all('X-Agent-Workspace', [])) > 1 or
+                            (params and (not selected or params != {'workspace_id': [selected]}))):
+                        raise ValueError('保存操作的工作空间参数无效')
+                    if lookup:
+                        result = directory_saves.read(app, selected, parts[1], parts[3])
+                        if result is None:
+                            return self.reply(404, {'error': '暂未找到此次保存回执', 'code': 'directory_save_missing'})
+                        return self.reply(200, result)
+                    identity = identifier(parts[2]) if len(parts) == 3 else None
+                    result = directory_saves.save(app, selected, parts[1], data, identity)
+                    return self.reply(201 if identity is None else 200, result)
             assets = {"/": ("index.html", "text/html; charset=utf-8"),
                       "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+                      "/reading_keys.js": ("reading_keys.js", "text/javascript; charset=utf-8"),
                       "/commands.js": ("commands.js", "text/javascript; charset=utf-8"),
                       "/run_view.js": ("run_view.js", "text/javascript; charset=utf-8"),
                       "/task_text_search.js": ("task_text_search.js", "text/javascript; charset=utf-8"),
                       "/task_message_history.js": ("task_message_history.js", "text/javascript; charset=utf-8"),
                       "/task_export.js": ("task_export.js", "text/javascript; charset=utf-8"),
+                      "/reply_marks.js": ("reply_marks.js", "text/javascript; charset=utf-8"),
+                      "/reply_excerpt.js": ("reply_excerpt.js", "text/javascript; charset=utf-8"),
+                      "/reply_delivery.css": ("reply_delivery.css", "text/css; charset=utf-8"),
+                      "/reply_reading.js": ("reply_reading.js", "text/javascript; charset=utf-8"),
+                      "/reply_reading.css": ("reply_reading.css", "text/css; charset=utf-8"),
+                      "/reply_library.js": ("reply_library.js", "text/javascript; charset=utf-8"),
+                      "/reply_inbox.js": ("reply_inbox.js", "text/javascript; charset=utf-8"),
+                      "/inbox_marks.js": ("inbox_marks.js", "text/javascript; charset=utf-8"),
+                      "/reply_inbox.css": ("reply_inbox.css", "text/css; charset=utf-8"),
+                      "/inbox_reader.js": ("inbox_reader.js", "text/javascript; charset=utf-8"),
+                      "/inbox_reader.css": ("inbox_reader.css", "text/css; charset=utf-8"),
+                      "/reply_quote.js": ("reply_quote.js", "text/javascript; charset=utf-8"),
+                      "/reply_quote.css": ("reply_quote.css", "text/css; charset=utf-8"),
+                      "/local_text.js": ("local_text.js", "text/javascript; charset=utf-8"),
+                      "/local_text_targets.js": ("local_text_targets.js", "text/javascript; charset=utf-8"),
+                      "/local_text_targets.css": ("local_text_targets.css", "text/css; charset=utf-8"),
+                      "/text_import.js": ("text_import.js", "text/javascript; charset=utf-8"),
+                      "/text_import.css": ("text_import.css", "text/css; charset=utf-8"),
+                      "/reply_collection.js": ("reply_collection.js", "text/javascript; charset=utf-8"),
+                      "/reply_lists.js": ("reply_lists.js", "text/javascript; charset=utf-8"),
+                      "/reply_list_repair.js": ("reply_list_repair.js", "text/javascript; charset=utf-8"),
+                      "/reply_list_history.js": ("reply_list_history.js", "text/javascript; charset=utf-8"),
+                      "/reply_lists.css": ("reply_lists.css", "text/css; charset=utf-8"),
+                      "/reply_library.css": ("reply_library.css", "text/css; charset=utf-8"),
                       "/task_reuse.js": ("task_reuse.js", "text/javascript; charset=utf-8"),
                       "/task_relations.js": ("task_relations.js", "text/javascript; charset=utf-8"),
                       "/runtime_settings.js": ("runtime_settings.js", "text/javascript; charset=utf-8"),
@@ -1140,8 +1435,31 @@ class Handler(BaseHTTPRequestHandler):
                       "/task_feedback.js": ("task_feedback.js", "text/javascript; charset=utf-8"),
                       "/task_cleanup.js": ("task_cleanup.js", "text/javascript; charset=utf-8"),
                       "/task_favorites.js": ("task_favorites.js", "text/javascript; charset=utf-8"),
+                      "/task_reminders.js": ("task_reminders.js", "text/javascript; charset=utf-8"),
+                      "/task_reminders.css": ("task_reminders.css", "text/css; charset=utf-8"),
+                      "/task_shelf.js": ("task_shelf.js", "text/javascript; charset=utf-8"),
+                      "/task_shelf.css": ("task_shelf.css", "text/css; charset=utf-8"),
+                      "/task_queue.js": ("task_queue.js", "text/javascript; charset=utf-8"),
+                      "/task_queue.css": ("task_queue.css", "text/css; charset=utf-8"),
+                      "/reminder_time.js": ("reminder_time.js", "text/javascript; charset=utf-8"),
+                      "/reminder_calendar_file.js": ("reminder_calendar_file.js", "text/javascript; charset=utf-8"),
+                      "/reminder_calendar.js": ("reminder_calendar.js", "text/javascript; charset=utf-8"),
+                      "/reminder_batch.js": ("reminder_batch.js", "text/javascript; charset=utf-8"),
+                      "/reminder_batch.css": ("reminder_batch.css", "text/css; charset=utf-8"),
+                      "/reminder_editor.js": ("reminder_editor.js", "text/javascript; charset=utf-8"),
                       "/task_names.js": ("task_names.js", "text/javascript; charset=utf-8"),
                       "/chat_draft.js": ("chat_draft.js", "text/javascript; charset=utf-8"),
+                      "/chat_draft_review.js": ("chat_draft_review.js", "text/javascript; charset=utf-8"),
+                      "/chat_draft_review.css": ("chat_draft_review.css", "text/css; charset=utf-8"),
+                      "/draft_catalog.js": ("draft_catalog.js", "text/javascript; charset=utf-8"),
+                      "/draft_inbox.js": ("draft_inbox.js", "text/javascript; charset=utf-8"),
+                      "/draft_inbox.css": ("draft_inbox.css", "text/css; charset=utf-8"),
+                      "/draft_backup_file.js": ("draft_backup_file.js", "text/javascript; charset=utf-8"),
+                      "/draft_restore.js": ("draft_restore.js", "text/javascript; charset=utf-8"),
+                      "/draft_backup.js": ("draft_backup.js", "text/javascript; charset=utf-8"),
+                      "/draft_backup.css": ("draft_backup.css", "text/css; charset=utf-8"),
+                      "/prompt_templates.js": ("prompt_templates.js", "text/javascript; charset=utf-8"),
+                      "/prompt_templates.css": ("prompt_templates.css", "text/css; charset=utf-8"),
                       "/run_inspector.js": ("run_inspector.js", "text/javascript; charset=utf-8"),
                       "/run_action.js": ("run_action.js", "text/javascript; charset=utf-8"),
                       "/run_view.css": ("run_view.css", "text/css; charset=utf-8"),
@@ -1155,10 +1473,19 @@ class Handler(BaseHTTPRequestHandler):
                       "/form_controls.js": ("form_controls.js", "text/javascript; charset=utf-8"),
                       "/agent_experience.js": ("agent_experience.js", "text/javascript; charset=utf-8"),
                       "/library.js": ("library.js", "text/javascript; charset=utf-8"),
+                      "/library_compare.js": ("library_compare.js", "text/javascript; charset=utf-8"),
+                      "/library_compare.css": ("library_compare.css", "text/css; charset=utf-8"),
                       "/library_inspection.js": ("library_inspection.js", "text/javascript; charset=utf-8"),
                       "/library_navigation.js": ("library_navigation.js", "text/javascript; charset=utf-8"),
+                      "/asset_usage.js": ("asset_usage.js", "text/javascript; charset=utf-8"),
+                      "/asset_usage.css": ("asset_usage.css", "text/css; charset=utf-8"),
+                      "/citation_source.js": ("citation_source.js", "text/javascript; charset=utf-8"),
+                      "/citation_source.css": ("citation_source.css", "text/css; charset=utf-8"),
                       "/asset_save.js": ("asset_save.js", "text/javascript; charset=utf-8"),
                       "/asset_draft.js": ("asset_draft.js", "text/javascript; charset=utf-8"),
+                      "/directory_save.js": ("directory_save.js", "text/javascript; charset=utf-8"),
+                      "/directory_draft_store.js": ("directory_draft_store.js", "text/javascript; charset=utf-8"),
+                      "/directory_draft.js": ("directory_draft.js", "text/javascript; charset=utf-8"),
                       "/workspaces.js": ("workspaces.js", "text/javascript; charset=utf-8"),
                       "/roles.js": ("roles.js", "text/javascript; charset=utf-8"),
                       "/agent_domains.js": ("agent_domains.js", "text/javascript; charset=utf-8"),
@@ -1182,26 +1509,64 @@ class Handler(BaseHTTPRequestHandler):
                       "/appearance.js": ("appearance.js", "text/javascript; charset=utf-8"),
                       "/help.js": ("help.js", "text/javascript; charset=utf-8"),
                       "/agent_directory_history.js": ("agent_directory_history.js", "text/javascript; charset=utf-8"),
+                      "/agent_instruction_history.js": ("agent_instruction_history.js", "text/javascript; charset=utf-8"),
+                      "/run_agent_comparison.js": ("run_agent_comparison.js", "text/javascript; charset=utf-8"),
+                      "/agent_instruction_history.css": ("agent_instruction_history.css", "text/css; charset=utf-8"),
                       "/journeys.js": ("journeys.js", "text/javascript; charset=utf-8"),
                       "/task_submission.js": ("task_submission.js", "text/javascript; charset=utf-8"),
+                      "/task_recovery_store.js": ("task_recovery_store.js", "text/javascript; charset=utf-8"),
+                      "/task_recovery.js": ("task_recovery.js", "text/javascript; charset=utf-8"),
                       "/learning_request.js": ("learning_request.js", "text/javascript; charset=utf-8"),
                       "/ontology_save.js": ("ontology_save.js", "text/javascript; charset=utf-8"),
                       "/markdown-it-15.0.3.min.js": ("markdown-it-15.0.3.min.js", "text/javascript; charset=utf-8"),
                       "/reply_markdown.js": ("reply_markdown.js", "text/javascript; charset=utf-8"),
                       "/reply_markdown.css": ("reply_markdown.css", "text/css; charset=utf-8"),
+                      "/conversation_matches.js": ("conversation_matches.js", "text/javascript; charset=utf-8"),
                       "/task_search.js": ("task_search.js", "text/javascript; charset=utf-8"),
                       "/task_search.css": ("task_search.css", "text/css; charset=utf-8"),
                       "/learning_review.js": ("learning_review.js", "text/javascript; charset=utf-8"),
                       "/learning.js": ("learning.js", "text/javascript; charset=utf-8"),
                       "/operations.js": ("operations.js", "text/javascript; charset=utf-8"),
+                      "/daily_overlap.js": ("daily_overlap.js", "text/javascript; charset=utf-8"),
+                      "/daily_week.js": ("daily_week.js", "text/javascript; charset=utf-8"),
+                      "/daily_dates.js": ("daily_dates.js", "text/javascript; charset=utf-8"),
+                      "/daily_matches.js": ("daily_matches.js", "text/javascript; charset=utf-8"),
+                      "/daily_preview.js": ("daily_preview.js", "text/javascript; charset=utf-8"),
+                      "/daily_progress.js": ("daily_progress.js", "text/javascript; charset=utf-8"),
+                      "/daily_progress_model.js": ("daily_progress_model.js", "text/javascript; charset=utf-8"),
+                      "/daily_report.js": ("daily_report.js", "text/javascript; charset=utf-8"),
+                      "/daily_report_file.js": ("daily_report_file.js", "text/javascript; charset=utf-8"),
+                      "/daily_history.js": ("daily_history.js", "text/javascript; charset=utf-8"),
+                      "/daily_repair.js": ("daily_repair.js", "text/javascript; charset=utf-8"),
+                      "/daily_merge_model.js": ("daily_merge_model.js", "text/javascript; charset=utf-8"),
+                      "/daily_merge.js": ("daily_merge.js", "text/javascript; charset=utf-8"),
+                      "/daily_merge.css": ("daily_merge.css", "text/css; charset=utf-8"),
+                      "/daily_draft.css": ("daily_draft.css", "text/css; charset=utf-8"),
+                      "/daily_draft_store.js": ("daily_draft_store.js", "text/javascript; charset=utf-8"),
+                      "/daily_draft.js": ("daily_draft.js", "text/javascript; charset=utf-8"),
+                      "/daily_draft_file.js": ("daily_draft_file.js", "text/javascript; charset=utf-8"),
+                      "/daily_transfer.js": ("daily_transfer.js", "text/javascript; charset=utf-8"),
+                      "/daily_transfer.css": ("daily_transfer.css", "text/css; charset=utf-8"),
                       "/evaluation_alerts.js": ("evaluation_alerts.js", "text/javascript; charset=utf-8"),
                       "/evaluation_history.js": ("evaluation_history.js", "text/javascript; charset=utf-8"),
                       "/run_history.js": ("run_history.js", "text/javascript; charset=utf-8"),
+                      "/run_preset_file.js": ("run_preset_file.js", "text/javascript; charset=utf-8"),
+                      "/run_preset_transfer.js": ("run_preset_transfer.js", "text/javascript; charset=utf-8"),
+                      "/run_preset_transfer.css": ("run_preset_transfer.css", "text/css; charset=utf-8"),
+                      "/run_batch.js": ("run_batch.js", "text/javascript; charset=utf-8"),
+                      "/run_batch.css": ("run_batch.css", "text/css; charset=utf-8"),
                       "/attention.js": ("attention.js", "text/javascript; charset=utf-8"),
                       "/ontology_model.js": ("ontology_model.js", "text/javascript; charset=utf-8"),
                       "/ontology_explorer.js": ("ontology_explorer.js", "text/javascript; charset=utf-8"),
                       "/ontology_evidence.js": ("ontology_evidence.js", "text/javascript; charset=utf-8"),
+                      "/evidence_recovery.js": ("evidence_recovery.js", "text/javascript; charset=utf-8"),
                       "/operations.css": ("operations.css", "text/css; charset=utf-8"),
+                      "/daily_week.css": ("daily_week.css", "text/css; charset=utf-8"),
+                      "/daily_dates.css": ("daily_dates.css", "text/css; charset=utf-8"),
+                      "/daily_matches.css": ("daily_matches.css", "text/css; charset=utf-8"),
+                      "/daily_preview.css": ("daily_preview.css", "text/css; charset=utf-8"),
+                      "/daily_progress.css": ("daily_progress.css", "text/css; charset=utf-8"),
+                      "/daily_report.css": ("daily_report.css", "text/css; charset=utf-8"),
                       "/space-grotesk.ttf": ("space-grotesk.ttf", "font/ttf")}
             if not mutation and path in assets:
                 name, content_type = assets[path]
@@ -1219,7 +1584,14 @@ class Handler(BaseHTTPRequestHandler):
                     if set(data)!={'revision'}:raise ValueError('工作空间操作需要当前版本')
                     return self.reply(200,app.workspaces.lifecycle(identity,data['revision'],space_path[3]=='delete'))
             selected=self.headers.get('X-Agent-Workspace') or query.get('workspace_id',[None])[0]
-            if path.startswith('/api/'):
+            if (path=='/api/session' and not mutation and selected
+                    and self.headers.get('X-Agent-Reconnect')=='1'):
+                # Only renew the page context. A removed workspace can still
+                # be identified in the directory, never used to read its tasks.
+                return self.reply(200, {'tenant':app.tenant, 'principal':app.principal,
+                    'workspace':app.workspaces.get(selected, include_deleted=True),
+                    'csrf_token':app.token, 'stream_generation':app.stream_generation})
+            if path.lstrip('/').startswith('api/'):
                 if not selected:selected=next(w['id'] for w in app.workspaces.list() if not w['deleted'])
                 app=app.scoped(selected)
             if path == "/api/session" and not mutation:
@@ -1235,11 +1607,22 @@ class Handler(BaseHTTPRequestHandler):
             operations_path = path.strip('/').split('/')
             if len(operations_path) == 4 and operations_path[:2] == ['api', 'daily-plans'] and operations_path[3] == 'dispatch' and mutation:
                 from .workspace_scheduler import WorkspaceScheduler
-                if data:raise ValueError('派发每日计划不接受额外字段')
-                return self.reply(200, WorkspaceScheduler(app).dispatch(identifier(operations_path[2])))
+                revision = data.get('schedule_revision')
+                if data and (set(data) not in ({'schedule_revision'}, {'schedule_revision', 'preview_id'})
+                             or type(revision) is not int or revision < 0):
+                    raise ValueError('派发每日计划只接受非负整数的计划设置版本')
+                if 'preview_id' in data and (not isinstance(data['preview_id'], str)
+                                             or not re.fullmatch(r'[0-9a-f]{64}', data['preview_id'])):
+                    raise ValueError('派发核对编号无效，请重新核对计划')
+                return self.reply(200, WorkspaceScheduler(app).dispatch(
+                    identifier(operations_path[2]), expected_revision=revision, preview_id=data.get('preview_id')))
             if len(operations_path) == 3 and operations_path[:2] == ['api', 'daily-plans'] and not mutation:
                 from .workspace_scheduler import WorkspaceScheduler
-                return self.reply(200, WorkspaceScheduler(app).detail(identifier(operations_path[2])))
+                nearby = parse_qs(urlsplit(self.path).query, keep_blank_values=True).get('adjacent')
+                if nearby is not None and nearby != ['1']:
+                    raise ValueError('相邻日期参数无效')
+                return self.reply(200, WorkspaceScheduler(app).detail(
+                    identifier(operations_path[2]), adjacent=nearby is not None))
             if path == '/api/agent-evaluations' and not mutation:
                 from .agent_evaluation import AgentEvaluations
                 params=parse_qs(urlsplit(self.path).query,keep_blank_values=True)
@@ -1253,12 +1636,53 @@ class Handler(BaseHTTPRequestHandler):
                 if any(len(params.get(key,[]))>1 for key in ('status','agent_id','limit','cursor')):raise ValueError('提醒查询参数重复')
                 return self.reply(200,AgentEvaluations(app).alert_page(params.get('status',['open'])[0],agent_id=params.get('agent_id',[None])[0],limit=params.get('limit',['50'])[0],cursor=params.get('cursor',[None])[0]))
             if path == '/api/operation-status' and not mutation:
-                with app.runtime().store.connect() as db:
+                from .task_reminders import due_count
+                with app.control_store.read_snapshot() as db:
                     count = db.execute('SELECT COUNT(*) FROM agent_alerts WHERE tenant=? AND project=? AND principal=? AND acknowledged IS NULL',
                                        (app.tenant, app.workspace['project_id'], app.principal)).fetchone()[0]
-                return self.reply(200, {'open_alert_count': count})
+                    due = due_count(app,db)
+                return self.reply(200, {'open_alert_count': count,'due_reminder_count':due})
             if path == '/api/attention' and not mutation:
                 return self.reply(200,app.attention())
+            if path == '/api/task-reminders' and not mutation:
+                from .task_reminders import catalog
+                if urlsplit(self.path).query:raise ValueError('跟进提醒列表不接受查询参数')
+                return self.reply(200,catalog(app))
+            if operations_path[:3] == ['api', 'task-reminders', 'batch']:
+                from . import reminder_batch
+                if urlsplit(self.path).query:
+                    raise ValueError('批量跟进操作不接受查询参数')
+                if len(operations_path) == 3 and mutation:
+                    return self.reply(200, reminder_batch.update(app, data))
+                if len(operations_path) == 4 and not mutation:
+                    try:
+                        receipt = reminder_batch.read(app, operations_path[3])
+                    except KeyError as exc:
+                        if exc.args != ('reminder receipt unavailable',):
+                            raise
+                        return self.reply(404, {'error': '暂未找到本次批量跟进回执', 'code': 'reminder_receipt_missing'})
+                    return self.reply(200, receipt)
+                raise APIError(404, '未找到批量跟进操作')
+            if path == '/api/task-reminders/targets' and not mutation:
+                params=parse_qs(urlsplit(self.path).query,keep_blank_values=True)
+                if set(params)-{'cursor','search','limit'} or any(len(v)!=1 for v in params.values()):
+                    raise ValueError('跟进任务筛选参数无效')
+                return self.reply(200,app.runs({**params,'visibility':'all','sort':'updated_desc'},reminder_targets=True))
+            if path == '/api/draft-context' and mutation:
+                from .draft_context import lookup
+                return self.reply(200, lookup(app, data))
+            if path == '/api/prompt-templates':
+                from . import prompt_templates
+                return self.reply(200, prompt_templates.update(app, data) if mutation else prompt_templates.catalog(app))
+            if operations_path[:2] == ['api','task-shelf']:
+                from . import task_shelf
+                if urlsplit(self.path).query:
+                    raise ValueError('任务暂存箱不接受查询参数')
+                if len(operations_path)==2:
+                    return self.reply(200,task_shelf.update(app,data) if mutation else task_shelf.catalog(app))
+                if len(operations_path)==3 and not mutation:
+                    return self.reply(200,task_shelf.catalog(app,operations_path[2]))
+                raise APIError(404,'未找到暂存箱操作')
             if path == '/api/task-draft':
                 return self.reply(200,app.save_task_draft(data)) if mutation else self.reply(200,app.task_draft())
             if path == '/api/task-draft/discard' and mutation:
@@ -1330,15 +1754,16 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200,validation_report(data['content'],{s['ref'] for s in context['sources']}))
             if len(learning_path)==4 and learning_path[:2]==['api','ontologies']:
                 from .ontology import revise,export_jsonld
-                ref=unquote(learning_path[2]);asset=app.library().get(app.library_access(),ref)
+                ref=unquote(learning_path[2])
+                if learning_path[3]=='evidence':
+                    from .ontology_evidence import read,save
+                    return self.reply(200,save(app.library(),app.library_access(),ref,data) if mutation else read(app.library(),app.library_access(),ref))
+                asset=app.library().get(app.library_access(),ref)
                 if asset['kind']!='ONTOLOGY':raise ValueError('不是本体资料')
                 if mutation and learning_path[3]=='activate':
                     from .ontology import activate
                     return self.reply(200,activate(app.library(),app.library_access(),ref,data))
                 if mutation and learning_path[3]=='revise':return self.reply(201,revise(app.library(),app.library_access(),ref,data))
-                if learning_path[3]=='evidence':
-                    from .ontology_evidence import read,save
-                    return self.reply(200,save(app.library(),app.library_access(),ref,data) if mutation else read(app.library(),app.library_access(),ref))
                 if not mutation and learning_path[3]=='export':
                     from .ontology_evidence import records,jsonld
                     document=export_jsonld(asset)
@@ -1557,13 +1982,23 @@ class Handler(BaseHTTPRequestHandler):
                 except AssetSaveReceiptNotFound:return self.reply(404,{'error':'尚未找到资料保存回执；暂未找到不代表在途保存已停止','code':'asset_save_not_found'})
                 return self.reply(200,receipt)
             library_path=path.strip('/').split('/')
-            if len(library_path)==5 and library_path[:3]==['api','knowledge','assets'] and library_path[4]=='history' and not mutation:
-                scope=app.library_access();asset=app.library().get(scope,unquote(library_path[3]))
-                versions=[a for a in app.library().list(scope,include_unpublished=True) if a['id']==asset['id']]
-                allowed_versions={a['version'] for a in versions}
-                with app.runtime().store.connect() as db:
-                    events=[dict(row) for row in db.execute('SELECT version,time,actor,event,data FROM asset_events WHERE tenant=? AND id=? ORDER BY rowid',(app.tenant,asset['id'])) if row['version'] in allowed_versions]
-                return self.reply(200,{'versions':versions,'events':events})
+            if len(library_path)==5 and library_path[:3]==['api','knowledge','assets'] and library_path[4] in ('history','usage') and not mutation:
+                from .knowledge import KnowledgeUnavailable
+                ref=unquote(library_path[3])
+                try:
+                    if library_path[4]=='usage':
+                        from .asset_usage import usage
+                        params=parse_qs(urlsplit(self.path).query,keep_blank_values=True)
+                        if params.get('workspace_id',[selected])!=[selected]:
+                            raise ValueError('请在当前工作空间查看使用位置。')
+                        return self.reply(200,usage(app,ref,params))
+                    history=app.library().history(app.library_access(),ref)
+                except KnowledgeUnavailable:
+                    raise APIError(403,'资料版本内容未通过完整性校验，请核对资料后重试。') from None
+                except KeyError as exc:
+                    if exc.args==('workspace unavailable',):raise
+                    raise APIError(404,'找不到可读取的资料版本，请重新打开资料目录核对。') from None
+                return self.reply(200,history)
             if len(library_path)==5 and library_path[:3]==['api','knowledge','assets'] and mutation:
                 if set(data)-{'project_id'}:raise ValueError('unsupported asset lifecycle fields')
                 target={'review':'REVIEW','publish':'PUBLISHED','withdraw':'WITHDRAWN'}.get(library_path[4])
@@ -1595,15 +2030,43 @@ class Handler(BaseHTTPRequestHandler):
                 if not mutation and action=='evaluations':return self.reply(200,{'evaluations':service.evaluations(scope,ref)})
             if path == '/api/tasks' and mutation:
                 return self.reply(202, app.start_task(data))
+            if mutation and path in ('/api/task-organization/preview','/api/task-organization/apply'):
+                from . import task_organization
+                operation=task_organization.preview if path.endswith('/preview') else task_organization.apply
+                return self.reply(200,operation(app,data))
             submission_path=path.strip('/').split('/')
+            if not mutation and len(submission_path)==4 and submission_path[:3]==['api','task-organization','receipts']:
+                from .task_organization import lookup
+                try:receipt=lookup(app,identifier(submission_path[3]))
+                except KeyError as exc:
+                    if exc.args!=('task organization receipt not found',):raise
+                    return self.reply(404,{'error':'暂未找到本次批量整理记录','code':'organization_receipt_missing'})
+                return self.reply(200,receipt)
             if not mutation and len(submission_path)==3 and submission_path[:2]==['api','task-submissions']:
                 try:receipt=app.task_submission(identifier(submission_path[2]))
                 except KeyError:raise APIError(404,'尚未找到此次提交的任务，可以沿用原编号重试；暂未找到不代表在途请求已停止') from None
                 return self.reply(200,receipt)
             task_path=path.strip('/').split('/')
             if len(task_path)>=3 and task_path[:2]==['api','tasks']:
+                identity=identifier(task_path[2])
+                if len(task_path)>=4 and task_path[3]=='queue':
+                    from . import task_queue
+                    if urlsplit(self.path).query:raise ValueError('消息队列不接受查询参数')
+                    if len(task_path)==4:
+                        return self.reply(200,task_queue.update(app,identity,data) if mutation else task_queue.read(app,identity))
+                    if len(task_path)==5 and task_path[4]=='next' and mutation:
+                        return self.reply(200,task_queue.step(app,identity,data))
+                    if len(task_path)==6 and task_path[4]=='next' and not mutation:
+                        return self.reply(200,task_queue.read_step(app,identity,task_path[5]))
+                    if len(task_path)==5 and not mutation:
+                        return self.reply(200,task_queue.read(app,identity,task_path[4]))
+                    raise APIError(404,'未找到消息队列操作')
+                if len(task_path)==4 and task_path[3]=='reminder':
+                    from . import task_reminders
+                    if urlsplit(self.path).query:raise ValueError('跟进提醒不接受查询参数')
+                    return self.reply(200,task_reminders.update(app,identity,data) if mutation else task_reminders.read(app,identity))
                 from .task_conversations import TaskConversations
-                service=TaskConversations(app);identity=identifier(task_path[2])
+                service=TaskConversations(app)
                 if len(task_path)==3 and not mutation:return self.reply(200,app.detail(service.root_id(identity)))
                 if len(task_path)==4 and task_path[3]=='stream' and not mutation:return self.stream_task(app,identity)
                 if len(task_path)==4 and task_path[3]=='archive':
@@ -1612,6 +2075,18 @@ class Handler(BaseHTTPRequestHandler):
                 if len(task_path)==4 and task_path[3]=='favorite':
                     from .task_favorites import inspect
                     return self.reply(200,app.favorite_task(identity,data) if mutation else inspect(app,identity))
+                if len(task_path)==4 and task_path[3]=='reply-marks':
+                    from . import reply_marks
+                    return self.reply(200,reply_marks.update(app,identity,data) if mutation else reply_marks.inspect(app,identity))
+                if len(task_path)==4 and task_path[3]=='reply-excerpt' and mutation:
+                    from .reply_excerpt import build
+                    return self.reply(200,build(app,identity,data))
+                if len(task_path)==4 and task_path[3]=='reply-quote' and mutation:
+                    from .reply_references import preview
+                    return self.reply(200,preview(app,identity,data))
+                if len(task_path)==4 and task_path[3]=='reply-references' and mutation:
+                    from .reply_references import inspect
+                    return self.reply(200,inspect(app,identity,data))
                 if len(task_path)==4 and task_path[3]=='name':
                     from .task_names import inspect
                     return self.reply(200,app.rename_task(identity,data) if mutation else inspect(app,identity))
@@ -1638,6 +2113,11 @@ class Handler(BaseHTTPRequestHandler):
                     try:receipt=service.message_submission(identity,task_path[4])
                     except KeyError:raise APIError(404,'暂未找到此次发送的消息；不代表在途请求已停止，请沿用原编号核对或重试') from None
                     return self.reply(200,receipt)
+                if mutation and len(task_path)==6 and task_path[3]=='message-submissions' and task_path[5]=='abandon':
+                    if set(data)!={'revision'}:raise ValueError('请提供原消息的对话版本')
+                    return self.reply(200,service.abandon(identity,{'request_id':identifier(task_path[4]),**data}))
+                if mutation and len(task_path)==7 and task_path[3]=='messages' and task_path[5:]==['retry','abandon']:
+                    return self.reply(200,service.abandon(identity,data,retry_of=int(task_path[4])))
                 if len(task_path)==6 and task_path[3]=='messages' and task_path[5]=='edits' and not mutation:
                     from .task_message_history import history
                     return self.reply(200,history(app,identity,int(task_path[4]),query))
@@ -1652,11 +2132,49 @@ class Handler(BaseHTTPRequestHandler):
                     try:receipt=service.retry_submission(identity,number)
                     except KeyError:raise APIError(404,'暂未找到本轮重试；不代表在途请求已停止，可核对后重试同一轮') from None
                     return self.reply(200,receipt)
+            if path == '/api/reply-inbox' and mutation:
+                from .reply_inbox import update
+                return self.reply(200, update(app, data))
+            if path == '/api/reply-inbox/lookup' and mutation:
+                from .reply_inbox import lookup
+                return self.reply(200, lookup(app, data))
+            if mutation and operations_path[:2] == ['api', 'reply-lists'] and len(operations_path) in (2, 3):
+                from . import reply_lists
+                from .reply_library import ReplySelectionConflict
+                params = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
+                if params and params != {'workspace_id': [app.workspace['id']]}:
+                    raise ValueError('回复清单查询参数无效。')
+                if len(operations_path) == 3:
+                    raise APIError(405, '请在清单目录中保存更改。')
+                try:
+                    result = reply_lists.update(app, data)
+                except ReplySelectionConflict as exc:
+                    return self.reply(409, {'error': str(exc), 'item_position': exc.position})
+                return self.reply(200, result)
+            if path == "/api/reply-library" and not mutation:
+                from .reply_library import page
+                return self.reply(200, page(app, parse_qs(urlsplit(self.path).query, keep_blank_values=True)))
+            if path == "/api/reply-library/excerpt" and mutation:
+                from .reply_library import compile_replies, ReplySelectionConflict
+                try:
+                    result = compile_replies(app, data)
+                except ReplySelectionConflict as exc:
+                    return self.reply(409, {'error': str(exc), 'item_position': exc.position})
+                return self.reply(200, result)
             if path == "/api/runs":
                 return self.reply(202, app.create(data)) if mutation else self.reply(200, app.runs(query))
             pieces = path.strip("/").split("/")
             if len(pieces) in (3, 4) and pieces[:2] == ["api", "runs"]:
                 run_id = identifier(pieces[2])
+                if len(pieces)==4 and pieces[-1]=='citation-source':
+                    if mutation:raise APIError(405,'引用原文仅支持读取。')
+                    from .citation_source import source
+                    params=parse_qs(urlsplit(self.path).query,keep_blank_values=True)
+                    try:
+                        return self.reply(200,source(app,run_id,params))
+                    except KeyError as exc:
+                        if exc.args==('workspace unavailable',):raise
+                        raise APIError(404,'未找到可读取的引用原文，请重新打开本轮回复核对。') from None
                 if mutation and len(pieces) == 4:
                     return self.reply(202, app.mutate(run_id, pieces[3],data))
                 if not mutation and len(pieces)==4 and pieces[-1]=='context-manifests':

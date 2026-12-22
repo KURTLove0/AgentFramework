@@ -1,4 +1,5 @@
 """Workspace-owned business scope and reusable guidance, independent of execution."""
+from contextlib import nullcontext
 from copy import deepcopy
 import json
 import re
@@ -40,15 +41,14 @@ def normalize_domain(value, *, frozen=False):
 
 
 class AgentDomains:
-    def __init__(self, store, tenant, workspace):
+    def __init__(self, store, tenant, workspace, *, db=None):
         self.store, self.tenant, self.workspace = store, tenant, workspace
-        with store.connect() as db:
+        with store.transaction() if db is None else nullcontext(db) as db:
             db.execute('''CREATE TABLE IF NOT EXISTS agent_domains (
                 tenant TEXT, workspace TEXT, id TEXT, name_key TEXT, data TEXT,
                 PRIMARY KEY(tenant,workspace,id), UNIQUE(tenant,workspace,name_key))''')
             if 'archived' not in {r[1] for r in db.execute('PRAGMA table_info(agent_domains)')}:
                 db.execute('ALTER TABLE agent_domains ADD COLUMN archived INTEGER NOT NULL DEFAULT 0')
-        with store.transaction() as db:
             rows=db.execute('SELECT id,data FROM agent_domains WHERE tenant=? AND workspace=?',
                             (tenant,workspace)).fetchall()
             for row in rows:
@@ -88,10 +88,10 @@ class AgentDomains:
         return [{**json.loads(row['data']), 'archived': bool(row['archived']),
                  'agent_count': counts.get(json.loads(row['data'])['id'], 0)} for row in rows]
 
-    def create(self, data):
+    def create(self, data, *, db=None):
         value = normalize_domain(data)
         name_key = value['name'].casefold()
-        with self.store.transaction() as db:
+        with self.store.transaction() if db is None else nullcontext(db) as db:
             row = db.execute('SELECT data,archived FROM agent_domains WHERE tenant=? AND workspace=? AND name_key=?',
                              (self.tenant, self.workspace, name_key)).fetchone()
             if row:
@@ -106,13 +106,13 @@ class AgentDomains:
                        (self.tenant, self.workspace, value['id'], name_key, canonical(value)))
         return deepcopy(value)
 
-    def update(self, identity, data):
+    def update(self, identity, data, *, db=None):
         if not isinstance(data, dict) or 'revision' not in data:
             raise ValueError('请提供领域名称、用途、工作方式和当前版本')
         value = normalize_domain({key:value for key,value in data.items() if key!='revision'})
         revision = data['revision']
         self._revision(revision)
-        with self.store.transaction() as db:
+        with self.store.transaction() if db is None else nullcontext(db) as db:
             row = self._current(db, identity, revision)
             if row['archived']:
                 raise ConfigConflict('请先恢复领域，再编辑配置')

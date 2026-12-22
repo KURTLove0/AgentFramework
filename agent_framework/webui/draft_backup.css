@@ -1,0 +1,81 @@
+#draft-inbox-dialog :is(#draft-inbox-title,#draft-backup-title) {margin-right:auto}
+#draft-inbox-dialog .dialog-head {gap:10px}
+#draft-inbox-dialog #draft-backup-view [hidden] {display:none}
+#draft-backup-refresh {display:inline-flex;align-items:center;gap:6px}
+#draft-backup-refresh svg {width:1.15em;height:1.15em}
+.draft-backup-hint {
+ margin:0;padding:0 var(--draft-gap) 10px;color:var(--muted);
+ font-size:var(--type-help);line-height:var(--line-help);
+}
+.draft-backup-tools,.draft-backup-preview-head {
+ display:flex;align-items:center;gap:12px;flex:none;
+}
+.draft-backup-tools {padding:0 var(--draft-gap) 12px}
+#draft-backup-search {
+ flex:1;min-width:0;min-height:44px;height:auto;padding:8px 14px;margin:0;
+ font-size:var(--type-label);line-height:var(--line-body);caret-color:var(--blue);
+}
+#draft-backup-empty {
+ grid-column:1/-1;align-self:center;text-align:center;color:var(--muted);
+ font-size:var(--type-body);padding:var(--draft-gap);overflow-wrap:anywhere;
+}
+#draft-backup-list {
+ padding:8px;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;
+ scroll-padding:8px;background:var(--subtle);border-right:1px solid var(--border);
+}
+.draft-backup-row {
+ display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;
+ align-items:start;padding:0 0 0 8px;
+}
+.draft-backup-row input[type=checkbox] {
+ width:20px;height:20px;margin:15px 0 0;accent-color:var(--blue);cursor:pointer;
+}
+.draft-backup-row input:disabled {cursor:default}
+.draft-backup-row button {
+ color:var(--ink);background:transparent;text-align:left;cursor:pointer;padding:10px 12px;
+ white-space:normal;overflow-wrap:anywhere;border:1px solid transparent;border-radius:8px;
+}
+.draft-backup-row button:hover {background:var(--nav-hover)}
+.draft-backup-row [aria-pressed=true] {background:var(--blue-soft);border-color:var(--blue)}
+.draft-backup-row [aria-pressed=true] strong {color:var(--blue)}
+.draft-backup-row strong {
+ display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+ font-size:var(--type-label);font-weight:500;line-height:var(--line-body);
+}
+.draft-backup-row span:not(:empty) {
+ display:block;margin-top:4px;font-size:var(--type-help);color:var(--muted);
+ line-height:var(--line-help);font-variant-numeric:tabular-nums;
+}
+.draft-backup-row .is-skipped:not(:empty),#draft-backup-error {color:var(--amber)}
+.draft-backup-row .is-restored:not(:empty) {color:var(--blue)}
+#draft-backup-preview {
+ display:flex;flex-direction:column;min-height:0;min-width:0;
+ padding:10px var(--draft-gap) 0;gap:6px;
+}
+#draft-backup-name {
+ flex:1;min-width:0;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;
+ font-size:var(--type-card-title);font-weight:500;
+}
+#draft-backup-source {
+ color:var(--muted);font-size:var(--type-help);line-height:var(--line-help);
+ max-height:12dvh;overflow:auto;overflow-wrap:anywhere;
+}
+#draft-backup-preview #draft-backup-text {
+ flex:1 1 60%;min-height:0;max-height:none;overflow:auto;overscroll-behavior:contain;
+ margin:0;padding:14px 6px 20px 0;border:0;border-top:1px solid var(--border);border-radius:0;
+ background:transparent;color:var(--ink);font:inherit;font-size:var(--type-body);line-height:var(--line-body);
+ white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;scrollbar-gutter:stable;
+}
+#draft-backup-text mark {background:var(--blue-soft);color:var(--ink);text-decoration:underline;text-underline-offset:.18em}
+#draft-backup-feedback {
+ flex:none;overflow:auto;max-height:15dvh;padding:10px var(--draft-gap) 0;overflow-wrap:anywhere;
+ font-size:var(--type-help);line-height:var(--line-help);color:var(--muted);border-top:1px solid var(--border);
+}
+#draft-backup-view .dialog-foot {justify-content:space-between;border-top:0}
+@media(max-height:680px) {
+ .draft-backup-hint,.draft-backup-tools {padding-bottom:6px}
+ #draft-backup-preview {padding-top:4px;gap:4px}
+ #draft-backup-source {white-space:nowrap;text-overflow:ellipsis;overflow:hidden;flex:none}
+ #draft-backup-feedback {padding-top:6px}
+ #draft-backup-preview #draft-backup-text {padding-block:6px}
+}

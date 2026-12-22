@@ -12,6 +12,15 @@ function agentDraftObject(v){return v!==null&&typeof v==='object'&&!Array.isArra
 function agentDraftText(v){return typeof v==='string'&&v.length<=100000;}
 function agentDraftID(v,empty=false){return empty&&v===''||typeof v==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/.test(v);}
 function agentDraftStrings(v){return Array.isArray(v)&&v.length<=100&&v.every(agentDraftText);}
+function validDraftDomainSave(a,workspace){
+ if(!agentDraftObject(a)||a.kind!=='domain'||a.workspace!==workspace||!agentDraftText(a.origin)||
+    typeof a.requestId!=='string'||!/^save-[a-f0-9]{32}$/.test(a.requestId))return false;
+ const d=a.data;
+ if(!agentDraftObject(d)||!['name','description','work_method'].every(k=>agentDraftText(d[k]))||
+    !d.name.trim()||d.name.length>80||d.description.length>1000||d.work_method.length>4000)return false;
+ if(a.id==='')return Object.keys(d).length===3;
+ return typeof a.id==='string'&&/^domain-[a-f0-9]{24}$/.test(a.id)&&Object.keys(d).length===4&&Number.isSafeInteger(d.revision)&&d.revision>0;
+}
 function validAgentDraftDefinition(d){
  return agentDraftObject(d)&&agentDraftObject(d.identity)&&agentDraftText(d.identity.role)&&agentDraftText(d.domain_pack_ref)&&['standard_refs','native_read_refs','capability_refs'].every(k=>agentDraftStrings(d[k]))&&Array.isArray(d.responsibilities)&&d.responsibilities.length<=16&&d.responsibilities.every(r=>agentDraftObject(r)&&agentDraftText(r.description)&&agentDraftText(r.deliverable_ref)&&agentDraftStrings(r.check_refs));
 }
@@ -23,6 +32,7 @@ function validAgentDraft(record,key){
  if(!Array.isArray(record.legacy)||record.legacy.length>8||!record.legacy.every(s=>agentDraftObject(s)&&agentDraftText(s.name)&&agentDraftText(s.instructions)&&typeof s.enabled==='boolean'))return false;
  const d=record.domain;if(d!==null&&(!agentDraftObject(d)||!['id','name','description'].every(k=>agentDraftText(d[k]))||!Number.isSafeInteger(d.revision)||(d.work_method!==undefined&&!agentDraftText(d.work_method))))return false;
  if(typeof record.domainOpen!=='boolean'||!agentDraftObject(record.details)||!agentDraftDetails.every(id=>typeof record.details[id]==='boolean')||!agentDraftObject(record.roleDrafts)||Object.keys(record.roleDrafts).length>8||!Object.values(record.roleDrafts).every(validAgentDraftDefinition))return false;
+ if(record.domainSave!=null&&!validDraftDomainSave(record.domainSave,record.scope.workspace))return false;
  if(record.requestId!==null&&!agentDraftID(record.requestId))return false;
  if(record.v===1)return true;
  const a=record.attempt;if(record.requestId===null)return a===null;
@@ -64,6 +74,7 @@ function agentDraftSaveSnapshot(){
 function captureAgentDraft(editor){
  const a=state.agentSaveAttempt;
  return {v:2,scope:editor.scope,stamp:'draft-'+crypto.randomUUID(),at:Date.now(),identity:$('#agent-form').dataset.id,revision:Number($('#agent-form').dataset.revision),section:state.agentConfigSection,
+  domainSave:state.quickDomainSave?.attempt||null,
   fields:Object.fromEntries(agentDraftFields.map(k=>[k,$('#agent-'+k).value])),definition:serializeRoleDefinition(),domain:structuredClone(state.agentProcessingDomain||null),domainOpen:!$('#agent-domain-create-fields').hidden,
   bindings:(state.agentSkillBindings||[]).map(b=>({...structuredClone(b),version:Number.isFinite(b.version)?b.version:null})),legacy:structuredClone(state.agentLegacySkills||[]),roleDrafts:structuredClone(state.agentRoleDrafts||{}),
   mcps:$$('#agent-mcps .mcp-row').map(row=>({...Object.fromEntries(agentDraftMcpFields.map(k=>[k,$('[data-field="'+k+'"]',row).value])),enabled:$('[data-field="enabled"]',row).checked})),
@@ -95,6 +106,7 @@ function applyAgentDraft(record){
  state.agentRoleDrafts=structuredClone(record.roleDrafts);state.agentSuggestedPrompt=null;state.agentSuggestedRole=null;
  for(const id of agentDraftDetails)$('#'+id).open=record.details[id];
  $('#agent-domain-create-fields').hidden=!record.domainOpen;$('#agent-domain-create-fields').disabled=!record.domainOpen;$('#agent-domain-new').setAttribute('aria-expanded',String(record.domainOpen));
+ if(record.domainSave)quickDomainIssue(record.domainSave,Error('领域提交与后续输入已恢复。'));
  const attempt=record.v===2?record.attempt:null;
  state.agentSaveAttempt=record.requestId?{workspace:state.workspaceId,session:state.agentEditorSession,tenant:state.meta?.tenant,principal:state.meta?.principal,requestId:record.requestId,identity:record.identity,payload:attempt?.payload??null,snapshot:attempt?.snapshot??null,rejected:!!attempt?.rejected,uncertain:!attempt?.rejected}:null;
  state.agentSaveRecovery=record.requestId?{message:attempt?.rejected?'已恢复未被接受的原提交和本页修改，可核对或重新准备保存。':'已恢复保存编号、原提交（若有）与本页后续输入。请核对或明确重试，尚未自动提交。'}:null;
@@ -121,7 +133,7 @@ function agentDraftNotice(){
  const record=readAgentDraft();if(!record)return '';
  return `<section id="agent-draft-notice" class="resource-feedback" role="status"><div><strong>${record.invalid?'智能体恢复副本无法读取':record.requestId?'有一份智能体保存需要核对':'有一份智能体草稿可以继续'}</strong><p>${record.invalid?'未采用副本，也未发送保存请求。可以移除此标签页副本后重新编辑。':esc(record.fields.name||'未命名智能体')+' · '+(record.requestId?'保存编号与输入保留在当前标签页，可继续核对。':'输入保留在当前标签页，尚未保存为智能体。')}</p></div><div class="resource-next-step">${record.invalid?'':'<button id="agent-draft-resume" type="button" class="button secondary" data-agent-draft-resume>继续编辑智能体</button>'}<button type="button" class="text-button" data-agent-draft-discard>放弃恢复副本</button></div></section>`;
 }
-async function resumeAgentDraft(){const record=readAgentDraft();if(!record||record.invalid)return;if($('#agent-dialog').open){toast('请先处理当前编辑窗口。');return;}await openAgent(record.identity||null,false,null,record.requestId?'advanced':record.section,record);}
+async function resumeAgentDraft(button){const record=readAgentDraft();if(!record||record.invalid)return;if($('#agent-dialog').open){toast('请先处理当前编辑窗口。');return;}await openAgent(record.identity||null,false,null,record.requestId?'advanced':record.section,record,typeof captureTaskDialogReturn==='function'?captureTaskDialogReturn(button):null);}
 function keepAgentDraftAndClose(){
  if(!agentDraftCurrent()||state.agentOpening||state.agentSaving||state.agentSaveReviewLoading||state.agentDomainSaving)return;
  if(!persistAgentDraft({keepUnchanged:true})){showAgentFormError('未能保留恢复副本，已保持窗口与输入。请先保存或复制内容。',[]);return;}
@@ -138,7 +150,7 @@ async function discardAgentDraft(){
 }
 document.addEventListener('click',async event=>{
  const button=event.target.closest('[data-agent-draft-resume],[data-agent-draft-discard],#agent-keep-draft');
- if(button){event.preventDefault();if(button.disabled)return;if(button.id==='agent-keep-draft')keepAgentDraftAndClose();else if(button.hasAttribute('data-agent-draft-resume'))await resumeAgentDraft();else await discardAgentDraft();}
+ if(button){event.preventDefault();if(button.disabled)return;if(button.id==='agent-keep-draft')keepAgentDraftAndClose();else if(button.hasAttribute('data-agent-draft-resume'))await resumeAgentDraft(button);else await discardAgentDraft();}
  else if(event.target.closest('#agent-dialog'))queueAgentDraft();
 });
 for(const type of ['input','change','compositionend'])$('#agent-form').addEventListener(type,queueAgentDraft);

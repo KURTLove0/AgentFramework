@@ -1,0 +1,49 @@
+/* Keep both versions readable while the page, theme and font size change. */
+#library-record-dialog :is(#library-compare-picker,#library-compare-swap,#library-record-tab-compare,#library-record-compare)[hidden],
+#library-record-compare [hidden] {display:none}
+#asset-compare[hidden],#library-record-refresh[hidden] {display:none}
+#library-record-dialog.is-comparing #library-record-toolbar:not([hidden]) {display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto;gap:10px}
+#library-record-dialog.is-comparing #library-record-toolbar>label {gap:8px}
+#library-record-dialog.is-comparing #library-record-toolbar nav {margin-left:8px}
+#library-compare-swap {border:1px solid var(--border);color:var(--blue);min-width:44px;min-height:44px}
+#library-record-compare:not([hidden]) {display:flex;flex-direction:column;gap:12px;min-width:0;flex:1;min-height:0}
+#library-record-compare .library-compare-tools {flex:none;display:flex;align-items:center;gap:8px 16px;justify-content:space-between;flex-wrap:wrap}
+#library-compare-modes {display:flex;min-width:0;gap:4px;padding:3px;background:var(--surface);border:1px solid var(--border);border-radius:10px}
+#library-compare-modes button {font:500 var(--type-label)/var(--line-help) var(--font);color:var(--muted);background:none;min-height:40px;border:0;border-radius:7px;padding:5px 14px;cursor:pointer}
+#library-compare-modes button:hover {color:var(--text)}
+#library-compare-modes button[aria-pressed=true] {background:var(--blue-soft);color:var(--blue)}
+#library-compare-prev svg {transform:rotate(180deg)}
+#library-compare-position {margin-right:8px}
+#library-record-compare .message-history-field>div:first-child {color:var(--muted);font-size:var(--type-label);line-height:var(--line-help);font-weight:500;padding:4px 0}
+#library-record-compare .message-history-text {min-height:0;white-space:break-spaces}
+#library-record-compare .message-history-text.mono {font-family:var(--mono)}
+#library-record-compare .history-passage {outline:none;text-decoration:none;color:var(--text)}
+#library-record-compare :is(.message-history-text,#library-compare-fields,button):focus-visible {outline:2px solid var(--control-focus);outline-offset:2px}
+#library-compare-fields {min-width:0;flex:1;overflow:auto;overscroll-behavior:contain;border:1px solid var(--border);border-radius:10px;background:var(--surface)}
+#library-compare-fields table {display:table;min-width:0;table-layout:fixed;border-collapse:separate;border-spacing:0;width:100%;font-size:var(--type-label);line-height:var(--line-body)}
+#library-compare-fields :is(th,td) {vertical-align:top;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;padding:12px 16px;font:inherit;color:var(--text);border:0;border-bottom:1px solid var(--border)}
+#library-compare-fields th {font-weight:500}
+#library-compare-fields th:first-child {width:22%}
+#library-compare-fields thead th {background:var(--surface);position:sticky;top:0;z-index:1}
+#library-compare-fields tr[data-changed=true] td {background:var(--blue-soft)}
+#library-compare-fields th small {display:block;font-size:var(--type-help);color:var(--blue)}
+#library-compare-fields tbody tr:last-child>* {border-bottom:0}
+#library-record-dialog {container:library-record / inline-size}
+@container library-record (width < 63rem) {
+ #library-record-dialog.is-comparing #library-record-toolbar {grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);padding-block:8px;gap:6px 12px}
+ #library-record-dialog.is-comparing #library-record-toolbar nav {grid-column:1/-1;grid-row:1;margin:0}
+ #library-record-dialog.is-comparing .dialog-head>div {display:flex;align-items:center;gap:16px}
+ #library-record-dialog.is-comparing .dialog-head h2 {flex:none}
+ #library-record-dialog.is-comparing #library-record-name {margin:0}
+ #library-record-dialog.is-comparing :is(.dialog-head,.library-record-body,.dialog-foot) {padding-block:10px}
+ #library-record-compare {gap:6px}
+ #library-compare-fields :is(th,td) {padding:8px 12px}
+ #library-compare-modes button {padding-inline:8px}
+}
+@media (max-height:680px) {
+ #library-record-dialog.is-comparing :is(.dialog-head,.library-record-body,.dialog-foot) {padding-block:6px}
+ #library-record-dialog.is-comparing #library-record-toolbar {padding-block:5px}
+ #library-record-compare:not([hidden]) {gap:4px}
+ #library-record-compare .message-history-field>div:first-child {padding-block:0}
+ #library-record-compare .message-history-text {padding:8px 12px}
+}

@@ -140,15 +140,15 @@ async function main() {
       }
       await page.setViewportSize({width:1024,height:768});
       await page.evaluate(()=>{document.documentElement.style.fontSize='100%';});
-      await taskRow().locator('.task-link').scrollIntoViewIfNeeded();
+      await taskRow().locator('.task-link').evaluate(el=>el.scrollIntoView({block:'nearest',behavior:'instant'}));
       await page.screenshot({path:path.join(output,'task-rows-'+theme+'.png')});
       await page.evaluate(()=>{document.documentElement.style.fontSize='200%';});
-      await taskRow().locator('.task-link').scrollIntoViewIfNeeded();
+      await taskRow().locator('.task-link').evaluate(el=>el.scrollIntoView({block:'nearest',behavior:'instant'}));
       await page.screenshot({path:path.join(output,'task-rows-large-'+theme+'.png')});
       await summary().focus();await page.keyboard.press('Enter');
       const detailMetrics=await taskRow().locator('.run-row-facts').evaluate(el=>({width:el.clientWidth,scroll:el.scrollWidth,goalFont:parseFloat(getComputedStyle(el.querySelector('.run-row-goal')).fontSize),facts:[...el.querySelectorAll('dd')].map(e=>({width:e.clientWidth,scroll:e.scrollWidth,font:parseFloat(getComputedStyle(e).fontSize)}))}));
       check(theme+'：放大字号下完整长文本和编号可阅读且不横向溢出',detailMetrics.scroll<=detailMetrics.width+1&&detailMetrics.goalFont>=32&&detailMetrics.facts.every(f=>f.scroll<=f.width+1&&f.font>=26));
-      await taskRow().locator('.run-row-goal').scrollIntoViewIfNeeded();
+      await taskRow().locator('.run-row-goal').evaluate(el=>el.scrollIntoView({block:'nearest',behavior:'instant'}));
       await page.screenshot({path:path.join(output,'task-row-expanded-'+theme+'.png')});
       await summary().focus();await page.keyboard.press('Enter');
     }

@@ -32,7 +32,8 @@ async function main() {
       await delay(100);
     }
     browser = await chromium.launch({headless: true, channel: process.env.AGENT_TEST_BROWSER || 'chrome'});
-    const page = await browser.newPage({viewport: {width: 1024, height: 768}, reducedMotion: 'reduce'});
+    const context = await browser.newContext({viewport: {width: 1024, height: 768}, reducedMotion: 'reduce'});
+    const page = await context.newPage();
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(url);
@@ -124,7 +125,11 @@ async function main() {
     await page.locator('#run-search').fill('失败条件');
     await page.waitForSelector('#run-history-retry');
     check('读取失败仍可查看和移除当前条件，不误报无匹配', await chip('search').isVisible() && !await page.locator('.run-list-panel .empty').count());
+    check('页脚不会把读取失败标为同步成功',await page.locator('#updated').innerText().then(text=>text.includes('运行记录读取未完成')));
     await page.unroute('**/api/runs?*');
+    await page.locator('.top-actions [data-action=refresh]').click();await settled();await page.waitForFunction(()=>!state.pageRefresh&&!state.busy);
+    check('顶部刷新重新读取失败的条件，结果和同步提示一致',!await page.locator('#run-history-retry').count()&&await chip('search').isVisible()&&
+      (await query()).search==='失败条件'&&await page.locator('#updated').innerText().then(text=>text.includes('已同步')));
     await chip('search').click();
     await settled();
 
@@ -151,9 +156,11 @@ async function main() {
     await settled();
     check('返回列表保留关键词、状态及可移除标签', (await query()).search === '检查' && (await query()).status === 'SUCCEEDED' && await page.locator('[data-run-clear]').count() === 2 && await rows() === 1);
 
+    page.setDefaultTimeout(8500);
+    await require('./run_presets_checks.cjs')({page,output,check,errors,settled});
     await setFilters({search:'包含很长搜索内容的任务条件'.repeat(5),filter:'SUCCEEDED',runAgent:'no-longer-present-agent-with-a-long-identity',runDomain:'missing-business-domain@1.0.0',runAfter:'2026-01-01',runBefore:'2026-12-31',runFavorites:'only',runVisibility:'all',runFiltersOpen:true});
     for (const theme of ['light','dark']) {
-      await page.evaluate(theme => {document.documentElement.dataset.theme=theme;}, theme);
+      await page.locator('#appearance-select').selectOption(theme,{force:true});
       for (const width of [1024,1280,1440,1920]) {
         await page.setViewportSize({width,height:768});
         for (const scale of ['100%','200%']) {
@@ -182,10 +189,15 @@ async function main() {
       await page.screenshot({path:path.join(output,'run-filters-'+theme+'.png'),fullPage:true});
     }
     await page.evaluate(() => {document.documentElement.style.fontSize='200%';});
-    await chip('status').focus();
-    await chip('status').scrollIntoViewIfNeeded();
-    check('放大字号后筛选标签可通过键盘操作且不被遮挡', await chip('status').evaluate(el=>{
-      const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+    await settled();
+    // The periodic list refresh can replace a chip between focus and scroll.
+    // Hit-test the same live button that received keyboard focus.
+    check('放大字号后筛选标签可通过键盘操作且不被遮挡', await page.evaluate(()=>{
+      const el=document.getElementById('run-filter-remove-status');
+      el.focus({preventScroll:true});
+      el.scrollIntoView({block:'center',behavior:'instant'});
+      const r=el.getBoundingClientRect();
+      return el===document.activeElement&&el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
     }));
     await page.screenshot({path:path.join(output,'run-filters-large.png')});
     await page.keyboard.press('Enter');
@@ -204,7 +216,7 @@ async function main() {
     await page.evaluate(() => navigate('workbench'));
     await page.waitForFunction(() => state.view === 'workbench' && !state.busy && document.querySelector('.run-page-head .toolbar a[href="#/workflows"]'));
     for (const theme of ['light','dark']) {
-      await page.evaluate(theme => {document.documentElement.dataset.theme=theme;},theme);
+      await page.locator('#appearance-select').selectOption(theme,{force:true});
       for (const width of [1024,1440]) {
         await page.setViewportSize({width,height:768});
         check(theme+' / '+width+'：工作台共用页头的大字号操作也不遮挡说明', await page.evaluate(() => {
@@ -216,6 +228,11 @@ async function main() {
     check('浏览器没有未捕获异常',errors.length===0);
     await fs.writeFile(path.join(output,'results.json'),JSON.stringify({passed:checks.length,checks,geometry,errors},null,2));
     console.log('Evidence: '+output);
+    console.log(JSON.stringify({output,checks:checks.length,errors}));
+  } catch(error){
+    const page=browser?.contexts()[0]?.pages()[0];console.error('Evidence: '+output);
+    if(page)await page.screenshot({path:path.join(output,'failure.png')});
+    throw error;
   } finally {
     if (browser) await browser.close();
     if (server.exitCode===null) {

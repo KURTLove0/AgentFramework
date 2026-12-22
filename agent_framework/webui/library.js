@@ -9,24 +9,76 @@ function assetVersionLabel(asset){const version=assetVersionNumber(asset);return
 function assetSourceVersion(asset){return asset.source_version===undefined||asset.source_version===null||asset.source_version===''?'未标注':String(asset.source_version);}
 function assetControlId(ref,part){return 'library-'+part+'-'+Array.from(String(ref),character=>character.codePointAt(0).toString(16)).join('-');}
 function assetVersionContent(asset){if(asset.kind==='PREFERENCE'||asset.kind==='ONTOLOGY')return JSON.stringify(asset.content,null,2);return String(asset.kind==='EXPERIENCE'?asset.content.lesson:asset.content.text||'');}
+// An SVG label's text node belongs to <text>, not the scrolling container.
+// Preserve anchor and focus separately so backward selections stay backward.
+const libraryReadingLabels='.mini-heading h3,.asset-preview,.asset-full-title,.asset-reading-body,.ontology-graph svg text';
+function captureLibrarySelection(){
+ const selection=document.getSelection();
+ if(!selection||selection.isCollapsed||$('dialog[open]'))return null;
+ const card=selection.anchorNode?.parentElement?.closest('#library-directory .library-asset');
+ const key=card?.querySelector('.asset-reading-body')?.dataset.readingKey;
+ if(!key||!card.contains(selection.focusNode))return null;
+ const labels=$$(libraryReadingLabels,card);
+ const point=(node,offset)=>{
+  const index=labels.findIndex(el=>el.firstChild===node);
+  return index>=0&&node.nodeType===Node.TEXT_NODE?{index,offset,text:node.data}:null;
+ };
+ const anchor=point(selection.anchorNode,selection.anchorOffset),focus=point(selection.focusNode,selection.focusOffset);
+ return anchor&&focus?{id:card.id,key,anchor,focus,text:selection.toString()}:null;
+}
 function captureLibraryReading(){
- const selection=document.getSelection();return $$('.asset-reading-body').filter(e=>e.checkVisibility()).map(e=>({id:e.id,key:e.dataset.readingKey,text:e.textContent,top:e.scrollTop,left:e.scrollLeft,selection:!$('dialog[open]')&&selection&&!selection.isCollapsed&&selection.anchorNode===e.firstChild&&selection.focusNode===e.firstChild?[selection.anchorOffset,selection.focusOffset]:null}));
+ const panes=$$('.asset-reading-body,.ontology-graph[data-reading-key]').filter(e=>e.checkVisibility())
+  .map(e=>({id:e.id,key:e.dataset.readingKey,text:e.textContent,top:e.scrollTop,left:e.scrollLeft}));
+ return {panes,selection:captureLibrarySelection()};
+}
+function restoreLibrarySelection(saved){
+ if(!saved||$('dialog[open]'))return;
+ const selection=document.getSelection(),card=document.getElementById(saved.id);
+ if(!selection?.isCollapsed||card?.querySelector('.asset-reading-body')?.dataset.readingKey!==saved.key)return;
+ const labels=$$(libraryReadingLabels,card);
+ const resolve=({index,text})=>{
+  const el=labels[index],node=el?.firstChild;
+  return node?.nodeType===Node.TEXT_NODE&&node.data===text&&el.checkVisibility()?node:null;
+ };
+ const anchor=resolve(saved.anchor),focus=resolve(saved.focus);
+ if(!anchor||!focus)return;
+ const top=scrollY;
+ selection.setBaseAndExtent(anchor,saved.anchor.offset,focus,saved.focus.offset);
+ if(selection.toString()!==saved.text)selection.removeAllRanges();
+ window.scrollTo({top,behavior:'instant'});
 }
 function restoreLibraryReading(saved){
- for(const item of saved||[]){const element=document.getElementById(item.id);if(!element||!element.checkVisibility()||element.dataset.readingKey!==item.key||element.textContent!==item.text)continue;
-  const selection=document.getSelection();if(item.selection&&!$('dialog[open]')&&selection?.isCollapsed&&element.firstChild?.nodeType===Node.TEXT_NODE){const top=scrollY;selection.setBaseAndExtent(element.firstChild,item.selection[0],element.firstChild,item.selection[1]);window.scrollTo({top,behavior:'instant'});}element.scrollTop=item.top;element.scrollLeft=item.left;
+ restoreLibrarySelection(saved?.selection);
+ for(const item of saved?.panes||[]){
+  const element=document.getElementById(item.id);
+  if(!element||!element.checkVisibility()||element.dataset.readingKey!==item.key||element.textContent!==item.text)continue;
+  element.scrollTop=item.top;element.scrollLeft=item.left;
  }
 }
 function libraryOperationKey(ref,scope=libraryScope()){return JSON.stringify([scope.tenant,scope.principal,scope.workspace,ref]);}
 function libraryOperationContext(button){return {scope:libraryScope(),route:location.hash,routeVersion:state.routeVersion,tab:state.libraryTab,trigger:button?.id};}
 function libraryOperationCurrent(context){return libraryScopeCurrent(context.scope)&&state.view==='library'&&location.hash===context.route&&state.routeVersion===context.routeVersion&&state.libraryTab===context.tab;}
-function syncLibraryOperations(){for(const button of $$('[data-asset-op]')){const busy=libraryPendingOperations.has(libraryOperationKey(button.dataset.ref));button.disabled=busy;if(busy)button.setAttribute('aria-busy','true');else button.removeAttribute('aria-busy');}}
+// Publishing and activating an ontology change the active version of its siblings.
+function libraryMutationKey(button){return libraryOperationKey(button.dataset.ontologyId||button.dataset.ref);}
+function syncLibraryOperations(){for(const button of $$('[data-asset-op]')){const busy=libraryPendingOperations.has(libraryMutationKey(button));button.disabled=busy;if(busy)button.setAttribute('aria-busy','true');else button.removeAttribute('aria-busy');}}
 function focusLibraryOperation(feedback,context){
  if(state.libraryFeedback!==feedback||!libraryOperationCurrent(context)||$('dialog[open]'))return;const active=document.activeElement;if(active===document.body||active?.id===context.trigger||active?.id==='library-feedback')focusLibraryFeedback();
 }
-function applyLibraryReceipt(record){
+function applyLibraryReceipt(record,op){
  const data=state.library;if(!data)return;const field=record.kind==='PREFERENCE'?data.memory?.preferences:record.kind==='MEMORY'?data.memory?.notes:record.kind==='EXPERIENCE'?data.experience:record.kind==='CAPABILITY'?data.capability_methods:record.kind==='ONTOLOGY'?data.ontologies:data.knowledge;
  const index=field?.findIndex(a=>a.ref===record.ref)??-1;if(index>=0)field[index]={...field[index],...record};
+ if(record.kind!=='ONTOLOGY')return;
+ // Transition receipts omit the directory's computed fields. Never leave a
+ // withdrawn or superseded card active if the following directory GET fails.
+ if(op==='withdraw'&&index>=0)field[index].usable=false;
+ if(op!=='publish'&&op!=='activate')return;
+ for(const item of field||[]){
+  if(item.id!==record.id)continue;
+  item.active_ref=record.ref;
+  item.usable=item.ref===record.ref&&(op==='publish'||record.usable===true);
+  if(item.usable)Object.assign(item,{effective:true,sources_current:true,unavailable_reason:''});
+  else if(item.ref!==record.ref&&item.status==='PUBLISHED'&&item.effective&&item.sources_current)item.unavailable_reason='此版本未生效。可明确启用此版本。';
+ }
 }
 async function refreshLibraryOperation(feedback,context){
  if(!libraryScopeCurrent(context.scope))return;
@@ -44,7 +96,11 @@ function ensureAssetEditorLayout(){
  const form=$('#asset-form'),dialog=$('#asset-dialog'),head=$('.dialog-head',form),body=$('.dialog-body',form),title=$('#asset-title'),heading=document.createElement('div');title.before(heading);heading.append(title);heading.insertAdjacentHTML('beforeend','<span id="asset-editor-status" class="pill" role="status"></span><p id="asset-editor-name" hidden></p>');
  const layout=document.createElement('div');layout.id='asset-editor-layout';
  const content=document.createElement('section'),settings=document.createElement('section');content.id='asset-editor-content';settings.id='asset-editor-settings';
- const contentLabel=$('#asset-content').closest('label'),help=$('#asset-content-help');content.append(contentLabel,help);
+ const source=$('#asset-content'),headingRow=document.createElement('div');
+ headingRow.className='asset-content-heading';
+ headingRow.append(source.closest('label'));
+ headingRow.insertAdjacentHTML('beforeend','<button type="button" id="asset-content-import" class="text-button" data-import-text="asset-content" aria-haspopup="dialog">导入文本</button>');
+ content.append(headingRow,source,$('#asset-content-help'));
  for(const child of [...body.children])if(!['asset-save-recovery','asset-error'].includes(child.id))settings.append(child);
  layout.append(content,settings);body.prepend(layout);layout.insertAdjacentHTML('beforebegin','<p id="asset-draft-alert" role="alert" hidden></p>');
  body.insertAdjacentHTML('beforebegin','<nav id="asset-editor-panes" role="tablist" aria-label="资料编辑区域"><button id="asset-pane-content" type="button" class="button secondary" role="tab" data-asset-pane="content" aria-controls="asset-editor-content">正文</button><button id="asset-pane-settings" type="button" class="button secondary" role="tab" data-asset-pane="settings" aria-controls="asset-editor-settings">标题与设置</button></nav>');
@@ -59,6 +115,7 @@ function updateAssetEditorLayout(){
  if(!$('#asset-editor-panes'))return;
  const dialog=$('#asset-dialog'),u=assetDialogState,active=document.activeElement,compact=Math.min(innerWidth-32,1200)<66*(parseFloat(getComputedStyle(document.documentElement).fontSize)||16),source=$('#asset-content'),wasVisible=source.checkVisibility(),reading=wasVisible?[source.selectionStart,source.selectionEnd,source.selectionDirection,source.scrollTop,source.scrollLeft]:null;
  if(compact&&dialog.dataset.compact==='false'){if(active?.closest('#asset-editor-settings'))u.pane='settings';else if(active?.closest('#asset-editor-content'))u.pane='content';}
+ $('#asset-compare').hidden=!u.base;$('#asset-compare').disabled=!!(u.saving||u.reviewing);
  dialog.dataset.compact=String(compact);$('#asset-editor-panes').hidden=!compact;
  const title=$('#asset-name').value,name=$('#asset-editor-name');name.hidden=!title;if(name.textContent!==title){name.textContent=title;name.title=title;}
  for(const name of ['content','settings']){const panel=$('#asset-editor-'+name),tab=$('#asset-pane-'+name),selected=name===(u.pane||'content');panel.hidden=compact&&!selected;tab.setAttribute('aria-selected',String(selected));tab.tabIndex=selected?0:-1;if(compact){panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby',tab.id);}else{panel.removeAttribute('role');panel.removeAttribute('aria-labelledby');}}
@@ -84,16 +141,19 @@ const libraryModules={knowledge:'为 Agent 提供经过审核的事实与依据�
 function libraryMemoryState(){const query=state.libraryQuery||'';if(!state.libraryMemory||!libraryScopeCurrent(state.libraryMemory.scope)||state.libraryMemory.query!==query)state.libraryMemory={scope:libraryScope(),query,cursor:null,stack:[]};return state.libraryMemory;}
 function currentLibraryRead(){const read=state.libraryRead;return read&&libraryScopeCurrent(read.scope)&&read.query===(state.libraryQuery||'')&&read.memory===state.libraryMemory&&read.memoryCursor===state.libraryMemory?.cursor?read:null;}
 function libraryPreviousResult(){const result=state.libraryResult;return result&&state.library&&libraryScopeCurrent(result.scope)?result:null;}
-async function loadLibrary({reusePending=false,interactive=false}={}){
- const active=currentLibraryRead();if(reusePending&&active?.pending&&active.promise)return active.promise;
- const request=state.libraryRequest=(state.libraryRequest||0)+1,scope=libraryScope(),query=state.libraryQuery||'',memory=libraryMemoryState(),read={request,scope,query,memory,memoryCursor:memory.cursor,interactive,pending:true,error:''};
+async function loadLibrary({reusePending=false,interactive=false,background=false,signal}={}){
+ const active=currentLibraryRead();if(reusePending&&active?.pending&&active.route===state.routeVersion&&active.promise)return active.promise;
+ // A timer must not replace a failed search or its previous-result recovery.
+ const retrying=active?.interactive&&active.error&&active.route===state.routeVersion;
+ if(background&&retrying)return false;
+ const request=state.libraryRequest=(state.libraryRequest||0)+1,scope=libraryScope(),query=state.libraryQuery||'',memory=libraryMemoryState(),read={request,scope,query,memory,memoryCursor:memory.cursor,interactive:interactive||Boolean(retrying),route:state.routeVersion,pending:true,error:''};
  if(state.libraryResult&&!libraryScopeCurrent(state.libraryResult.scope)){state.library=null;state.libraryResult=null;}
  state.libraryRead=read;
  if(typeof saveLibraryNavigation==='function')saveLibraryNavigation();
  const current=()=>request===state.libraryRequest&&currentLibraryRead()===read;
  const promise=(async()=>{
-  try{const data=await api('/api/knowledge-hub?memory_page=1&query='+encodeURIComponent(query)+(memory.cursor?'&memory_cursor='+encodeURIComponent(memory.cursor):''),undefined,15000,true,{workspace:scope.workspace,payload:undefined});if(!current())return false;memory.cursor=data.memory?.episode_page?.cursor??memory.cursor;read.memoryCursor=memory.cursor;state.library=data;state.libraryResult={scope,query,memory:{...memory,stack:[...memory.stack]}};return true;}
-  catch(error){if(!current())return false;read.error=error.message;throw error;}
+  try{const data=await api('/api/knowledge-hub?memory_page=1&query='+encodeURIComponent(query)+(memory.cursor?'&memory_cursor='+encodeURIComponent(memory.cursor):''),undefined,15000,true,{workspace:scope.workspace,payload:undefined,signal});if(!current()||signal?.aborted)return false;memory.cursor=data.memory?.episode_page?.cursor??memory.cursor;read.memoryCursor=memory.cursor;state.library=data;state.libraryResult={scope,query,memory:{...memory,stack:[...memory.stack]}};return true;}
+  catch(error){if(!current()||signal?.aborted)return false;read.error=error.name==='TimeoutError'?'读取超时，请重新读取。':error instanceof TypeError&&/fetch|network/i.test(error.message)?'连接中断，请检查本地服务后重试。':error.message;throw error;}
   finally{if(current())read.pending=false;}
  })();read.promise=promise;return promise;
 }
@@ -133,7 +193,7 @@ async function requestLibraryMemoryPage(direction){
 function librarySearchResults(d,tab){
  const read=currentLibraryRead(),query=read?.query||'',previous=libraryPreviousResult();
  const cached=previous&&previous.query===read?.query&&previous.memory?.cursor===read?.memoryCursor;
- if((read?.pending&&(read.interactive||!cached))||read?.error)return `<section class="panel library-search-state" role="status"><h2>${read.pending?(query?'正在搜索':'正在读取资料'):(query?'搜索未完成':'资料读取失败')}</h2><p>${query?'本次关键词：'+esc(query):'当前范围：当前空间的全部资料。'}</p><p>${read.pending?'结果准备好后会显示在这里。':esc(read.error)}</p><p id="library-query-hint" class="field-help">${librarySearchInputHint()}</p><div class="library-search-actions">${read.error?'<button type="button" class="button primary" data-library-search-retry>重试本次读取</button>':''}${read.error&&state.libraryMemory?.cursor?'<button type="button" class="button secondary" data-library-memory-page="latest">从最新记录开始</button>':''}${previous?'<button type="button" class="button secondary" data-library-search-restore>返回上次结果</button>':''}</div></section>`;
+ if((read?.pending&&(read.interactive||!cached))||read?.error)return `<section class="panel library-search-state" role="status"><h2>${read.pending?(query?'正在搜索':'正在读取资料'):(query?'搜索未完成':'资料读取失败')}</h2><p>${query?'本次关键词：'+esc(query):'当前范围：当前空间的全部资料。'}</p><p>${read.pending?'结果准备好后会显示在这里。':esc(read.error)}</p><p id="library-query-hint" class="field-help">${librarySearchInputHint()}</p><div class="library-search-actions">${read.error?'<button type="button" class="button primary" id="library-search-retry" data-library-search-retry>重试本次读取</button>':''}${read.error&&state.libraryMemory?.cursor?'<button type="button" class="button secondary" data-library-memory-page="latest">从最新记录开始</button>':''}${previous?'<button type="button" class="button secondary" id="library-search-restore" data-library-search-restore>返回上次结果</button>':''}</div></section>`;
  const applied=previous?.query??state.libraryQuery??'';
  const status=assetStatuses[state.libraryStatus],scope=status&&(tab==='memory'?'状态仅筛选工作记忆与私有偏好；情节记忆仍按关键词查找。':tab==='capabilities'?'状态仅筛选能力方法；能力契约与领域内置方法仍按关键词查找。':'');
  const summary=applied?'当前结果对应关键词“'+esc(applied)+'”'+(status?' · 状态：'+esc(status):''):status?'当前显示'+esc(status)+'资料':'当前显示全部资料';
@@ -145,7 +205,7 @@ function libraryPrimaryAction(tab){
  if(tab==='memory')return `<details class="resource-create-menu"><summary class="button primary">添加记忆</summary><div><button type="button" class="button secondary" data-new-memory>工作记忆</button><button type="button" class="button secondary" data-new-preference>私有偏好</button></div></details>`;
  if(tab==='experience')return '<a class="button primary" href="#/runs">从运行复盘创建</a>';
  if(tab==='capabilities')return `<button class="button primary" data-new-capability>${icon('plus')}添加能力方法</button>`;
- if(tab==='ontology')return `<button class="button primary" data-new-ontology>${icon('plus')}生成本体</button>`;
+ if(tab==='ontology')return `<button class="button primary" id="library-new-ontology" data-new-ontology>${icon('plus')}生成本体</button>`;
  return `<button class="button primary" data-action="new-asset">${icon('plus')}新增知识</button>`;
 }
 function libraryPage(){
@@ -168,21 +228,24 @@ function libraryEpisodeSection(d){
 }
 function hubContent(d,tab){
  if(tab==='ontology')return ontologyLibraryPage(d);
+ const multiple=new Set(libraryAssets().filter(a=>assetVersionNumber(a)>1).map(a=>a.id));
+ const renderRow=a=>assetRow(a,multiple.has(a.id));
  const filter=items=>items.filter(a=>!state.libraryStatus||a.status===state.libraryStatus),noMatch=state.libraryQuery||state.libraryStatus;
- if(tab==='knowledge')return `<section class="panel"><div class="panel-heading"><h2>知识资料 <span class="section-count">${filter(d.knowledge).length}</span></h2><small>编辑生成新版本，保留已发布内容</small></div>${filter(d.knowledge).map(assetRow).join('')||resourceEmpty(noMatch?'没有匹配的知识':'还没有知识资料',noMatch?'试试其他关键词，或清除筛选查看全部资料。':'添加业务规范、操作说明或参考资料，审核发布后即可供 Agent 检索。',noMatch?libraryClearFilterButton('knowledge'):'<button class="button primary" data-action="new-asset">新增第一份资料</button>')}</section>`;
- if(tab==='memory')return `<section class="panel"><div class="panel-heading"><h2>工作记忆 <span class="section-count">${filter(d.memory.notes||[]).length}</span></h2><button class="button secondary" data-new-memory>添加记忆</button></div><p class="field-help">复盘沉淀的工作记忆仅本人可见，经审核发布后可供后续任务参考。</p>${filter(d.memory.notes||[]).map(assetRow).join('')||resourceEmpty(noMatch?'没有匹配的工作记忆':'还没有工作记忆',noMatch?'调整关键词或清除筛选，查看当前空间的工作记忆。':'可从运行记录发起复盘，或手动添加。',noMatch?libraryClearFilterButton('memory'):'<a class="button secondary" href="#/runs">前往运行记录</a>')}</section><section class="panel"><div class="panel-heading"><div><h2>私有偏好 <span class="section-count">${filter(d.memory.preferences).length}</span></h2><p class="field-help">仅 ${esc(d.identity.principal)} 可见，例如语言、报告风格和标题前缀。</p></div><button class="button secondary" data-new-preference>${icon('plus')}添加偏好</button></div>${filter(d.memory.preferences).map(assetRow).join('')||resourceEmpty(noMatch?'没有匹配的偏好':'让 Agent 了解你的偏好',noMatch?'调整关键词或状态筛选后重试。':'保存常用语言和输出习惯，后续任务会在适用范围内参考。',noMatch?libraryClearFilterButton('preferences'):'<button class="button secondary" data-new-preference>添加第一个偏好</button>')}</section>${libraryEpisodeSection(d)}`;
- if(tab==='experience')return `<section class="panel"><div class="panel-heading"><h2>经验与评测 <span class="section-count">${filter(d.experience).length}</span></h2></div><p class="hub-note">任务结果生成经验候选，通过隔离回放与反例评测，再审核发布。Agent 只会使用已发布经验。</p>${filter(d.experience).map(assetRow).join('')||resourceEmpty(noMatch?'没有匹配的经验':'等待第一条经验',noMatch?'调整关键词或清除筛选，查看已有经验。':'任务结束后生成候选。你可以先评测，再决定是否发布供后续任务使用。',noMatch?libraryClearFilterButton('experience'):'<a class="button secondary" href="#/workbench">前往任务工作台</a>')}</section>`;
- return `<section class="panel"><div class="panel-heading"><h2>能力方法 <span class="section-count">${filter(d.capability_methods||[]).length}</span></h2><button class="button secondary" data-new-capability>添加能力方法</button></div><p class="field-help">复盘产生的方法需审阅发布。它们是操作指导，不会注册工具或扩大权限；已发布方法可导出为标准 Skill，再到 Skills 管理中导入。</p>${filter(d.capability_methods||[]).map(assetRow).join('')||resourceEmpty(noMatch?'没有匹配的能力方法':'还没有能力方法',noMatch?'调整关键词或清除筛选，查看当前空间的能力方法。':'从运行复盘提取输入、步骤、输出与验收方式。',noMatch?libraryClearFilterButton('methods'):'<a class="button secondary" href="#/runs">前往运行记录</a>')}</section><section class="panel"><div class="panel-heading"><h2>能力契约 <span class="section-count">${d.capabilities.length}</span></h2><a class="button secondary" href="#/agents">配置 Agent</a></div><p class="hub-note">能力来自受信目录，经统一网关执行。每个动作都有输入范围、幂等策略和验收要求。</p>${d.capabilities.map(c=>`<article class="library-asset"><div class="mini-heading"><h3 class="mono">${esc(c.ref)}</h3><span class="pill ${c.effect==='READ'?'good':'warn'}">${c.effect==='READ'?'读取':c.effect==='WRITE'?'写入':esc(c.effect)} · ${esc(c.phase)}</span></div><dl class="asset-meta"><div><dt>执行适配器</dt><dd class="mono">${esc(c.adapter_ref)}</dd></div><div><dt>幂等策略</dt><dd>${esc(c.idempotency)}</dd></div></dl><p class="field-help">已绑定 Agent：${c.agents.map(a=>esc(a.name)+' v'+a.revision).join('、')||'尚未绑定'}</p><details class="technical-details" data-key="cap-${esc(c.ref)}"><summary>查看输入、核对与验收契约</summary><pre>${json(c)}</pre></details></article>`).join('')||resourceEmpty('没有匹配的能力','尝试其他关键词查看受信能力目录。',libraryClearFilterButton('contracts'))}</section><section class="panel registry-skill"><div class="panel-heading"><div><h2>领域内置方法</h2><p class="field-help">随领域提供的执行方法；可复用标准包在 Skills 中独立管理。</p></div><a class="button secondary" href="#/skills">管理 Skills</a></div>${d.skills.map(s=>`<details class="evidence-card" data-key="library-skill-${esc(s.ref)}"><summary>${esc(s.ref)}</summary><pre>${json(s)}</pre></details>`).join('')||resourceEmpty('尚无匹配方法','调整搜索条件查看领域方法。')}</section>`;
+ if(tab==='knowledge')return `<section class="panel"><div class="panel-heading"><h2>知识资料 <span class="section-count">${filter(d.knowledge).length}</span></h2><small>编辑生成新版本，保留已发布内容</small></div>${filter(d.knowledge).map(renderRow).join('')||resourceEmpty(noMatch?'没有匹配的知识':'还没有知识资料',noMatch?'试试其他关键词，或清除筛选查看全部资料。':'添加业务规范、操作说明或参考资料，审核发布后即可供 Agent 检索。',noMatch?libraryClearFilterButton('knowledge'):'<button class="button primary" data-action="new-asset">新增第一份资料</button>')}</section>`;
+ if(tab==='memory')return `<section class="panel"><div class="panel-heading"><h2>工作记忆 <span class="section-count">${filter(d.memory.notes||[]).length}</span></h2><button class="button secondary" data-new-memory>添加记忆</button></div><p class="field-help">复盘沉淀的工作记忆仅本人可见，经审核发布后可供后续任务参考。</p>${filter(d.memory.notes||[]).map(renderRow).join('')||resourceEmpty(noMatch?'没有匹配的工作记忆':'还没有工作记忆',noMatch?'调整关键词或清除筛选，查看当前空间的工作记忆。':'可从运行记录发起复盘，或手动添加。',noMatch?libraryClearFilterButton('memory'):'<a class="button secondary" href="#/runs">前往运行记录</a>')}</section><section class="panel"><div class="panel-heading"><div><h2>私有偏好 <span class="section-count">${filter(d.memory.preferences).length}</span></h2><p class="field-help">仅 ${esc(d.identity.principal)} 可见，例如语言、报告风格和标题前缀。</p></div><button class="button secondary" data-new-preference>${icon('plus')}添加偏好</button></div>${filter(d.memory.preferences).map(assetRow).join('')||resourceEmpty(noMatch?'没有匹配的偏好':'让 Agent 了解你的偏好',noMatch?'调整关键词或状态筛选后重试。':'保存常用语言和输出习惯，后续任务会在适用范围内参考。',noMatch?libraryClearFilterButton('preferences'):'<button class="button secondary" data-new-preference>添加第一个偏好</button>')}</section>${libraryEpisodeSection(d)}`;
+ if(tab==='experience')return `<section class="panel"><div class="panel-heading"><h2>经验与评测 <span class="section-count">${filter(d.experience).length}</span></h2></div><p class="hub-note">任务结果生成经验候选，通过隔离回放与反例评测，再审核发布。Agent 只会使用已发布经验。</p>${filter(d.experience).map(renderRow).join('')||resourceEmpty(noMatch?'没有匹配的经验':'等待第一条经验',noMatch?'调整关键词或清除筛选，查看已有经验。':'任务结束后生成候选。你可以先评测，再决定是否发布供后续任务使用。',noMatch?libraryClearFilterButton('experience'):'<a class="button secondary" href="#/workbench">前往任务工作台</a>')}</section>`;
+ return `<section class="panel"><div class="panel-heading"><h2>能力方法 <span class="section-count">${filter(d.capability_methods||[]).length}</span></h2><button class="button secondary" data-new-capability>添加能力方法</button></div><p class="field-help">复盘产生的方法需审阅发布。它们是操作指导，不会注册工具或扩大权限；已发布方法可导出为标准 Skill，再到 Skills 管理中导入。</p>${filter(d.capability_methods||[]).map(renderRow).join('')||resourceEmpty(noMatch?'没有匹配的能力方法':'还没有能力方法',noMatch?'调整关键词或清除筛选，查看当前空间的能力方法。':'从运行复盘提取输入、步骤、输出与验收方式。',noMatch?libraryClearFilterButton('methods'):'<a class="button secondary" href="#/runs">前往运行记录</a>')}</section><section class="panel"><div class="panel-heading"><h2>能力契约 <span class="section-count">${d.capabilities.length}</span></h2><a class="button secondary" href="#/agents">配置 Agent</a></div><p class="hub-note">能力来自受信目录，经统一网关执行。每个动作都有输入范围、幂等策略和验收要求。</p>${d.capabilities.map(c=>`<article class="library-asset"><div class="mini-heading"><h3 class="mono">${esc(c.ref)}</h3><span class="pill ${c.effect==='READ'?'good':'warn'}">${c.effect==='READ'?'读取':c.effect==='WRITE'?'写入':esc(c.effect)} · ${esc(c.phase)}</span></div><dl class="asset-meta"><div><dt>执行适配器</dt><dd class="mono">${esc(c.adapter_ref)}</dd></div><div><dt>幂等策略</dt><dd>${esc(c.idempotency)}</dd></div></dl><p class="field-help">已绑定 Agent：${c.agents.map(a=>esc(a.name)+' v'+a.revision).join('、')||'尚未绑定'}</p><details class="technical-details" data-key="cap-${esc(c.ref)}"><summary>查看输入、核对与验收契约</summary><pre>${json(c)}</pre></details></article>`).join('')||resourceEmpty('没有匹配的能力','尝试其他关键词查看受信能力目录。',libraryClearFilterButton('contracts'))}</section><section class="panel registry-skill"><div class="panel-heading"><div><h2>领域内置方法</h2><p class="field-help">随领域提供的执行方法；可复用标准包在 Skills 中独立管理。</p></div><a class="button secondary" href="#/skills">管理 Skills</a></div>${d.skills.map(s=>`<details class="evidence-card" data-key="library-skill-${esc(s.ref)}"><summary>${esc(s.ref)}</summary><pre>${json(s)}</pre></details>`).join('')||resourceEmpty('尚无匹配方法','调整搜索条件查看领域方法。')}</section>`;
 }
 function assetLifecycle(a){
  if(a.status==='WITHDRAWN')return '<p class="asset-lifecycle withdrawn">已撤回 · 历史版本和审计继续保留</p>';
  const exp=a.kind==='EXPERIENCE',steps=exp?[['CANDIDATE','候选'],['EVALUATED','已评测'],['PUBLISHED','已发布']]:[['DRAFT','草稿'],['REVIEW','待审核'],['PUBLISHED','已发布']],index=Math.max(0,steps.findIndex(([status])=>status===a.status));
  return `<ol class="asset-lifecycle" aria-label="资源生命周期">${steps.map(([status,label],i)=>`<li class="${i<index?'done':i===index?'current':''}">${i<index?icon('check'):'<span class="lifecycle-dot"></span>'}${label}</li>`).join('')}</ol>`;
 }
-function assetRow(a){
+function assetRow(a,canCompare=false){
  const exp=a.kind==='EXPERIENCE',evaluation=a.latest_evaluation,content=String(exp?a.content.lesson:a.kind==='PREFERENCE'?JSON.stringify(a.content,null,2):a.content.text||''),preview=content.replace(/\s+/g,' ').trim(),primary=[],secondary=[],pending=libraryPendingOperations.has(libraryOperationKey(a.ref))?' disabled aria-busy="true"':'';
  if(a.provenance?.run_id)secondary.push(`<a class="button secondary" href="#/runs/${esc(a.provenance.run_id)}">查看原始运行</a>`);
- if(a.kind==='CAPABILITY'&&a.status==='PUBLISHED')secondary.push(`<a class="button secondary" href="/api/capability-methods/${encodeURIComponent(a.ref)}/skill?workspace_id=${encodeURIComponent(state.workspaceId)}" download>导出标准 Skill</a>`,'<a class="button secondary" href="#/skills">管理 Skills</a>');
+ if(a.kind==='CAPABILITY'&&a.status==='PUBLISHED')secondary.push(`<a class="button secondary" href="/api/capability-methods/${encodeURIComponent(a.ref)}/skill?${downloadScope()}" download>导出标准 Skill</a>`,'<a class="button secondary" href="#/skills">管理 Skills</a>');
+ if(!exp&&canCompare)primary.push(`<button class="button secondary" type="button" id="${assetControlId(a.ref,'compare')}" data-asset-compare="${esc(a.ref)}" aria-label="对比 ${esc(a.title)} v${assetVersionNumber(a)} 与其他版本">版本对比</button>`);
  if(!exp)secondary.push(`<button class="button secondary" id="${assetControlId(a.ref,'history')}" data-asset-history="${esc(a.ref)}" aria-label="查看 ${esc(a.title)} 的版本与审计">版本与审计</button>`);
  if(!exp&&a.owner===state.library.identity.principal)secondary.push(`<button class="button secondary" id="${assetControlId(a.ref,'edit')}" data-revise-asset="${esc(a.ref)}" aria-label="将 ${esc(a.title)} 编辑为新版本">编辑新版本</button>`);
  if(a.status==='DRAFT')primary.push(`<button class="button primary" id="${assetControlId(a.ref,'review')}" data-asset-op="review"${pending} data-ref="${esc(a.ref)}">提交审核</button>`);
@@ -190,7 +253,7 @@ function assetRow(a){
  if(exp&&['CANDIDATE','EVALUATED'].includes(a.status)&&!(a.status==='EVALUATED'&&evaluation?.passed))primary.push(`<button class="button primary" id="${assetControlId(a.ref,'evaluate')}" data-asset-op="evaluate"${pending} data-ref="${esc(a.ref)}">离线评测</button>`);
  if(exp&&evaluation)secondary.push(`<button class="button secondary" id="${assetControlId(a.ref,'evaluation')}" data-experience-evaluation="${esc(a.ref)}">查看评测记录</button>`);
  if(exp&&a.status==='EVALUATED'&&evaluation?.passed)primary.push(`<button class="button primary" id="${assetControlId(a.ref,'publish-experience')}" data-asset-op="publish-experience"${pending} data-ref="${esc(a.ref)}" data-evaluation="${esc(evaluation.id)}">审核并发布</button>`);
- if(a.status==='PUBLISHED')secondary.push('<a class="button secondary" href="#/agents">查看使用位置</a>');
+ if(['PUBLISHED','WITHDRAWN'].includes(a.status))secondary.push(`<button type="button" class="button secondary" id="${assetControlId(a.ref,'usage')}" data-asset-usage="${esc(a.ref)}" aria-haspopup="dialog" aria-label="查看使用位置 · ${esc(a.title)} v${assetVersionNumber(a)}">查看使用位置</button>`);
  if(['PUBLISHED','REVIEW','EVALUATED','CANDIDATE'].includes(a.status))secondary.push(`<button class="text-button danger-text" id="${assetControlId(a.ref,'withdraw')}" data-asset-op="withdraw"${pending} data-ref="${esc(a.ref)}" aria-label="撤回 ${esc(a.title)}">撤回</button>`);
  return `<article id="library-asset-${esc(a.ref)}" tabindex="-1" aria-labelledby="${assetControlId(a.ref,'title')}" class="library-asset asset-version-card ${state.libraryFeedback?.ref===a.ref?'resource-highlight':''}">
   <div class="mini-heading"><div><h3 id="${assetControlId(a.ref,'title')}">${esc(a.title)}</h3><div class="asset-subtitle"><span>${a.visibility==='PRIVATE'?'仅本人':'空间共享'}</span><span>${esc(assetVersionLabel(a))}</span><span>有效至 ${time(a.effective_until,true)}</span>${evaluation?`<span class="${evaluation.passed?'good-text':'warn-text'}">最近评测${evaluation.passed?'通过':'未通过'}</span>`:''}</div></div><span class="pill ${a.status==='PUBLISHED'?'good':a.status==='REVIEW'||a.status==='CANDIDATE'?'warn':''}">${esc(assetStatuses[a.status]||a.status)}</span></div>
@@ -203,35 +266,40 @@ function assetRow(a){
  </article>`;
 }
 async function mutateLibraryAsset(button){
- const context=libraryOperationContext(button),scope=context.scope,op=button.dataset.assetOp,ref=button.dataset.ref,key=libraryOperationKey(ref,scope);
+ const context=libraryOperationContext(button),scope=context.scope,op=button.dataset.assetOp,ref=button.dataset.ref,key=libraryMutationKey(button);
  if(libraryPendingOperations.has(key)){toast('这份资料正在更新，请稍候。');return;}libraryPendingOperations.add(key);const asset=libraryAssets().find(a=>a.ref===ref);let feedback=null;syncLibraryOperations();
  try{
   let packet;const write=(path,data,timeout=15000)=>api(path,data,timeout,true,{workspace:scope.workspace,payload:JSON.stringify(data)});
   if(op==='evaluate')packet=await write('/api/experiences/'+encodeURIComponent(ref)+'/evaluate',{},120000);
   else if(op==='publish-experience')packet=await write('/api/experiences/'+encodeURIComponent(ref)+'/publish',{evaluation_id:button.dataset.evaluation});
+  else if(op==='activate'){
+   if(asset?.kind!=='ONTOLOGY'||asset.active_ref===ref)throw Error('请刷新本体列表，核对当前生效的版本。');
+   packet=await write('/api/ontologies/'+encodeURIComponent(ref)+'/activate',{expected_active_ref:asset.active_ref});
+  }
   else packet=await write('/api/knowledge/assets/'+encodeURIComponent(ref)+'/'+op,{});
   if(!libraryScopeCurrent(scope))return;
   const accepted=op==='evaluate'&&asset&&packet?.ref===ref?{...asset,status:'EVALUATED',latest_evaluation:packet}:packet?.ref===ref?packet:null;
-  if(!accepted)throw Error('返回的资料版本与本次操作不符，请重新读取目录核对。');applyLibraryReceipt(accepted);
+  if(!accepted||op==='activate'&&accepted.active_ref!==ref)throw Error('返回的资料版本与本次操作不符，请重新读取目录核对。');applyLibraryReceipt(accepted,op);
   feedback=state.libraryFeedback={workspace:scope.workspace,scope,ref,title:accepted.title,version:assetVersionNumber(accepted),kind:accepted.kind,status:accepted.status,operation:op,refreshError:''};state.fingerprint='';
   if(state.view==='library')render();await refreshLibraryOperation(feedback,context);
  }catch(error){if(libraryScopeCurrent(scope))toast(error.message);}
  finally{libraryPendingOperations.delete(key);if(libraryScopeCurrent(scope)){syncLibraryOperations();if(feedback)focusLibraryOperation(feedback,context);}}
 }
 function contextSources(d){const manifests=d.context_manifests||[];return `<div class="mini-heading"><h3>上下文来源</h3><small>${manifests.length} 份来源清单</small></div>${manifests.map(m=>`<details class="evidence-card" data-key="${esc(m.id)}"><summary>${esc(m.phase)} · ${m.selected.length} 项资料</summary><p class="field-help mono">${esc(m.id)}</p><pre>${json(m)}</pre></details>`).join('')||'<p class="muted">此任务保留历史上下文，未生成新的来源清单。</p>'}`;}
-function configureAssetContent(kind){const preference=kind==='PREFERENCE',privateOnly=['PREFERENCE','MEMORY'].includes(kind);if(!$('#asset-form').dataset.ref){const titles={KNOWLEDGE:'新增知识资料',PREFERENCE:'添加私有偏好',MEMORY:'添加工作记忆',CAPABILITY:'添加能力方法'};$('#asset-title').textContent=titles[kind]||'新增资料';}$('#asset-content').closest('label').firstChild.textContent=preference?'偏好 JSON':'正文';$('#asset-content').dataset.format=preference?'json':'text';$('#asset-content').placeholder=preference?'{"language":"zh","report_style":"concise"}':'填写业务事实、规范或参考内容…';$('#asset-content').setAttribute('aria-label',preference?'偏好 JSON':'知识正文');$('#asset-content-help').textContent=preference?'填写 JSON 对象，例如 {"language":"zh","report_style":"concise"}。偏好仅对当前用户可见。':'使用清晰的文本描述事实与规范。保存为草稿后，需审核发布才会供任务检索。';$('#asset-visibility').value=privateOnly?'PRIVATE':'PROJECT';$('#asset-visibility').disabled=privateOnly;}
-function openAsset(ref=null,kind='KNOWLEDGE',options={}){if(assetDialogState.saving||assetDialogState.reviewing||$('#asset-dialog').open&&assetHasUnsavedChanges()){toast('请先处理或关闭当前资料编辑。');return;}if(!options.restoreDraft&&typeof assetDraftBlocksOpen==='function'&&assetDraftBlocksOpen())return;ensureAssetEditorLayout();assetDialogState.entry=captureAssetEntry();const d=state.library,a=ref?[...d.knowledge,...d.memory.preferences,...(d.memory.notes||[]),...(d.capability_methods||[])].find(x=>x.ref===ref):null,form=$('#asset-form');if(ref&&!a){toast('原资料不在当前列表中，请刷新后重新打开；未创建新资料。');return;}Object.assign(assetDialogState,{session:assetDialogState.session+1,workspace:state.workspaceId,tenant:state.meta?.tenant,principal:state.meta?.principal,base:a?structuredClone(a):null,saveAttempt:null,recovery:null,reviewing:false});form.reset();form.dataset.ref=ref||'';$('#asset-kind').value=a?.kind||kind;$('#asset-kind').disabled=!!a;$('#asset-title').textContent=a?'编辑为新版本':kind==='PREFERENCE'?'添加私有偏好':kind==='MEMORY'?'添加工作记忆':kind==='CAPABILITY'?'添加能力方法':'新增知识资料';$('#asset-name').value=a?.title||'';$('#asset-content').value=a?(a.kind==='PREFERENCE'?JSON.stringify(a.content,null,2):a.content.text):'';$('#asset-source').value=a?.source_uri||'local:curated';$('#asset-source-version').value=a?.source_version||'1';configureAssetContent(a?.kind||kind);$('#asset-visibility').value=a?.visibility||(['PREFERENCE','MEMORY'].includes(kind)?'PRIVATE':'PROJECT');const dt=t=>new Date(t*1000-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16);$('#asset-start').value=dt(a?.effective_at||Date.now()/1000);$('#asset-end').value=dt(a?.effective_until||Date.now()/1000+365*86400);$('#asset-error').hidden=true;if(typeof renderAssetSaveRecovery==='function')renderAssetSaveRecovery();$('#asset-advanced').open=false;$('#asset-advanced summary small').textContent=a?'检查当前来源与有效期':'使用默认值，可按需调整';assetDialogState.initial=assetFormSnapshot();assetDialogState.saving=false;assetDialogState.focus=null;assetDialogState.recoveryFocus=null;$('#asset-save').disabled=false;$('#asset-save').textContent='保存草稿';form.removeAttribute('aria-busy');assetDialogState.reading=null;assetDialogState.pane=a?'content':'settings';$('#asset-editor-content').scrollTop=0;$('#asset-editor-settings').scrollTop=0;$('.dialog-body',form).scrollTop=0;$('#asset-dialog').showModal();updateAssetEditorLayout();if(typeof initializeAssetDraftEditing==='function')initializeAssetDraftEditing();$('#asset-keep-draft').disabled=false;(a?$('#asset-content'):$('#asset-name')).focus({preventScroll:true});}
+function configureAssetContent(kind){const preference=kind==='PREFERENCE',privateOnly=['PREFERENCE','MEMORY'].includes(kind);if(!$('#asset-form').dataset.ref){const titles={KNOWLEDGE:'新增知识资料',PREFERENCE:'添加私有偏好',MEMORY:'添加工作记忆',CAPABILITY:'添加能力方法'};$('#asset-title').textContent=titles[kind]||'新增资料';}$('#asset-content-import').hidden=preference;$('#asset-content').labels[0].firstChild.textContent=preference?'偏好 JSON':'正文';$('#asset-content').dataset.format=preference?'json':'text';$('#asset-content').placeholder=preference?'{"language":"zh","report_style":"concise"}':'填写业务事实、规范或参考内容…';$('#asset-content').setAttribute('aria-label',preference?'偏好 JSON':'知识正文');$('#asset-content-help').textContent=preference?'填写 JSON 对象，例如 {"language":"zh","report_style":"concise"}。偏好仅对当前用户可见。':'使用清晰的文本描述事实与规范。保存为草稿后，需审核发布才会供任务检索。';$('#asset-visibility').value=privateOnly?'PRIVATE':'PROJECT';$('#asset-visibility').disabled=privateOnly;}
+function openAsset(ref=null,kind='KNOWLEDGE',options={}){if(assetDialogState.saving||assetDialogState.reviewing||$('#asset-dialog').open&&assetHasUnsavedChanges()){toast('请先处理或关闭当前资料编辑。');return;}if(!options.restoreDraft&&typeof assetDraftBlocksOpen==='function'&&assetDraftBlocksOpen())return;ensureAssetEditorLayout();assetDialogState.entry=captureAssetEntry();const d=state.library,a=ref?[...d.knowledge,...d.memory.preferences,...(d.memory.notes||[]),...(d.capability_methods||[])].find(x=>x.ref===ref):null,form=$('#asset-form');if(ref&&!a){toast('原资料不在当前列表中，请刷新后重新打开；未创建新资料。');return;}Object.assign(assetDialogState,{session:assetDialogState.session+1,workspace:state.workspaceId,tenant:state.meta?.tenant,principal:state.meta?.principal,base:a?structuredClone(a):null,saveAttempt:null,recovery:null,reviewing:false});form.reset();form.dataset.ref=ref||'';$('#asset-kind').value=a?.kind||kind;$('#asset-kind').disabled=!!a;$('#asset-title').textContent=a?'编辑为新版本':kind==='PREFERENCE'?'添加私有偏好':kind==='MEMORY'?'添加工作记忆':kind==='CAPABILITY'?'添加能力方法':'新增知识资料';$('#asset-name').value=a?.title||'';$('#asset-content').value=a?(a.kind==='PREFERENCE'?JSON.stringify(a.content,null,2):a.content.text):'';$('#asset-source').value=a?.source_uri||'local:curated';$('#asset-source-version').value=a?.source_version||'1';configureAssetContent(a?.kind||kind);$('#asset-visibility').value=a?.visibility||(['PREFERENCE','MEMORY'].includes(kind)?'PRIVATE':'PROJECT');$('#asset-start').value=assetLocalMinute(a?.effective_at??Date.now()/1000);$('#asset-end').value=assetLocalMinute(a?.effective_until??Date.now()/1000+365*86400);$('#asset-error').hidden=true;if(typeof renderAssetSaveRecovery==='function')renderAssetSaveRecovery();$('#asset-advanced').open=false;$('#asset-advanced summary small').textContent=a?'检查当前来源与有效期':'使用默认值，可按需调整';assetDialogState.initial=assetFormSnapshot();assetDialogState.saving=false;assetDialogState.focus=null;assetDialogState.recoveryFocus=null;$('#asset-save').disabled=false;$('#asset-save').textContent='保存草稿';form.removeAttribute('aria-busy');assetDialogState.reading=null;assetDialogState.pane=a?'content':'settings';$('#asset-editor-content').scrollTop=0;$('#asset-editor-settings').scrollTop=0;$('.dialog-body',form).scrollTop=0;$('#asset-dialog').showModal();updateAssetEditorLayout();if(typeof initializeAssetDraftEditing==='function')initializeAssetDraftEditing();$('#asset-keep-draft').disabled=false;(a?$('#asset-content'):$('#asset-name')).focus({preventScroll:true});}
 document.addEventListener('click',async e=>{
  const tab=e.target.closest('[data-hub-tab]');if(tab){state.libraryTab=tab.dataset.hubTab;state.libraryStatus='';state.fingerprint='';render();$('#hub-tab-'+state.libraryTab)?.focus({preventScroll:true});return;}
  if(e.target.closest('[data-action="new-asset"]')){openAsset();return;}if(e.target.closest('[data-new-preference]')){openAsset(null,'PREFERENCE');return;}if(e.target.closest('[data-new-memory]')){openAsset(null,'MEMORY');return;}if(e.target.closest('[data-new-capability]')){openAsset(null,'CAPABILITY');return;}
  const revise=e.target.closest('[data-revise-asset]');if(revise){openAsset(revise.dataset.reviseAsset);return;}
  const memoryPage=e.target.closest('[data-library-memory-page]');if(memoryPage){await requestLibraryMemoryPage(memoryPage.dataset.libraryMemoryPage);return;}
- if(e.target.closest('[data-library-search-retry]')){await requestLibrarySearch(state.libraryQuery||'',{replaceInput:false,preservePage:true});return;}
+ if(e.target.closest('[data-library-search-retry]')){await requestLibrarySearch(state.libraryQuery||'',{replaceInput:false,preservePage:true,focus:true});return;}
  if(e.target.closest('[data-library-search-restore]')){restoreLibrarySearch();return;}
  if(e.target.closest('[data-hub-clear]')){await clearLibraryFilters();return;}
  const locate=e.target.closest('[data-library-feedback-locate]');if(locate){await locateLibraryFeedback(locate);return;}
  if(e.target.closest('[data-library-feedback-refresh]')){await retryLibraryFeedback(e.target.closest('[data-library-feedback-refresh]'));return;}
  if(e.target.closest('[data-library-feedback-close]')){const ref=state.libraryFeedback?.ref;state.libraryFeedback=null;render();const target=document.getElementById('library-asset-'+ref)||$('#hub-query');target?.focus({preventScroll:true});target?.scrollIntoView({block:'nearest',behavior:'instant'});return;}
+ const compare=e.target.closest('[data-asset-compare]');if(compare){await openLibraryInspection(compare,'history',true);return;}
  const history=e.target.closest('[data-asset-history]');if(history){await openLibraryInspection(history,'history');return;}
  const evalButton=e.target.closest('[data-experience-evaluation]');if(evalButton){await openLibraryInspection(evalButton,'evaluation');return;}
  const button=e.target.closest('[data-asset-op]');if(!button)return;await mutateLibraryAsset(button);
@@ -257,10 +325,15 @@ document.addEventListener('click',e=>{if(e.target.closest('#asset-dialog [data-c
 
 async function clearLibraryFilters(clearStatus=true){return requestLibrarySearch('',{clearStatus,focus:true});}
 function focusLibraryFeedback(){const target=document.getElementById('library-feedback');target?.focus({preventScroll:true});target?.scrollIntoView({block:'nearest',behavior:'instant'});}
-function libraryFeedback(){const feedback=state.libraryFeedback;if(!feedback||feedback.workspace!==state.workspaceId)return '';const messages={save_confirmed:['保存结果已确认','原保存和所示版本已核对，当前状态见资料卡片。'],save:['已保存为草稿','检查来源与有效期，提交审核后再决定是否发布。'],review:['已提交审核','确认内容、来源与适用范围无误后，发布供任务检索。'],publish:['已发布','后续任务会按身份、空间与有效期检索这份资料。'],withdraw:['已撤回','后续任务不再使用此版本，历史证据和审计继续保留。'],evaluate:['评测已完成','审查评测记录，通过后仍需你明确审核发布。'],'publish-experience':['经验已发布','已通过评测并审核的经验，可供后续任务按范围参考。']},[title,message]=messages[feedback.operation]||['资料已更新','可继续查看当前版本。'];let next='';if(['DRAFT','REVIEW'].includes(feedback.status))next=`<button type="button" class="button secondary" id="library-feedback-locate" data-library-feedback-locate="${esc(feedback.ref)}">查看此版本</button>`;else if(feedback.operation==='evaluate')next=`<button id="library-feedback-evaluation" class="button secondary" data-experience-evaluation="${esc(feedback.ref)}">查看评测记录</button>`;else if(feedback.status==='PUBLISHED')next='<a class="button secondary" href="#/agents">前往 Agent 配置</a>';return `<section id="library-feedback" tabindex="-1" class="resource-feedback" role="status"><div><strong>${esc(feedback.title)} · ${esc(assetVersionLabel(feedback))} · ${title}</strong><p>${message}</p>${feedback.refreshError?`<p>操作已完成，本次结果已保留。目录暂未更新：${esc(feedback.refreshError)}</p>`:''}</div><div class="resource-next-step">${feedback.refreshError?`<button id="library-feedback-refresh" class="button secondary" data-library-feedback-refresh ${feedback.refreshing?'disabled aria-busy="true"':''}>${feedback.refreshing?'正在读取…':'重新读取目录'}</button>`:''}${next}<button id="library-feedback-close" class="text-button" data-library-feedback-close aria-label="收起资料操作结果">收起</button></div></section>`;}
+function libraryFeedback(){
+ const feedback=state.libraryFeedback;if(!feedback||feedback.workspace!==state.workspaceId)return '';const ontology=feedback.kind==='ONTOLOGY';
+ const messages={activate:['已启用此版本','此版本已设为当前生效版本。撤回后不会自动恢复其他版本。'],save_confirmed:['保存结果已确认','原保存和所示版本已核对，当前状态见资料卡片。'],save:['已保存为草稿','检查来源与有效期，提交审核后再决定是否发布。'],review:['已提交审核','确认内容、来源与适用范围无误后，发布供任务检索。'],publish:ontology?['已发布本体','发布时已将此版本设为当前生效版本。']:['已发布','后续任务会按身份、空间与有效期检索这份资料。'],withdraw:ontology?['已撤回本体','撤回当前版本不会自动启用旧版本。历史证据和审计继续保留。']:['已撤回','后续任务不再使用此版本，历史证据和审计继续保留。'],evaluate:['评测已完成','审查评测记录，通过后仍需你明确审核发布。'],'publish-experience':['经验已发布','已通过评测并审核的经验，可供后续任务按范围参考。']},[title,message]=messages[feedback.operation]||['资料已更新','可继续查看当前版本。'];let next='';
+ if(ontology||['DRAFT','REVIEW'].includes(feedback.status))next=`<button type="button" class="button secondary" id="library-feedback-locate" data-library-feedback-locate="${esc(feedback.ref)}">查看此版本</button>`;else if(feedback.operation==='evaluate')next=`<button id="library-feedback-evaluation" class="button secondary" data-experience-evaluation="${esc(feedback.ref)}">查看评测记录</button>`;else if(feedback.status==='PUBLISHED')next='<a class="button secondary" href="#/agents">前往 Agent 配置</a>';
+ return `<section id="library-feedback" tabindex="-1" class="resource-feedback" role="status"><div><strong>${esc(feedback.title)} · ${esc(assetVersionLabel(feedback))} · ${title}</strong><p>${message}</p>${feedback.refreshError?`<p>操作已完成，本次结果已保留。目录暂未更新：${esc(feedback.refreshError)}</p>`:''}</div><div class="resource-next-step">${feedback.refreshError?`<button id="library-feedback-refresh" class="button secondary" data-library-feedback-refresh ${feedback.refreshing?'disabled aria-busy="true"':''}>${feedback.refreshing?'正在读取…':'重新读取目录'}</button>`:''}${next}<button id="library-feedback-close" class="text-button" data-library-feedback-close aria-label="收起资料操作结果">收起</button></div></section>`;
+}
 
 async function locateLibraryFeedback(button){
  const feedback=state.libraryFeedback,ref=button.dataset.libraryFeedbackLocate,context=libraryOperationContext(button);let target=document.getElementById('library-asset-'+ref);
- if(!target&&feedback?.ref===ref&&feedback.workspace===state.workspaceId){state.libraryTab=['MEMORY','PREFERENCE'].includes(feedback.kind)?'memory':feedback.kind==='CAPABILITY'?'capabilities':feedback.kind==='EXPERIENCE'?'experience':'knowledge';context.tab=state.libraryTab;const applied=await requestLibrarySearch('',{clearStatus:true});if(!applied||!libraryOperationCurrent(context)||state.libraryFeedback!==feedback||state.librarySearch!=='')return;target=document.getElementById('library-asset-'+ref);}
+ if(!target&&feedback?.ref===ref&&feedback.workspace===state.workspaceId){state.libraryTab=['MEMORY','PREFERENCE'].includes(feedback.kind)?'memory':feedback.kind==='CAPABILITY'?'capabilities':feedback.kind==='EXPERIENCE'?'experience':feedback.kind==='ONTOLOGY'?'ontology':'knowledge';context.tab=state.libraryTab;const applied=await requestLibrarySearch('',{clearStatus:true});if(!applied||!libraryOperationCurrent(context)||state.libraryFeedback!==feedback||state.librarySearch!=='')return;target=document.getElementById('library-asset-'+ref);}
  if(target&&libraryOperationCurrent(context)&&!$('dialog[open]')){target.focus({preventScroll:true});target.scrollIntoView({block:'nearest',behavior:'instant'});}
 }

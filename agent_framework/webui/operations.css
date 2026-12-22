@@ -12,12 +12,9 @@
 .daily-plan-tools label {display:block;max-width:640px;font-size:14px;font-weight:600}
 .daily-plan-tools input {display:block;width:100%;margin-top:8px}
 .daily-plan-filters {display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:12px}
-.daily-plan-filters .button {gap:8px;white-space:normal}
-.daily-plan-filters .button span {font-variant-numeric:tabular-nums}
 .daily-plan-match {display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-top:12px}
 .daily-plan-match p {margin:0;font-size:13px;color:var(--muted)}
 .daily-plan-empty {padding:24px 0}
-.daily-plan-empty>p:first-child {font-weight:600;margin-top:0}
 .daily-plan-item .daily-item-number {margin:0 0 6px;font-size:12px;line-height:1.6;color:var(--muted)}
 .daily-goal-preview {display:block;line-height:1.7}
 .daily-goal-preview.is-shortened {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
@@ -95,6 +92,16 @@
 #operations-dialog .mini-heading h3 {margin:0}
 .daily-task-field {padding:16px;margin:20px 0;border:1px solid var(--border);border-radius:var(--radius);min-width:0}
 .daily-task-field legend {padding:0 8px;font-weight:600}
+.daily-task-field .daily-pin-warning {
+ margin:6px 0 12px;color:var(--amber);font-size:var(--type-label);line-height:var(--line-body);
+ overflow-wrap:anywhere
+}
+.daily-plan-item .daily-repair,#daily-preview-items .daily-repair {
+ display:inline-flex;align-items:center;min-height:44px;max-width:100%;
+ font-size:var(--type-label);line-height:var(--line-body);white-space:normal
+}
+.daily-plan-item .daily-repair {justify-self:start}
+.daily-repair[aria-busy=true] {cursor:progress}
 .daily-template-editor {min-width:0}
 .daily-template-toolbar {position:sticky;top:-24px;z-index:2;padding:12px 0;background:var(--surface);border-bottom:1px solid var(--border)}
 #operations-dialog .daily-template-toolbar .mini-heading {margin:0 0 12px;align-items:center}
@@ -102,6 +109,12 @@
 .daily-template-toolbar h3 small {margin-left:8px;color:var(--muted);font-size:var(--type-help);font-weight:400;white-space:nowrap}
 .daily-template-toolbar>.select-picker {width:100%;max-width:100%;min-width:0}
 .daily-template-toolbar .button {flex:none}
+@media (max-height:700px) and (min-width:900px){
+ #operations-dialog .daily-template-toolbar {
+  display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:16px
+ }
+ #operations-dialog .daily-template-toolbar .mini-heading {margin:0;gap:12px}
+}
 #daily-template-jump-options [role=option]>span {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 .daily-task-removal {display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px;margin:20px 0;background:var(--subtle);border:1px solid var(--border);border-radius:var(--radius)}
 .daily-task-removal>div {min-width:0;overflow-wrap:anywhere}
@@ -172,11 +185,7 @@
 
 /* Plan progress and evaluation scores retain their exact numeric equivalents. */
 .daily-plan-progress {margin:0 24px 20px;min-width:0}
-.daily-plan-progress-heading {display:flex;align-items:baseline;justify-content:space-between;gap:8px 16px;flex-wrap:wrap}
-.daily-plan-progress-heading strong {font-size:var(--type-label);line-height:1.5}
-.daily-plan-progress-heading span {color:var(--muted);font-size:var(--type-help);line-height:var(--line-help)}
 .daily-plan-progress .run-composition-track {margin:12px 0 10px}
-.daily-plan-progress-legend .run-composition-item {padding-inline:0}
 .evaluation-score-heading {display:flex;align-items:flex-start;justify-content:space-between;gap:8px 16px;flex-wrap:wrap}
 .evaluation-score-heading .pill {max-width:100%;white-space:normal}
 .evaluation-score-summary {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0 20px;padding:12px 0;border-block:1px solid var(--border)}
@@ -191,4 +200,4 @@
 .evaluation-score-scale span:nth-child(2) {text-align:center}
 .evaluation-score-scale span:last-child {text-align:right}
 .evaluation-score>.field-help:last-child {margin-bottom:0}
-@media(max-width:700px){.daily-plan-progress {margin:0 20px 16px}.daily-plan-progress-heading {align-items:flex-start;flex-direction:column}.evaluation-score-summary {gap:8px}}
+@media(max-width:700px){.daily-plan-progress {margin:0 20px 16px}.evaluation-score-summary {gap:8px}}

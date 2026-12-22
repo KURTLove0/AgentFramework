@@ -8,7 +8,7 @@ const http = require('node:http');
 const {chromium} = require('playwright');
 const root = path.resolve(__dirname, '../agent_framework/webui');
 const styles = ['styles.css', 'hig.css', 'form_controls.css', 'task_conversation.css', 'reply_markdown.css', 'ui_details.css', 'conversation_ui.css', 'task_search.css'];
-const scripts = ['markdown-it-15.0.3.min.js', 'reply_markdown.js', 'task_conversation.js', 'task_search.js'];
+const scripts = ['markdown-it-15.0.3.min.js', 'reply_markdown.js', 'task_conversation.js', 'conversation_matches.js', 'task_search.js'];
 const source = '# 输出检查\n\n下面的代码保留原始缩进、空格和换行。\n\n```javascript\n' + Array.from({length: 65}, (_, i) => 'const item' + i + ' = "' + (i === 60 ? '定位末尾' : '说明') + ' ' + 'long_value_中文_😀_'.repeat(18) + '";').join('\n') + '\n```\n\n继续阅读结论。\n\n```sql\nSELECT ' + 'column_name, '.repeat(60) + 'last_column FROM source;\n```\n\n| 名称 | 值 |\n| --- | --- |\n| 检查 | 完成 |\n';
 
 async function main() {

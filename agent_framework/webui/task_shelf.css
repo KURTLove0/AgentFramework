@@ -1,0 +1,79 @@
+#task-stash,#workbench-task-shelf,#task-shelf-dialog .dialog-head button {
+ display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;
+ font-size:var(--type-label);white-space:nowrap
+}
+#task-stash {margin-left:auto}
+#workbench-task-shelf svg,#task-shelf-dialog .dialog-head svg {width:1.1em;height:1.1em}
+#task-shelf-dialog {
+ --pad:24px;width:min(62rem,calc(100vw - 32px));max-width:1100px;overflow-wrap:anywhere;
+}
+#task-shelf-dialog [hidden] {display:none}
+#task-shelf-dialog .structured-dialog-form {height:min(40rem,calc(100dvh - 38px))}
+#task-shelf-dialog:is([data-mode=remove],[data-mode=stash]) {width:min(40rem,calc(100vw - 32px))}
+#task-shelf-dialog:not([data-mode=list]) .structured-dialog-form {height:min(31rem,calc(100dvh - 38px))}
+#task-shelf-dialog .dialog-head {gap:12px;padding:14px var(--pad);border-bottom:0}
+#task-shelf-dialog h2 {margin:0 auto 0 0;font-size:var(--type-dialog);line-height:var(--line-heading)}
+#task-shelf-dialog :is(input,button) {min-height:44px;font-size:var(--type-label);line-height:var(--line-help)}
+#task-shelf-dialog :is(input,button,pre):focus-visible {outline:2px solid var(--control-focus);outline-offset:2px}
+#task-shelf-dialog .dialog-foot {padding:12px var(--pad)}
+#task-shelf-dialog [aria-busy=true] {cursor:wait}
+#task-shelf-dialog :is(#task-shelf-remove,#task-shelf-error) {color:var(--red)}
+#task-shelf-directory,#task-shelf-decision,#task-shelf-preview,#task-shelf-compare section {
+ flex:1;display:flex;min-height:0;min-width:0;flex-direction:column;
+}
+#task-shelf-tools {display:flex;align-items:center;gap:12px;padding:0 var(--pad) 12px}
+#task-shelf-search {flex:1;min-width:0;height:auto;margin:0;padding:8px 12px}
+#task-shelf-columns {
+ display:grid;grid-template-columns:36% minmax(0,1fr);grid-template-rows:minmax(0,1fr);flex:1;min-height:0;
+ border-block:1px solid var(--border);
+}
+#task-shelf-empty {grid-column:1/-1;align-self:center;text-align:center;overflow:auto;padding:var(--pad)}
+#task-shelf-list {
+ background:var(--subtle);overflow:auto;overscroll-behavior:contain;scroll-padding:6px;
+ scrollbar-gutter:stable;border-right:1px solid var(--border);padding:8px;
+}
+#task-shelf-list button {
+ display:flex;gap:3px;width:100%;flex-direction:column;align-items:stretch;white-space:normal;
+ text-align:left;padding:12px 14px;cursor:pointer;border-radius:8px;overflow-wrap:anywhere;
+ border:1px solid transparent;color:var(--ink);background:none;
+}
+#task-shelf-list button:hover {background:var(--nav-hover)}
+#task-shelf-list button[aria-pressed=true] {background:var(--blue-soft);border-color:var(--blue)}
+#task-shelf-list button[aria-pressed=true] strong {color:var(--blue)}
+#task-shelf-list strong {font-weight:500;line-height:var(--line-body);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#task-shelf-list span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#task-shelf-dialog :is(span,small),#task-shelf-feedback {
+ font-size:var(--type-help);font-weight:400;line-height:var(--line-help);color:var(--muted);
+}
+#task-shelf-count,#task-shelf-list small {font-variant-numeric:tabular-nums}
+#task-shelf-preview,#task-shelf-compare section {gap:8px;padding:16px var(--pad)}
+#task-shelf-dialog h3 {margin:0;font-size:var(--type-card-title);font-weight:500;line-height:var(--line-heading)}
+#task-shelf-dialog h3,#task-shelf-date,#task-shelf-compare span {flex:none;max-height:2lh;overflow:auto}
+#task-shelf-dialog pre {
+ flex:1;min-height:0;max-height:none;margin:0;background:transparent;
+ font:inherit;font-size:var(--type-body);line-height:var(--line-body);color:var(--ink);
+ white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;overflow:auto;overscroll-behavior:contain;
+ scrollbar-gutter:stable;padding:12px 4px 0 0;border:0;border-radius:0;border-top:1px solid var(--border);
+}
+#task-shelf-text mark {background:var(--blue-soft);color:var(--blue);text-decoration:underline;text-underline-offset:.18em}
+#task-shelf-note {flex:none;max-height:18dvh;overflow:auto;margin:0;padding:0 var(--pad) 12px;font-size:var(--type-body);line-height:var(--line-body)}
+#task-shelf-compare {display:flex;flex:1;min-height:0;border-top:1px solid var(--border)}
+#task-shelf-compare section+section {background:var(--subtle);border-left:1px solid var(--border)}
+#task-shelf-feedback {flex:none;max-height:15dvh;overflow:auto;padding:12px var(--pad)}
+#task-shelf-feedback:has(span:not(:empty)) {min-height:1lh}
+#task-shelf-feedback:has(span:empty+span:empty) {display:none}
+#task-shelf-feedback span:not(:empty) {display:block}
+@media (max-height:680px) {
+ #task-shelf-dialog {--pad:16px}
+ #task-shelf-dialog .dialog-head,#task-shelf-dialog .dialog-foot,#task-shelf-feedback {padding-block:6px}
+ #task-shelf-tools {padding-bottom:8px}
+ #task-shelf-preview,#task-shelf-compare section {padding-block:8px;gap:5px}
+}
+@media (max-width:680px) {
+ #task-shelf-dialog {--pad:12px}
+ #task-shelf-columns {grid-template-columns:1fr;grid-template-rows:38% minmax(0,1fr)}
+ #task-shelf-empty {grid-row:1/-1}
+ #task-shelf-list {border-right:0;border-bottom:1px solid var(--border)}
+ #task-shelf-compare {flex-direction:column}
+ #task-shelf-compare section+section {border-left:0;border-top:1px solid var(--border)}
+}

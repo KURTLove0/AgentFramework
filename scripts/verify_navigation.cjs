@@ -85,7 +85,7 @@ async function main() {
       await at('#appearance-select').selectOption('system',{force:true});await settle();
       const measure=async()=>page.evaluate(()=>{
         const el=s=>document.querySelector(s),box=s=>el(s).getBoundingClientRect(),font=s=>parseFloat(getComputedStyle(el(s)).fontSize);
-        const controls=['#sidebar-toggle','#workspace-picker-picker','#crumb','.command-trigger','#appearance-select-picker','.top-actions [data-action=refresh]'];
+        const controls=['#sidebar-toggle','#workspace-picker-picker','#crumb','.command-trigger','#appearance-select-picker','#typography-button','.top-actions [data-action=refresh]'];
         const fits=controls.every((s,i)=>{
           const r=box(s);
           return r.width>=40&&r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=box('.topbar').bottom&&
@@ -132,6 +132,44 @@ async function main() {
       await at('#appearance-select').selectOption(theme,{force:true});
     }
 
+    await sizes(1280,'light','100%',800);
+    const group=nav.locator('button[aria-controls=nav-build]'),agents=nav.locator('[data-nav=agents]');
+    await agents.press('ArrowLeft');await settle();
+    check('左方向键收起当前分组并保留标题焦点',await agents.isHidden()&&await group.getAttribute('aria-expanded')==='false'&&
+      await group.evaluate(b=>document.activeElement===b)&&await page.evaluate(()=>state.view==='workbench'));
+    await page.reload();await ready('workbench');
+    check('重载后保留收起的分组，其余入口仍可见',await agents.isHidden()&&await nav.locator('a:visible').count()===9);
+    await nav.locator('[data-nav=workspaces]').press('ArrowDown');
+    check('方向键可到达已收起的分组',await group.evaluate(b=>document.activeElement===b));
+    await group.press('ArrowRight');await page.keyboard.press('ArrowRight');
+    check('右方向键展开后可进入首项，不改变当前页面',await agents.evaluate(a=>a===document.activeElement)&&
+      await group.getAttribute('aria-expanded')==='true'&&await page.evaluate(()=>state.view==='workbench'));
+    await group.click();await collapsed(true);
+    check('收起侧栏后所有图标都能直接访问',await nav.locator('a:visible').count()===12&&await group.isHidden());
+    await collapsed(false);
+    check('从图标模式返回时恢复分组偏好',await agents.isHidden());
+    await at('#workbench-workflows').click();await ready('workflows');
+    check('从正文跳转时自动展开当前页面所在分组',await agents.isVisible()&&await group.getAttribute('aria-expanded')==='true');
+    await at('#flow-section-definitions').press('ArrowRight');await settle();
+    check('工作流分段选择与对应面板同步，切换后焦点仍可见',await activeId()==='flow-section-runs'&&
+      await at('.content-tabs [role=tab]').evaluateAll(tabs=>tabs.every(tab=>{
+        const panel=document.getElementById(tab.getAttribute('aria-controls'));
+        return panel?.role==='tabpanel'&&panel.getAttribute('aria-labelledby')===tab.id&&
+          panel.hidden===(tab.getAttribute('aria-selected')==='false')&&!tab.classList.contains('primary');
+      })));
+    await nav.locator('[data-nav=workbench]').click();await ready('workbench');
+    await at('#workbench-reply-inbox').press('End');
+    check('工具栏首尾与方向键移动焦点，不打开弹窗或切页',await activeId()==='workbench-workflows'&&
+      await page.keyboard.press('ArrowLeft').then(activeId)==='workbench-drafts'&&
+      await page.keyboard.press('Home').then(activeId)==='workbench-reply-inbox'&&!await at('dialog[open]').count());
+    await page.emulateMedia({forcedColors:'active',reducedMotion:'reduce'});
+    await group.press('ArrowRight');
+    check('强制颜色模式下当前页和键盘焦点都有边界，减少动态效果时停用动画',await page.evaluate(()=>{
+      const current=document.querySelector('#main-navigation [aria-current=page]');
+      return getComputedStyle(current).outlineStyle!=='none'&&document.activeElement.matches('[data-nav=agents]:focus-visible')&&
+        getComputedStyle(document.activeElement).outlineStyle!=='none'&&getComputedStyle(document.querySelector('.nav-label svg')).transitionDuration==='0s';
+    }));
+    await page.emulateMedia({forcedColors:'none',reducedMotion:'reduce'});
     await sizes(1024,'dark','200%',600);
     const pages=await nav.locator('a[data-nav]').evaluateAll(links=>links.map(a=>a.dataset.nav));
     for(const name of pages){
@@ -187,12 +225,23 @@ async function main() {
     check('键盘移动时浮层跟随焦点，位于侧栏外',await hint.textContent()==='运行时配置'&&await hint.evaluate(el=>el.getBoundingClientRect().left>document.querySelector('.sidebar').getBoundingClientRect().right));
     await page.keyboard.press('Escape');
     check('Esc 只关闭提示，不移动焦点',await hint.isHidden()&&await last.evaluate(a=>a===document.activeElement));
-    await page.evaluate(()=>{state.counts.total=12543;state.operationStatus={open_alert_count:105};updateNavigationStatus();});
+    await page.evaluate(()=>{state.counts.total=12543;state.operationStatus={open_alert_count:105,due_reminder_count:3};updateNavigationStatus();});
+    await first.focus();
+    check('图标模式下工作台保留到期提醒标记和数量',await first.evaluate(a=>getComputedStyle(a,'::after').content!=='none')&&
+      (await hint.textContent()).includes('3 项跟进提醒已到期'));
     const alert=at('[data-nav=evaluations]');
     await alert.focus();
     check('收起时仍能辨认待确认提醒与精确数量',await hint.textContent().then(t=>t.includes('105 条待确认提醒'))&&await alert.evaluate(a=>getComputedStyle(a,'::after').content!=='none'));
     await collapsed(false);
+    const workspaceGroup=nav.locator('button[aria-controls=nav-workspace]'),alerts=at('#nav-workspace-alerts');
+    await workspaceGroup.click();await settle();
+    check('折叠工作空间时仍提示两类提醒，读屏名称不计入任务总数',await alerts.isVisible()&&
+      await page.getByRole('button',{name:/工作空间.*3 项跟进提醒已到期，105 条待确认提醒$/}).count()===1);
+    await page.evaluate(()=>{state.operationStatus={};updateNavigationStatus();});
+    check('仍有任务但没有提醒时移除分组标记',await alerts.isHidden()&&!await alerts.textContent());
+    await workspaceGroup.click();await settle();
     await page.evaluate(()=>{state.counts.total=12543;state.operationStatus={open_alert_count:105};updateNavigationStatus();});
+    check('展开工作空间后仅在对应页面显示提醒',await alerts.isHidden()&&await at('#evaluation-nav-count').isVisible());
     check('计数徽标省略大数，辅助名称保留原数',await at('#nav-count').innerText()==='99+'&&await at('[data-nav=runs]').getAttribute('aria-label').then(t=>t.includes('12543')));
     await page.evaluate(()=>refresh());await settle();
     await sizes(1024,'dark','200%',768);

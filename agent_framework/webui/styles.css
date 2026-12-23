@@ -7,6 +7,21 @@
   font-display:swap;
   src:url("/space-grotesk.ttf") format("truetype")}
 
+/* Some installations register every PuHuiTi face at 400. Match the local
+   PostScript names so a regular paragraph can never pick up the Heavy face. */
+@font-face {
+  font-family:"AF PuHui";
+  font-weight:400;
+  src:local("AlibabaPuHuiTiR"),local("Alibaba PuHuiTi Regular")}
+@font-face {
+  font-family:"AF PuHui";
+  font-weight:500;
+  src:local("AlibabaPuHuiTiM"),local("Alibaba PuHuiTi Medium")}
+@font-face {
+  font-family:"AF PuHui";
+  font-weight:600 900;
+  src:local("AlibabaPuHuiTiB"),local("Alibaba PuHuiTi Bold")}
+
 :root {
   --space-4:4px;
   --space-8:8px;
@@ -46,11 +61,32 @@
   --red-soft:oklch(96% .022 25);
   --overlay:oklch(17% .025 260 / .4);
   --shadow:0 18px 64px oklch(15% .02 260 / .18);
-  --font:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI Variable","Segoe UI","Helvetica Neue",Arial,"Noto Sans SC","Noto Sans CJK SC","PingFang SC","Hiragino Sans GB","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+  --sans:"PingFang SC","Microsoft YaHei UI","Microsoft YaHei","Noto Sans CJK SC","Noto Sans SC",system-ui,sans-serif;
+  --font-modern:"Alibaba Sans","AF PuHui","Helvetica Neue","Segoe UI Variable",var(--sans);
+  --font-system:system-ui,-apple-system,BlinkMacSystemFont,var(--sans);
+  --font-rounded:"Avenir Next","Yuanti SC","YouYuan",ui-rounded,var(--sans);
+  --font-humanist:"Hiragino Sans GB","Source Han Sans SC","Noto Sans CJK SC","Segoe UI",var(--sans);
+  --font-song:Georgia,"Songti SC","Source Han Serif SC","Noto Serif CJK SC",SimSun,serif;
+  --font-kai:"Kaiti SC",KaiTi,"STKaiti","LXGW WenKai",var(--font-song);
+  --font:var(--font-modern);
+  --reading-font:var(--font);
   --display:"Space Grotesk",var(--font);
-  --mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+  --mono-auto:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+  --mono-courier:"Courier New","Liberation Mono",Courier,var(--mono-auto);
+  --mono-monaco:Monaco,"Cascadia Mono","DejaVu Sans Mono",var(--mono-auto);
+  --mono:var(--mono-auto);
   --radius:6px;
   --sidebar-width:220px}
+
+:root[data-typeface=system] {--font:var(--font-system)}
+:root[data-typeface=rounded] {--font:var(--font-rounded)}
+:root[data-typeface=humanist] {--font:var(--font-humanist)}
+:root[data-reading=song] {--reading-font:var(--font-song)}
+:root[data-reading=kai] {--reading-font:var(--font-kai)}
+:root[data-code=courier] {--mono:var(--mono-courier)}
+:root[data-code=monaco] {--mono:var(--mono-monaco)}
+:root[data-scale=large] {font-size:112.5%}
+:root[data-scale=larger] {font-size:125%}
 
 * {
   box-sizing:border-box}

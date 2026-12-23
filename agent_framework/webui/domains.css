@@ -25,3 +25,141 @@
 #domain-dialog{width:min(620px,calc(100vw - 32px))}#domain-dialog label{display:block;margin:0 0 20px}#domain-dialog input,#domain-dialog textarea,#domain-dialog select{width:100%;min-height:var(--control-height);font-size:var(--control-font-size)}#domain-dialog textarea{resize:vertical;min-height:120px}#domain-dialog .field-help{margin:-8px 0 20px;line-height:1.7}#domain-dialog .dialog-body>p:first-child{margin:0 0 24px}
 @media(max-width:1100px){.domain-table th,.domain-table td{padding:12px}.domain-actions{white-space:normal;min-width:140px}.domain-actions .button{display:flex;margin:0 0 4px;width:100%}.domain-builtin-grid{grid-template-columns:1fr}}
 @media(max-width:700px){.domain-toolbar{padding:12px;gap:12px}.domain-toolbar .agent-directory-search{flex:1 1 100%}.domain-toolbar .agent-directory-scopes{width:100%}.domain-toolbar .agent-directory-scopes button{flex:1}.domain-table,.domain-table tbody,.domain-table tr,.domain-table td{display:block}.domain-table thead{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.domain-table tr+tr{border-top:1px solid var(--border)}.domain-table td{border:0;padding:5px 16px}.domain-table td:first-child{width:auto;padding-top:20px}.domain-table td[data-label]{display:flex;gap:12px;align-items:center;justify-content:space-between}.domain-table td[data-label]::before{content:attr(data-label);font-size:12px;color:var(--muted);flex:none}.domain-table .domain-actions{display:flex;gap:8px;align-items:center;padding:8px 16px 16px;flex-wrap:wrap}.domain-actions .button{display:inline-flex;width:auto;margin:0}.domain-actions .text-button{margin-left:auto}.domain-builtin-grid article{padding:16px;gap:10px}.domain-builtins{margin-top:24px}.domain-explanation{align-items:flex-start}.domains-page>.resource-feedback{flex-wrap:wrap}.agent-domain-heading{flex-wrap:wrap}.agent-domain-actions{gap:10px}#domain-dialog{width:calc(100vw - 20px);max-height:calc(100dvh - 20px)}}
+
+/* Current workspace. The drawing and the actual navigation share one grid,
+   so connector endpoints stay aligned while link text is enlarged. */
+.workspace-directory .workspace-card.is-current .workspace-card-body {
+ grid-template-columns:minmax(0,1fr);gap:14px 24px;align-items:start;
+}
+.workspace-directory .workspace-card.is-current .workspace-card-context {padding:0;background:transparent}
+.workspace-directory .workspace-resource-map {
+ display:grid;grid-template-columns:minmax(0,1fr) minmax(24px,13%) minmax(9rem,1fr);
+ grid-template-rows:repeat(3,minmax(52px,1fr));align-items:center;align-self:stretch;
+ min-width:0;padding:16px clamp(12px,2vw,32px);border-radius:var(--radius-panel);
+ background:var(--feature);
+}
+.workspace-directory .workspace-folder-art {grid-row:1/4;justify-self:end;width:min(100%,14rem);height:auto}
+.workspace-directory .workspace-connectors {grid-row:1/4;width:100%;height:100%;min-height:0}
+.workspace-directory .workspace-resource-map a {
+ display:flex;align-items:center;gap:10px;min-width:0;min-height:44px;margin:4px 0;
+ font-size:var(--type-action);line-height:1.5;font-weight:500;color:var(--ink);
+ background:var(--surface);padding:8px 12px;border:1px solid var(--feature-line);
+ border-radius:var(--radius);overflow-wrap:anywhere;text-decoration:none;
+}
+.workspace-directory .workspace-resource-map a svg {width:1.24em;height:1.24em;color:var(--blue)}
+.workspace-directory .workspace-resource-map a svg:last-child {margin-left:auto;width:1em;color:var(--muted)}
+#workspace-resource-agents svg:first-child {color:var(--progress)}
+#workspace-resource-library svg:first-child {color:var(--violet)}
+.workspace-directory .workspace-resource-map a:is(:hover,:focus-visible) {color:var(--blue);border-color:var(--blue)}
+.workspace-directory .workspace-resource-map a:focus-visible {outline:2px solid var(--blue);outline-offset:2px}
+@container (min-width:44rem) {
+ .workspace-directory .workspace-card.is-current .workspace-card-body {grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ .workspace-directory .workspace-card.is-current .workspace-card-context {grid-column:1}
+ .workspace-directory .workspace-resource-map {grid-column:2;grid-row:1/3}
+}
+@container (max-width:17rem) {
+ .workspace-directory .workspace-resource-map {display:flex;align-items:stretch;flex-direction:column}
+ .workspace-directory .workspace-connectors {display:none}
+ .workspace-directory .workspace-folder-art {width:8rem;align-self:center}
+}
+
+/* Resource guides keep the illustration separate from all interactive text. */
+#content :is(.domain-empty.domain-start,.resource-empty.library-start){
+ display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:20px clamp(24px,5vw,80px);
+ padding:clamp(24px,3vw,44px);text-align:left;
+}
+#content :is(.domain-empty.domain-start,.resource-empty.library-start)>div {flex:0 1 24rem;min-width:0}
+#content :is(.domain-empty.domain-start,.resource-empty.library-start) :is(h2,h3) {
+ margin:0;font-size:var(--type-section);line-height:var(--line-heading);font-weight:550;
+}
+#content :is(.domain-empty.domain-start,.resource-empty.library-start) p {margin:8px 0 20px;max-width:none}
+#content :is(.domain-empty.domain-start,.resource-empty.library-start)>svg {
+ display:block;flex:0 1 clamp(13rem,22vw,18rem);min-width:0;width:min(100%,18rem);max-height:188px;height:auto;margin:0;padding:0;
+}
+
+/* Ranking is restricted to the rows currently shown after filtering. */
+.domains-page .domain-bindings{
+ display:grid;grid-template-columns:clamp(7rem,15%,12rem) minmax(0,1fr);align-items:center;
+ gap:12px 24px;background:color-mix(in srgb,var(--feature) 58%,var(--surface));
+ padding:18px 24px;border-bottom:1px solid var(--border);
+}
+.domains-page .domain-bindings .domain-art {width:100%;height:auto}
+.domains-page .domain-bindings :is(h2,h3,p){margin:0;font-size:var(--type-help);line-height:var(--line-help);color:var(--muted)}
+.domains-page .domain-bindings h2 {font-size:var(--type-section);color:var(--ink);font-weight:550;line-height:var(--line-heading)}
+.domains-page .domain-bindings strong {font-size:1.25em;color:var(--blue);font-variant-numeric:tabular-nums}
+.domains-page .domain-bindings p {margin-top:4px}
+.domains-page .domain-ranking {min-width:0;grid-column:1/-1}
+.domains-page .domain-ranking h3 {margin-left:10px;font-weight:500}
+.domains-page .domain-ranking button {
+ display:grid;align-items:center;grid-template-columns:minmax(0,1fr) minmax(0,1fr) max-content auto;gap:12px;
+ width:100%;min-height:44px;padding:6px 10px;line-height:1.5;font-size:var(--type-label);font-weight:500;
+ border:0;border-radius:8px;text-align:left;background:transparent;color:var(--ink);
+}
+.domains-page .domain-ranking button:hover {background:var(--surface)}
+.domains-page .domain-ranking button:focus-visible {outline:2px solid var(--blue);outline-offset:-2px;background:var(--surface)}
+.domains-page .domain-ranking button span {min-width:0;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+.domains-page .domain-ranking button b {font-variant-numeric:tabular-nums;font-weight:500}
+.domains-page .domain-ranking button svg:first-of-type {width:100%;height:7px;border-radius:3px}
+.domains-page .domain-ranking button svg:last-of-type {color:var(--blue);width:1em;height:1em}
+.domains-page .domain-table tr {scroll-margin:calc(var(--topbar-height,64px) + 12px) 0 24px}
+@container (min-width:68.01rem) {
+ #content .domains-page .domain-table th:first-child {width:29%}
+ #content .domains-page .domain-table th:last-child {width:21%}
+ #content .domains-page .domain-table .domain-actions {padding-inline:12px}
+ #content .domains-page .domain-actions .button {padding-inline:12px;margin:0 6px 0 0}
+}
+@container (min-width:47rem) {
+ .domains-page .domain-bindings:has(.domain-ranking){grid-template-columns:minmax(7rem,15%) minmax(0,1fr) minmax(17rem,42%)}
+ .domains-page .domain-ranking {grid-column:auto}
+}
+@container (max-width:25rem) {
+ .domains-page .domain-bindings {grid-template-columns:minmax(0,1fr);padding:16px}
+ .domains-page .domain-bindings .domain-art {display:none}
+ .domains-page .domain-ranking button {padding:6px 4px;gap:8px}
+}
+
+/* A catalog-wide ring and comparable tab tracks use the same denominator. */
+#library-directory .library-distribution {
+ container-type:inline-size;
+ display:flex;align-items:center;gap:clamp(12px,1.5vw,26px);min-width:0;margin:0 0 16px;
+ border-radius:var(--radius-panel);background:var(--surface);border:1px solid var(--border);padding:12px 16px;
+}
+#library-directory .library-total {
+ position:relative;display:grid;place-items:center;align-content:center;flex:none;
+ width:6.25rem;aspect-ratio:1;color:var(--muted);line-height:1.3;font-size:var(--type-meta);
+}
+#library-directory .library-total svg {position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+#library-directory .library-total strong {font-weight:550;color:var(--ink);font-size:var(--type-section);font-variant-numeric:tabular-nums}
+#library-directory .library-distribution .hub-tabs {
+ flex:1;gap:8px;min-width:0;margin:0;padding:4px;border:0;
+}
+#library-directory .library-distribution .hub-tabs .button {
+ flex:1 0 auto;display:grid;grid-template-columns:auto auto;justify-content:space-between;
+ align-items:center;column-gap:12px;row-gap:12px;min-height:76px;padding:12px 14px;
+ border:1px solid transparent;border-radius:var(--radius);color:var(--ink);font-size:var(--type-action);
+}
+#library-directory .library-distribution .hub-tabs .button:hover {background:var(--subtle)}
+#library-directory .library-distribution .hub-tabs .button[aria-selected=true] {
+ background:var(--blue-soft);color:var(--blue);border-color:var(--blue);
+}
+#library-directory .library-distribution .hub-tabs .button:focus-visible {outline:2px solid var(--blue);outline-offset:2px}
+#library-directory .library-distribution .hub-tabs .button>span {display:flex;align-items:center;gap:8px}
+#library-directory .library-distribution .hub-tabs .button>span svg {width:1.2em;height:1.2em}
+#library-directory .library-distribution .hub-tabs .button small {
+ min-width:0;padding:0;background:none;color:inherit;line-height:1.3;font-size:var(--type-card-title);font-weight:550;font-variant-numeric:tabular-nums;
+}
+#library-directory .library-distribution .hub-tabs .button .library-share {
+ grid-column:1/-1;display:block;width:0;min-width:100%;height:6px;flex:none;border-radius:3px;
+}
+@media(max-width:80rem){
+ #library-directory .library-distribution {padding:10px;gap:8px}
+}
+@container (max-width:50rem) {
+ #library-directory .library-distribution .hub-tabs .button {padding:10px;column-gap:8px}
+ #library-directory .library-distribution .hub-tabs .button>span svg {display:none}
+}
+@container (max-width:36rem) {
+ #library-directory .library-total {display:none}
+ #library-directory .library-distribution .hub-tabs .button {row-gap:8px;min-height:58px}
+ #library-directory .library-distribution .hub-tabs {gap:4px}
+}

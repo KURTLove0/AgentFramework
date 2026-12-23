@@ -15,9 +15,20 @@
 #daily-preview-hint {flex:1}
 #daily-preview-summary,#daily-preview-notice {padding:10px 24px;line-height:1.5;font-size:var(--type-label)}
 #daily-preview-summary {color:var(--ink);background:var(--subtle);font-variant-numeric:tabular-nums}
+#daily-preview-dialog #daily-preview-summary:has([data-action-group]) {padding-block:4px}
+#daily-preview-summary [data-action-group] {display:flex;align-items:center;flex-wrap:wrap;gap:4px 14px;min-height:44px}
+#daily-preview-dialog [data-preview-jump] {
+ display:inline-flex;align-items:center;gap:6px;padding:2px 8px;
+ border:0;border-radius:var(--control-radius);background:none;color:var(--blue);cursor:pointer
+}
+#daily-preview-dialog [data-preview-jump=BLOCKED] {color:var(--amber)}
+#daily-preview-dialog [data-preview-jump]:hover {background:var(--surface)}
+#daily-preview-summary strong {font-size:var(--type-body)}
+#daily-preview-summary svg {height:1em;width:1em}
 #daily-preview-notice {color:var(--amber);overflow:auto;overflow-wrap:anywhere;max-height:18dvh}
-#daily-preview-items {flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 24px}
-#daily-preview-items section {padding:14px 0;overflow-wrap:anywhere}
+#daily-preview-items {flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 24px;container:daily-preview / inline-size}
+#daily-preview-dialog #daily-preview-items section:focus {outline:2px solid var(--control-focus);outline-offset:-2px;border-radius:var(--radius)}
+#daily-preview-items section {padding:14px 12px;overflow-wrap:anywhere}
 #daily-preview-items section+section {border-top:1px solid var(--border)}
 .daily-preview-heading {display:flex;align-items:center;gap:4px 14px;flex-wrap:wrap;font-size:var(--type-label);line-height:1.5}
 #daily-preview-items .text-button {display:inline-flex;align-items:center;margin-left:auto;min-height:44px;font-size:inherit}
@@ -25,10 +36,17 @@
 .daily-preview-hidden,#daily-preview-items [data-preview-action="BLOCKED"] .daily-preview-action {color:var(--amber)}
 #daily-preview-items p {margin:4px 0;font-size:var(--type-label);line-height:var(--line-body)}
 #daily-preview-items :is(.daily-preview-agent,.daily-preview-reason) {color:var(--muted)}
-#daily-preview-items .daily-preview-goal {font-size:var(--type-body);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+#daily-preview-items .daily-preview-goal {font-size:var(--type-body);font-weight:500;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+#daily-preview-items .daily-preview-reason {color:var(--amber);border-left:3px solid currentColor;padding-left:10px}
 #daily-preview-items section:has(details[open]) .daily-preview-goal {display:none}
 #daily-preview-items summary {min-height:44px;width:fit-content;align-content:center;color:var(--accent);cursor:pointer;font-size:var(--type-label)}
-#daily-preview-items details p {white-space:pre-wrap;line-height:var(--line-reading);font-size:var(--type-body);max-height:32dvh;overflow:auto;padding:8px 12px;border-left:2px solid var(--border)}
+#daily-preview-items details p {white-space:pre-wrap;line-height:var(--line-reading);font-size:var(--type-body);max-height:32dvh;overflow:auto;padding:10px 14px;background:var(--subtle);border-radius:var(--radius)}
+@container daily-preview (min-width:41rem) {
+ #daily-preview-items section {display:grid;grid-template-columns:10rem minmax(0,1fr);gap:20px;align-items:start}
+ #daily-preview-items .daily-preview-heading {flex-direction:column;align-items:flex-start;padding-top:5px}
+ #daily-preview-items .daily-preview-heading .text-button {margin:0;padding-inline:0}
+ #daily-preview-items .daily-preview-action {font-size:var(--type-body)}
+}
 #daily-preview-dialog :focus-visible {outline:2px solid var(--control-focus);outline-offset:2px}
 #daily-preview-dialog #daily-preview-items:focus-visible {outline-offset:-2px}
 @media(max-height:700px){
@@ -36,5 +54,12 @@
  #daily-preview-dialog .dialog-head,#daily-preview-dialog .dialog-foot {padding:8px 16px;gap:10px}
  #daily-preview-items {padding:0 16px}
  #daily-preview-summary,#daily-preview-notice {padding:6px 16px}
- #daily-preview-items section {padding:10px 0}
+ #daily-preview-items section {padding:10px 12px}
+}
+@media(max-width:700px) {
+ #daily-preview-dialog {width:calc(100vw - 32px)}
+ #daily-preview-dialog :is(.dialog-head,.dialog-foot) {padding:8px 16px;gap:4px 8px;flex-wrap:wrap}
+ #daily-preview-hint {flex-basis:100%}
+ #daily-preview-refresh {margin-left:auto}
+ #daily-preview-items,#daily-preview-summary,#daily-preview-notice {padding-inline:16px}
 }

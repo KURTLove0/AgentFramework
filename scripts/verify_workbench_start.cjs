@@ -91,7 +91,33 @@ async function main() {
       await measure('#workbench-create-agent',width,theme,scale);
       if(width===1024||width===1440||width===1920&&scale==='100%')await capture('start-'+width+'-'+theme+'-'+scale);
     }
+    const preview=locate('#example-preview');
+    await preview.press('Enter');await redraw();
+    check('预览工作指令后重绘保留展开状态和焦点',await active()==='example-preview'&&await preview.getAttribute('aria-expanded')==='true');
+    for(const [width,theme,scale] of [[375,'light','100%'],[1024,'light','100%'],[1280,'dark','200%'],[1440,'dark','100%'],[1920,'light','200%']]){
+      await sizes(width,theme,scale,900);
+      check(width+' '+scale+' 三份工作指令与示例一致，按钮完整、不遮挡正文',await page.evaluate(()=>{
+        const targets=document.getElementById('example-preview').getAttribute('aria-controls').split(' ');
+        return targets.length===3&&document.documentElement.scrollWidth<=innerWidth+1&&targets.every((id,i)=>{
+          const copy=document.getElementById(id),button=copy.previousElementSibling;
+          return copy.textContent===agentExamples[i].prompt&&copy.clientHeight>0&&
+            copy.getBoundingClientRect().top>=button.getBoundingClientRect().bottom&&
+            button.scrollHeight<=button.clientHeight+1&&button.scrollWidth<=button.clientWidth+1&&button.clientHeight>=44;
+        });
+      }));
+      if(width===1440)await capture('agent-preview');
+    }
+    await preview.press('Space');
+    check('收起预览不产生草稿或业务写入',!await locate('.onboarding-example p:visible').count()&&
+      !creations.length&&!writes.length&&!await page.evaluate(()=>!!readAgentDraft()));
     await sizes(1280,'light','100%',900);
+    await locate('[data-nav=agents]').click();await locate('#agents-example-notice').waitFor();await stable();
+    await locate('#agents-example-notice').press('Enter');await agentReady();await redraw();
+    check('空智能体目录使用相同的可编辑示例',await locate('#agent-name').inputValue()==='通知润色助手'&&
+      (await locate('#agent-prompt').inputValue()).includes('发送前核对'));
+    await page.keyboard.press('Escape');await settle();
+    check('退出示例返回智能体目录的原按钮',await active()==='agents-example-notice'&&!creations.length);
+    await home();
     const create=locate('#workbench-create-agent');
     const prompts={};
     for(const [key,name,keyword] of [['meeting','会议纪要助手','负责人'],['weekly','周报助手','下周计划'],['notice','通知润色助手','发送前核对']]){

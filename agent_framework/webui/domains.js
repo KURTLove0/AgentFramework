@@ -73,12 +73,66 @@ function domainMethodContent(domain){
 function domainTableRow(d){
  return `<tr id="domain-row-${esc(d.id)}" tabindex="-1"><td><strong>${esc(d.name)}</strong>${domainDescriptionContent(d)}</td><td data-label="工作方式">${domainMethodContent(d)}</td><td data-label="关联智能体">${d.agent_count?`<button type="button" id="${esc(domainControlId(d.id,'agents'))}" class="text-button" data-domain-agents="${esc(d.id)}" aria-label="查看 ${esc(d.name)} 关联的 ${d.agent_count} 个智能体">${d.agent_count} 个 ${icon('arrow')}</button>`:'<span class="muted">尚未关联</span>'}</td><td data-label="状态"><span class="pill ${d.archived?'':'good'}">${d.archived?'已归档':'可用'}</span><small class="domain-row-version">v${d.revision}</small></td><td class="domain-actions">${d.archived?`<button type="button" id="${esc(domainControlId(d.id,'archive'))}" class="button secondary" data-domain-archive="${esc(d.id)}">恢复</button>`:`${domainUseAction(d.id)}<button type="button" id="${esc(domainControlId(d.id,'edit'))}" class="text-button" data-domain-edit="${esc(d.id)}">编辑</button><button type="button" id="${esc(domainControlId(d.id,'archive'))}" class="text-button" data-domain-archive="${esc(d.id)}">归档</button>`}</td></tr>`;
 }
+function domainIllustration(){
+ // A shared specification and its consumer. This is a diagram of the
+ // relationship, not a representation of the number of linked profiles.
+ return `<svg class="domain-art" viewBox="0 0 310 190" fill="none" aria-hidden="true" focusable="false">
+  <g stroke="var(--feature-line)" stroke-linejoin="round" stroke-width="1.5">
+   <path d="m15 120 144-74 140 72-144 73ZM47 74l181 94m-174-7 193-99" stroke-dasharray="3 5"/>
+   <path d="m58 130 44-23 64 33 45-23m-33-66 58-30 33 17"/>
+   <circle cx="59" cy="130" r="4" fill="var(--surface)"/><circle cx="269" cy="38" r="4" fill="var(--surface)"/>
+   <path d="M7 115v9l75 40 71-37v-9" fill="var(--feature-line)"/>
+   <path d="M7 115 78 78l75 40-71 37Z" fill="var(--surface)"/>
+   <path d="M179 122v9l61 32 63-33v-9" fill="var(--feature-line)"/>
+   <path d="M179 122 242 89l61 32-63 33Z" fill="var(--surface)"/>
+  </g>
+  <g stroke-linejoin="round" stroke-linecap="round">
+   <path d="m30 65 49-26 51 27-49 26Z" fill="#abf4d9"/>
+   <path d="m30 65 51 27v43l-51-27Z" fill="#35b792"/>
+   <path d="m81 92 49-26v43l-49 26Z" fill="#11775f"/>
+   <path d="m54 52 52 27v18l11-6V73L65 46Z" fill="#076750"/>
+   <path d="m41 90 26 14m-26-5 17 9" stroke="#e1fff5" stroke-width="3"/>
+   <path d="M107 39v-7q0-9 10-9h65q11 0 11 11v35q0 10 10 10h9" stroke="var(--illustration)" stroke-width="2.2" stroke-dasharray="3 5"/>
+   <path d="M204 72l8 7-8 7" stroke="var(--illustration)" stroke-width="2.2"/>
+   <rect x="132" y="5" width="33" height="38" rx="6" fill="var(--surface)" stroke="var(--feature-line)" stroke-width="1.5"/>
+   <path d="M141 16h15m-15 8h15m-15 8h8" stroke="var(--illustration)" stroke-width="2.2"/>
+   <path d="M211 99v16q0 10 29 17 22-6 31-14V96Z" fill="#7d84d7"/>
+   <path d="m207 63 19-10q7-4 14-2l35 12q6 2 6 10v22q0 7-7 11l-18 10Z" fill="#c9cef8"/>
+   <path d="m258 81 23-11v25q0 7-7 11l-18 10Z" fill="#838de1"/>
+   <path d="M203 75q0-14 12-11l34 10q12 4 12 14v19q0 13-12 9l-34-10q-12-4-12-15Z" fill="#454c91"/>
+   <path d="M219 80v7m20-1v7" stroke="#e8fef9" stroke-width="5"/>
+   <path d="m225 96 9 3" stroke="#99edd0" stroke-width="2.5"/>
+   <path d="M242 57V43" stroke="#838de1" stroke-width="3"/><circle cx="242" cy="39" r="5.5" fill="var(--progress)"/>
+   <path d="M39 21v13m-6-6h12m235 7v15m-7-7h14" stroke="var(--illustration)" stroke-width="2"/>
+  </g>
+ </svg>`;
+}
+function domainBindings(domains){
+ if(!domains.length)return '';
+ const linked=domains.filter(d=>d.agent_count>0).sort((a,b)=>b.agent_count-a.agent_count);
+ const agents=linked.reduce((total,d)=>total+d.agent_count,0);
+ const coverage=linked.length?`当前列表共 ${domains.length} 个领域，其中 ${linked.length} 个已被选用。`
+  :domains.some(d=>!d.archived)?'创建智能体时可直接选用这些可用领域。':'恢复领域后，可在创建智能体时选用。';
+ const leaders=linked.slice(0,3).map(d=>`<button type="button" data-domain-jump="${esc(d.id)}" id="${esc(domainControlId(d.id,'jump'))}" aria-label="定位领域 ${esc(d.name)}，关联 ${d.agent_count} 个智能体" title="${esc(d.name)}">
+   <span>${esc(d.name)}</span>
+   <svg viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect width="100" height="6" fill="var(--border)"/><rect width="${100*d.agent_count/linked[0].agent_count}" height="6" fill="var(--illustration)"/></svg>
+   <b>${d.agent_count} 个</b>${icon('arrow')}</button>`).join('');
+ return `<section class="domain-bindings" aria-label="当前列表的领域关联">
+  ${domainIllustration()}
+  <div><h2>${agents?`已关联 <strong>${agents}</strong> 个智能体`:'尚未关联智能体'}</h2>
+   <p>${coverage}</p>
+   <p>执行模板、工具和验收要求在每个智能体中单独配置。</p>
+  </div>
+  ${leaders?`<div class="domain-ranking"><h3>${linked.length>3?'关联智能体最多的 3 个领域':'按关联智能体数量排序'}</h3>${leaders}</div>`:''}
+ </section>`;
+}
 function domainsPage(){
  const domains=filteredDomains(),all=state.domainCatalog||[],active=all.filter(d=>!d.archived).length,filtered=(state.domainQuery||'').trim()||(state.domainStatus||'active')!=='active',onlyArchived=!filtered&&all.length>0&&!active;
- return `<div class="domains-page"><header class="page-head"><div><h1 id="domains-heading" tabindex="-1">处理领域</h1><p>统一维护业务范围与工作方式，供当前工作空间的智能体复用。</p></div><button type="button" id="domain-create" class="button primary" data-domain-new>${icon('plus')}新建领域</button></header>${domainManagementBanner()}${domainFeedback()}${directoryDrafts.banner('domain')}
- <div class="domain-explanation"><span>${icon('box')}</span><p>领域描述业务范围，工作方式可自由填写。执行模板、工具与验收要求在智能体中单独配置。</p></div>
+ return `<div class="domains-page"><header class="page-head"><div><h1 id="domains-heading" tabindex="-1">处理领域</h1><p>保存常用业务范围和工作方式，供当前工作空间的智能体复用。</p></div><button type="button" id="domain-create" class="button primary" data-domain-new>${icon('plus')}新建领域</button></header>${domainManagementBanner()}${domainFeedback()}${directoryDrafts.banner('domain')}
+
  <section class="agent-directory-surface" aria-label="处理领域列表"><div class="domain-toolbar"><div class="agent-directory-scopes" role="group" aria-label="按领域状态筛选">${[['active','可用',active],['archived','已归档',all.length-active],['all','全部',all.length]].map(([id,label,count])=>`<button type="button" id="domain-status-${id}" data-domain-status="${id}" aria-pressed="${(state.domainStatus||'active')===id}">${label}<span>${count}</span></button>`).join('')}</div><label class="filter-input agent-directory-search">${icon('search')}<span class="sr-only">搜索处理领域</span><input id="domain-search" type="search" value="${esc(state.domainQuery||'')}" placeholder="搜索名称、用途、工作方式" aria-label="搜索处理领域" autocomplete="off" maxlength="2000"></label>${filtered?'<button type="button" id="domain-clear-toolbar" class="text-button" data-domain-clear>清除条件</button>':''}</div>
- ${domains.length?`<table class="domain-table"><caption class="sr-only">当前工作空间的处理领域</caption><thead><tr><th scope="col">领域 / 用途</th><th scope="col">工作方式</th><th scope="col">关联智能体</th><th scope="col">状态</th><th scope="col"><span class="sr-only">操作</span></th></tr></thead><tbody>${domains.map(domainTableRow).join('')}</tbody></table>`:`<div class="domain-empty">${icon('box')}<h2>${onlyArchived?'暂无可用领域':filtered?'没有匹配的领域':'还没有处理领域'}</h2><p>${onlyArchived?'已有领域均已归档。恢复后可供新的智能体选用，已有智能体保留原配置。':filtered?'换个关键词或筛选条件，查看其他领域。':'保存常用业务范围与工作方式，创建智能体时直接复用。工作方式选填，后续可随时编辑。'}</p>${onlyArchived?'<button type="button" id="domain-show-archived" class="button secondary" data-domain-status="archived">查看已归档领域</button>':filtered?'<button type="button" id="domain-clear-empty" class="button secondary" data-domain-clear>清除条件</button>':'<button type="button" class="button primary" data-domain-new>新建领域</button>'}</div>`}
+ ${domainBindings(domains)}
+ ${domains.length?`<table class="domain-table"><caption class="sr-only">当前工作空间的处理领域</caption><thead><tr><th scope="col">领域 / 用途</th><th scope="col">工作方式</th><th scope="col">关联智能体</th><th scope="col">状态</th><th scope="col"><span class="sr-only">操作</span></th></tr></thead><tbody>${domains.map(domainTableRow).join('')}</tbody></table>`:`<div class="domain-empty${!all.length&&!filtered?' domain-start':''}">${!all.length&&!filtered?domainIllustration():emptyIllustration(filtered?'search':'box')}<div><h2>${onlyArchived?'暂无可用领域':filtered?'没有匹配的领域':'还没有处理领域'}</h2><p>${onlyArchived?'已有领域均已归档。恢复后可供新的智能体选用，已有智能体保留原配置。':filtered?'换个关键词或筛选条件，查看其他领域。':'为领域命名，写下业务范围和工作方式。创建智能体时可直接选用，再单独配置执行模板、工具和验收要求。'}</p>${onlyArchived?'<button type="button" id="domain-show-archived" class="button secondary" data-domain-status="archived">查看已归档领域</button>':filtered?'<button type="button" id="domain-clear-empty" class="button secondary" data-domain-clear>清除条件</button>':'<button type="button" class="button secondary" data-domain-new>新建领域</button>'}</div></div>`}
  <footer class="domain-list-footer" role="status" aria-live="polite">显示 ${domains.length} / ${all.length} 个领域 · 当前工作空间独立管理</footer></section></div>`;
 }
 function setDomainFeedback(domain,operation,context){
@@ -93,10 +147,10 @@ function openDomainEditor(identity=null,draft=null){
  const form=$('#domain-form');form.reset();form.dataset.id=identity||'';form.dataset.revision=domain?.revision||0;
  $('#domain-dialog-title').textContent=domain?'编辑处理领域':'新建处理领域';
  $('#domain-name').value=domain?.name||'';$('#domain-description').value=domain?.description||'';$('#domain-method').value=domainWorkMethod(domain);$('#domain-method').disabled=false;
- $('#domain-method-help').textContent='可自由描述处理步骤、采用的方法和输出要求，最多 4000 字。后续可修改，执行模板在智能体中独立配置。';
+ $('#domain-method-help').textContent='最多 4000 字。执行模板在智能体中单独配置。';
  directoryReset('domain');$('#domain-error').hidden=true;
  for(const field of $$('[data-validation-error]',form))clearStructuredFieldError(field,true);
- state.domainEditorSession=domainOperationContext();state.domainEditorInitial=domainFormSnapshot();state.domainEditorSaving=false;state.domainEditorComposing=false;state.domainEditorFocus=null;rememberDomainDialogOpener($('#domain-dialog'));$('#domain-dialog').showModal();$('#domain-name').focus({preventScroll:true});directoryDrafts.start('domain',draft);
+ state.domainEditorSession=domainOperationContext();state.domainEditorInitial=domainFormSnapshot();state.domainEditorSaving=false;state.domainEditorComposing=false;state.domainEditorFocus=null;rememberDomainDialogOpener($('#domain-dialog'));$('#domain-dialog').showModal();$('#domain-name').focus({preventScroll:true});directoryDrafts.start('domain',draft);showDirectoryPreview('domain');
 }
 async function saveDomainEditor(){
  if(state.domainEditorSaving||state.domainEditorComposing)return;
@@ -184,6 +238,10 @@ document.addEventListener('click',e=>{
  const manage=e.target.closest('#agent-dialog [data-manage-domains]');if(manage){e.preventDefault();void startDomainManagementFromAgent();return;}
  const find=name=>e.target.closest('[data-'+name+']');
  try{
+  if(find('domain-jump')){
+   const row=document.getElementById('domain-row-'+find('domain-jump').dataset.domainJump);
+   row?.focus({preventScroll:true});row?.scrollIntoView({block:'nearest',behavior:'instant'});
+  }
   if(find('domain-new'))openDomainEditor();
   if(find('domain-edit'))openDomainEditor(find('domain-edit').dataset.domainEdit);
   if(find('domain-archive'))confirmDomainArchive(find('domain-archive').dataset.domainArchive);

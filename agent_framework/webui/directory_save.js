@@ -76,6 +76,48 @@ function directoryValues(kind){
 function directorySubmittedValues(kind,record){
  return JSON.stringify(Object.keys(directoryEditorFields[kind]).map(key=>record[key]));
 }
+// Read the same baseline as the save dialog. A draft or conflict merge can
+// replace it while the form is open. The preview never owns the editable values.
+function showDirectoryPreview(kind){
+ const form=$('#'+kind+'-form'),panel=$('#'+kind+'-preview'),dialog=form.closest('dialog');
+ const fields=Object.entries(directoryEditorFields[kind]);
+ if(!panel.childElementCount){
+  panel.innerHTML=`<div class="directory-preview-head">${icon('list')}<h3>保存前核对</h3></div>
+   <p class="directory-preview-meta"></p>
+   ${fields.map(([key,label])=>`<section data-preview-field="${key}">
+    <h4>${label}<span></span></h4><p></p>
+    <details hidden><summary>查看原值<span class="sr-only">（${label}）</span></summary><div tabindex="0" role="region" aria-label="${label}原值"></div></details>
+   </section>`).join('')}`;
+  form.addEventListener('input',()=>showDirectoryPreview(kind));
+  dialog.addEventListener('close',()=>{
+   if(dialog.open)return;
+   for(const detail of panel.querySelectorAll('details'))detail.open=false;
+   for(const node of panel.querySelectorAll('p,[role=region]'))node.textContent='';
+  });
+ }
+ const base=JSON.parse(kind==='workspace'?workspaceDialogState.initial:state.domainEditorInitial);
+ const editing=!!form.dataset.id;
+ let changes=0,missing=0;
+ fields.forEach(([key],index)=>{
+  const input=directoryInput(kind,key),value=input.value,original=base[index]||'';
+  const block=panel.querySelector('[data-preview-field="'+key+'"]'),details=block.querySelector('details');
+  const dirty=editing&&original!==value,empty=!value.trim(),required=empty&&input.required;
+  if(dirty)changes++;
+  if(required)missing++;
+  block.querySelector('h4 span').textContent=required?'待填写':dirty?'已修改':'';
+  block.querySelector('p').textContent=empty?'未填写':value;
+  block.classList.toggle('is-empty',empty);
+  block.classList.toggle('is-changed',dirty);
+  if(!dirty)details.open=false;
+  details.hidden=!dirty;
+  const before=details.querySelector('div');
+  const originalText=original||'未填写';
+  if(before.textContent!==originalText)before.textContent=originalText;
+ });
+ const summary=editing?'基于 v'+form.dataset.revision+' · '+(changes?'已修改 '+changes+' 项':'尚未修改'):
+  missing?'还需填写 '+missing+' 项必填内容':'必填内容已填写';
+ panel.querySelector('.directory-preview-meta').textContent=summary;
+}
 function directoryRecordDetails(kind,record,label){
  const details=document.createElement('details'),summary=document.createElement('summary');
  summary.textContent=label;details.append(summary);
@@ -136,7 +178,7 @@ function directoryKeepEdits(kind,attempt,saved,current,setInitial){
  if(current&&original===directorySubmittedValues(kind,directoryValues(kind)))return false;
  form.dataset.id=saved.id;form.dataset.revision=String(saved.revision);
  $('#'+kind+'-dialog-title').textContent=kind==='workspace'?'编辑工作空间':'编辑处理领域';
- setInitial(original);directoryReset(kind);
+ setInitial(original);directoryReset(kind);showDirectoryPreview(kind);
  if(!current||current.deleted||current.archived){
   button.disabled=true;form.directoryConflict=true;
   directoryNotice(kind,'原提交已保存','这条记录'+(!current?'已不可用':current.deleted?'已删除':'已归档')+'。请复制需要保留的文字，返回目录查看当前状态。');
@@ -165,6 +207,7 @@ function directoryCompare(kind,current,initial,setInitial,title){
    }else if(current[key]!==base[index]&&current[key]!==field.value)conflicts.push(title);
   });
   setInitial(directorySubmittedValues(kind,current));form.dataset.revision=String(current.revision);
+  showDirectoryPreview(kind);
   directoryReset(kind);
   directoryDrafts.track(kind);
   details.open=conflicts.length>0;

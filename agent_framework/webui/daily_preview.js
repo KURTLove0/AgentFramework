@@ -123,14 +123,16 @@ function dailyPreviewRow(s,row,i){
  const action=dailyPreviewLabels[row.action];
  const stateLabel=Object.hasOwn(labels,row.run_status)?labels[row.run_status]:row.run_status;
  const link=row.run_id?`<a class="text-button" href="#/workbench/${encodeURIComponent(row.run_id)}" data-preview-run="${esc(row.run_id)}">查看任务 · ${esc(stateLabel)}</a>`:'';
- return `<section data-preview-item="${esc(row.id)}" data-preview-action="${row.action}" data-preview-hidden="${hidden}">
+ return `<section data-preview-item="${esc(row.id)}" data-preview-action="${row.action}" data-preview-hidden="${hidden}" tabindex="-1" aria-label="任务 ${number} · ${action}">
   <div class="daily-preview-heading"><strong>任务 ${number}</strong><span class="daily-preview-action">${action}</span>
    ${hidden?'<span class="daily-preview-hidden">筛选已隐藏</span>':''}${link}</div>
-  <p class="daily-preview-agent">${esc(agent)} · v${row.agent_revision}${original.task.grant?' · 已授予草稿创建权限':''}</p>
+  <div class="daily-preview-body">
   <p class="daily-preview-goal">${esc(row.goal)}</p>
+  <p class="daily-preview-agent">${esc(agent)} · v${row.agent_revision}${original.task.grant?' · 已授予草稿创建权限':''}</p>
   ${row.reason?`<p class="daily-preview-reason">${esc(row.reason)}</p>`:''}
   ${row.action==='BLOCKED'?dailyRepairButton(s.plan,original,true):''}
   <details><summary>完整目标</summary><p tabindex="0" role="region" aria-label="任务 ${number} 完整目标">${esc(row.goal)}</p></details>
+  </div>
  </section>`;
 }
 function sameDailyPreview(previous,data){
@@ -153,7 +155,15 @@ function renderDailyPreview(s,data,changed){
  const names=Object.keys(dailyPreviewLabels);
  const count=k=>data.items.filter(row=>row.action===k).length;
  const hiddenCreates=data.items.filter(row=>s.hidden.has(row.id)&&row.action==='CREATE').length;
- $('#daily-preview-summary').textContent=names.filter(k=>count(k)||k==='CREATE'&&data.items.some(row=>row.status==='READY')).map(k=>dailyPreviewLabels[k]+' '+count(k)+' 项').join(' · ');
+ if(updated){
+  const groups=names.filter(k=>count(k)||k==='CREATE'&&data.items.some(row=>row.status==='READY'));
+  const links=groups.map(k=>{
+   const label=dailyPreviewLabels[k],n=count(k),text=label+' <strong>'+n+'</strong> 项';
+   if(!n||groups.length===1)return '<span>'+text+'</span>';
+   return `<button type="button" data-preview-jump="${k}" aria-controls="daily-preview-items" aria-label="${label} ${n} 项，定位到第一项">${text}${icon('chevron')}</button>`;
+  });
+  $('#daily-preview-summary').innerHTML='<div data-action-group>'+links.join('')+'</div>';
+ }
  const canSubmit=dailyPreviewDispatchButton(s,data),retry=data.dispatch_state==='FAILED';
  const submit=$('#daily-preview-submit');
  submit.hidden=!canSubmit;
@@ -217,6 +227,13 @@ dailyPreviewDialog.addEventListener('click',event=>{
  const s=dailyPreviewSession;
  if(!s||!dailyPreviewCurrent(s))return;
  if(event.target.closest('#daily-preview-close'))closeDailyPreview();
+ const jump=event.target.closest('[data-preview-jump]');
+ if(jump){
+  const target=$$('[data-preview-item]',dailyPreviewDialog).find(item=>item.dataset.previewAction===jump.dataset.previewJump);
+  target?.focus({preventScroll:true});
+  target?.scrollIntoView({block:'start',behavior:'instant'});
+  return;
+ }
  if(event.target.closest('#daily-preview-refresh')){
   if(s.stale){closeDailyPreview();void refresh();}
   else void readDailyPreview(s);

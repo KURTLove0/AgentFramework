@@ -27,13 +27,13 @@ function openDraftInbox(opener,saved=null){
   workspace:state.workspaceId,selected:saved?.task,view:saved?.view,query:saved?.query||'',onlyReview:!!saved?.onlyReview};
  dialog.innerHTML=`<section class="structured-dialog-form">
   <div class="dialog-head">
-   <h2 id="draft-inbox-title">消息草稿</h2>
+   <h2 class="task-box-title" id="draft-inbox-title">${icon('pencil')}消息草稿</h2>
    <button type="button" class="text-button" id="draft-inbox-backup">备份草稿</button>
    <button type="button" class="text-button" id="draft-inbox-restore">恢复草稿</button>
    <button type="button" class="icon-button" data-close aria-label="关闭消息草稿">${icon('close')}</button>
   </div>
   <div class="draft-inbox-filters" role="search" aria-label="搜索本机保存的消息">
-   <input id="draft-inbox-search" type="search" placeholder="搜索消息、任务名称或编号" aria-label="搜索消息、任务名称或编号" maxlength="200" autocomplete="off" autofocus>
+   <span class="task-box-search">${icon('search')}<input id="draft-inbox-search" type="search" placeholder="搜索消息、任务名称或编号" aria-label="搜索消息、任务名称或编号" maxlength="200" autocomplete="off" autofocus></span>
    <button class="button secondary" id="draft-inbox-review" type="button" aria-pressed="${r.onlyReview}">只看待核对</button>
    <button class="text-button" type="button" id="draft-inbox-refresh">${icon('refresh')}刷新</button>
   </div>
@@ -42,7 +42,7 @@ function openDraftInbox(opener,saved=null){
    <button type="button" class="text-button" id="draft-inbox-reset" hidden>重置筛选</button>
   </div>
   <div class="draft-inbox-panes">
-   <div id="draft-inbox-list" role="group" aria-label="有草稿或待处理消息的任务"></div>
+   <div id="draft-inbox-list" data-preview-text="draft-inbox-body" role="group" aria-label="有草稿或待处理消息的任务"></div>
    <section id="draft-inbox-preview" aria-labelledby="draft-inbox-task">
     <h3 id="draft-inbox-task"></h3>
     <div id="draft-inbox-views" role="group" aria-label="查看保留的内容"></div>
@@ -99,7 +99,7 @@ function draftInboxMatches(r){
 function draftInboxOption(hit,selected){
  const {item,title,titleHit,snippet,context}=hit;
  const labels=[item.conflict&&'版本不同',item.repair&&'异常副本',item.pending&&'发送待核对',item.queue&&'排队修改',context?.archived&&'已归档'].filter(Boolean);
- return `<button type="button" data-draft-task="${esc(item.task)}" aria-pressed="${selected}" tabindex="${selected?0:-1}" aria-controls="draft-inbox-preview">
+ return `<button type="button" data-draft-task="${esc(item.task)}" data-review="${draftInboxNeedsReview(item)}" aria-pressed="${selected}" tabindex="${selected?0:-1}" aria-controls="draft-inbox-preview">
   <strong>${titleHit?.html||esc(title)}</strong>
   ${snippet?`<span class="draft-inbox-summary">${snippet}</span>`:''}
   <small>${esc(labels.join(' · ')||item.status)}${item.updated_at?`<time>${time(item.updated_at/1000)}</time>`:''}</small>
@@ -143,8 +143,8 @@ function draftInboxPreview(r){
  $('#draft-inbox-list').hidden=preview.hidden=go.hidden=copy.hidden=!hit;
  empty.hidden=!!hit;
  if(!hit){
-  empty.textContent=r.items.length?'没有符合条件的消息，请调整关键词或重置筛选。':
-   '这里会显示此工作空间保存在本机的追问、发送记录和排队修改。';
+  empty.innerHTML=r.items.length?taskBoxEmpty('search','没有符合条件的消息','请调整关键词或重置筛选。'):
+   taskBoxEmpty('pencil','暂无消息草稿','这里会显示此工作空间保存在本机的追问、发送记录和排队修改。');
   body.replaceChildren();views.replaceChildren();r.current=null;
   feedback.textContent=r.items.length?'':'草稿只保存在此浏览器。';
   return;

@@ -221,11 +221,47 @@ function captureWorkspaceReading(){
 function restoreWorkspaceReading(saved){
  for(const item of saved||[]){const element=document.getElementById(item.id);if(!element?.checkVisibility()||element.textContent!==item.text)continue;const selection=document.getSelection();if(item.selection&&!$('dialog[open]')&&selection?.isCollapsed&&element.firstChild?.nodeType===Node.TEXT_NODE){selection.setBaseAndExtent(element.firstChild,item.selection[0],element.firstChild,item.selection[1]);}element.scrollTop=item.top;element.scrollLeft=item.left;}
 }
+// Only the current workspace can open these destinations without a switch.
+// Keep inactive spaces free of links that would open the wrong resources.
+function workspaceResourceMap(){
+ const destinations=[['workbench','grid','任务工作台'],['agents','agent','智能体'],['library','book','知识库']];
+ return `<nav class="workspace-resource-map" aria-label="当前空间的资源">
+  <svg class="workspace-folder-art" viewBox="0 0 200 174" fill="none" aria-hidden="true" focusable="false">
+   <g stroke="var(--feature-line)" stroke-linejoin="round">
+    <path d="m6 93 90-46 98 51-90 47zM10 67l169 88M35 159l149-77" stroke-dasharray="3 5"/>
+    <path d="m24 118 67-34q9-5 18 0l68 34q8 5 0 10l-68 34q-9 5-18 0l-67-34q-8-5 0-10Z" fill="var(--feature-line)"/>
+    <path d="m24 111 67-34q9-5 18 0l68 34q8 5 0 10l-68 34q-9 5-18 0l-67-34q-8-5 0-10Z" fill="var(--surface)"/>
+    <path d="m58 111 46-21 52 23-46 25Z" fill="var(--blue-soft)" stroke="none"/>
+    <circle cx="35" cy="80" r="3.5" fill="var(--surface)"/><circle cx="179" cy="85" r="4" fill="var(--surface)"/>
+   </g>
+   <g stroke-linejoin="round" stroke-linecap="round">
+    <path d="M48 106 32 29q-1-8 6-6l32 7q4 1 6 6l7 11 57 13q6 2 6 9l-2 55-7 8-83-19q-5-1-6-7Z" fill="#126853"/>
+    <path d="M52 104 37 29l32 7 8 16 61 14 2 60Z" fill="#2aa083"/>
+    <path d="M62 98 49 24q-1-5 4-4l80 16q5 1 6 6l11 68Z" stroke="#719ccb" fill="#abcff5"/>
+    <path d="M62 102 66 29q0-6 6-5l75 17q6 1 6 7l-5 61Z" fill="#fbfdfc" stroke="#89b8ad"/>
+    <path d="m78 38 44 10m-44-1 30 7" stroke="#a6c9bd" stroke-width="3"/>
+    <path d="M48 107 58 59q1-7 8-5l40 9 11-8q3-2 8-1l37 8q5 1 3 8l-19 58q-2 7-10 5l-83-19q-7-1-5-7Z" fill="#31ad8a"/>
+    <path d="M49 105 59 58q1-6 8-4l39 9 11-9q3-2 8-1l37 8q5 1 3 7l-18 55q-2 7-10 5l-83-19q-6-1-5-4Z" fill="#70dcb6"/>
+    <path d="m61 57 44 10q2 0 5-2l10-8q1-1 4 0l37 8" stroke="#adf1d6" stroke-width="2"/>
+    <g fill="#065445" transform="matrix(1 .23 -.24 .98 92 76)">
+      <path d="m0 9 15-8 15 8-6 3-9-4-9 4ZM0 13l6 3v4l7 4v6L0 23Zm30 0-6 3v4l-7 4v6l13-7Z"/>
+      <path d="m9 15 6-3 6 3-6 3Z"/>
+    </g>
+    <path d="M161 17v17m-8-8h16M20 37v10m-5-5h10" stroke="var(--illustration)" stroke-width="2"/>
+   </g>
+  </svg>
+  <svg class="workspace-connectors" viewBox="0 0 70 150" preserveAspectRatio="none" fill="none" aria-hidden="true" focusable="false">
+   <path d="M2 75H70M14 75q16 0 16-16V41q0-16 16-16H70M14 75q16 0 16 16v18q0 16 16 16H70" stroke="var(--illustration)" stroke-width="1.4" vector-effect="non-scaling-stroke"/>
+   <circle cx="6" cy="75" r="4" fill="var(--illustration)"/>
+  </svg>
+  ${destinations.map(([view,glyph,label])=>`<a id="workspace-resource-${view}" href="#/${view}">${icon(glyph)}<span>${label}</span>${icon('arrow')}</a>`).join('')}
+ </nav>`;
+}
 function workspaceDirectoryCard(w){
  const current=w.id===state.workspaceId,id=esc(w.id);
  return `<article id="workspace-card-${id}" tabindex="-1" class="panel workspace-card ${current?'is-current':''} ${state.workspaceFeedback?.id===w.id?'resource-highlight':''}" aria-label="${esc(w.name)}${current?'，当前空间':''}">
  <div class="workspace-card-body"><div class="workspace-card-main"><div class="workspace-card-header"><span class="workspace-card-icon">${icon('workspace')}</span><div><h2>${esc(w.name)}</h2><span class="pill ${current?'good':''}">${current?'当前空间':'可用'}</span></div></div>${workspaceDirectoryDescription(w)}</div>
- <div class="workspace-card-context"><dl class="facts">${fact('所属业务',w.business)}${fact('使用场景',w.scenario)}</dl><details class="technical-details" data-key="workspace-meta-${id}"><summary id="workspace-meta-${id}">空间标识与版本</summary><dl class="facts">${fact('项目标识',w.project_id,true)}${fact('配置版本','v'+w.revision)}</dl><p class="field-help">项目标识创建后固定，编辑名称不会改写历史快照。</p></details></div></div>
+ <div class="workspace-card-context"><dl class="facts">${fact('所属业务',w.business)}${fact('使用场景',w.scenario)}</dl><details class="technical-details" data-key="workspace-meta-${id}"><summary id="workspace-meta-${id}">空间标识与版本</summary><dl class="facts">${fact('项目标识',w.project_id,true)}${fact('配置版本','v'+w.revision)}</dl><p class="field-help">项目标识创建后固定，编辑名称不会改写历史快照。</p></details></div>${current?workspaceResourceMap():''}</div>
  ${workspaceDirectoryDetails(w)}<div class="workspace-card-footer"><div class="agent-card-actions"><button class="button ${current?'secondary':'primary'}" id="workspace-enter-${id}" data-switch-workspace="${id}" ${current?'disabled aria-label="'+esc(w.name)+'，你正在此空间"':'aria-label="进入 '+esc(w.name)+'"'}>${current?'正在使用':'进入空间'}</button><button id="workspace-edit-${id}" class="button secondary" data-edit-workspace="${id}" aria-label="编辑 ${esc(w.name)}">编辑</button></div><button id="workspace-delete-${id}" class="text-button danger-text" data-delete-workspace="${id}" aria-label="删除 ${esc(w.name)}">删除</button></div></article>`;
 }
 function workspacesPage(){
@@ -259,7 +295,7 @@ document.addEventListener('click',event=>{
  const locate=event.target.closest('[data-workspace-locate]');if(!locate)return;const workspace=(state.workspaces||[]).find(w=>w.id===locate.dataset.workspaceLocate);if(!workspace)return;
  Object.assign(workspaceDirectoryState(),{query:'',status:workspace.deleted?'deleted':'active'});render();const target=document.getElementById((workspace.deleted?'workspace-deleted-':'workspace-card-')+workspace.id);target?.focus({preventScroll:true});target?.scrollIntoView({block:'center',behavior:'instant'});
 });
-function openWorkspace(identity=null,draft=null){if(workspaceDialogState.saving){toast('空间信息正在保存，请稍候。');return;}const w=(state.workspaces||[]).find(w=>w.id===identity),form=$('#workspace-form');form.reset();form.dataset.id=w?.id||'';form.dataset.revision=w?.revision||0;$('#workspace-dialog-title').textContent=w?'编辑工作空间':'创建工作空间';directoryReset('workspace');for(const field of ['name','business','scenario','description'])$('#workspace-'+field).value=w?.[field]||'';$('#workspace-error').hidden=true;workspaceDialogState.initial=workspaceFormSnapshot();workspaceDialogState.context=workspaceContext();workspaceDialogState.saving=false;workspaceDialogState.focus=null;rememberWorkspaceDirectoryOpener($('#workspace-dialog'));$('#workspace-dialog').showModal();$('#workspace-name').focus();directoryDrafts.start('workspace',draft);}
+function openWorkspace(identity=null,draft=null){if(workspaceDialogState.saving){toast('空间信息正在保存，请稍候。');return;}const w=(state.workspaces||[]).find(w=>w.id===identity),form=$('#workspace-form');form.reset();form.dataset.id=w?.id||'';form.dataset.revision=w?.revision||0;$('#workspace-dialog-title').textContent=w?'编辑工作空间':'创建工作空间';directoryReset('workspace');for(const field of ['name','business','scenario','description'])$('#workspace-'+field).value=w?.[field]||'';$('#workspace-error').hidden=true;workspaceDialogState.initial=workspaceFormSnapshot();workspaceDialogState.context=workspaceContext();workspaceDialogState.saving=false;workspaceDialogState.focus=null;rememberWorkspaceDirectoryOpener($('#workspace-dialog'));$('#workspace-dialog').showModal();$('#workspace-name').focus();directoryDrafts.start('workspace',draft);showDirectoryPreview('workspace');}
 const workspaceLifecycleRequests=new Map();
 async function workspaceLifecycle(identity,deleted,revision){
  if(deleted&&state.domainManagementReturn?.workspace===identity)throw Error('请先返回智能体配置，处理保留的编辑后再删除空间。');

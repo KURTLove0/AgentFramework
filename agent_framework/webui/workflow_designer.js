@@ -83,7 +83,7 @@ function openVisualFlowEditor(w=null,options={}){
   const f=$('#flow-editor-form');f.dataset.id=w?.id||'';f.dataset.revision=w?.revision||0;$('#flow-editor-title').textContent=w?.id?'编辑工作流':w?'审查工作流提案':'创建工作流';$('#flow-name').value=w?.name||'';$('#flow-description').value=w?.description||'';$('#flow-metadata').open=!w?.id;$('#flow-metadata summary').textContent=w?.name?'基本信息 · '+w.name:'1. 命名工作流';
   flowDesign={nodes:structuredClone(w?.nodes?.length?w.nodes:[flowNewNode(active[0])]),agentDrafts:structuredClone(w?.agent_drafts||[]),saveRequest:null,selected:null,connecting:null,seedOnly:!w,fit:false,zoom:1,positions:{},mobilePane:'canvas',invalidNode:null,undo:null};flowDesign.positions=flowLoadLayout(w?.id);flowPointer=null;flowDesign.selected=flowDesign.nodes[0].id;
   flowEditorSaving=false;lastFlowEditorFocus=null;flowSaveBegin();flowEnsureCanvasControls();flowSetMobilePane(w?.id?'inspector':'canvas');$('#flow-editor-error').hidden=true;renderFlowDesign();flowEditorMarkSaved();flowDesignMessage('选择节点配置目标和输入。保存后应用到新的工作流版本。');$('#flow-editor-dialog').showModal();flowSetMobilePane(w?.id?'inspector':'canvas');if(typeof initializeFlowDraft==='function')initializeFlowDraft(options);
-  if(!w?.id)$('#flow-name').focus();else $('[data-design-field="name"]')?.focus();
+  if(!w?.id)$('#flow-name').focus();else $('[data-design-field="name"]')?.focus({preventScroll:true});
 }
 function flowLayoutKey(identity){return identity?'agent-framework:flow-layout:'+JSON.stringify([state.meta?.tenant||'local',state.workspaceId||'workspace-default',identity]):null;}
 function flowCleanPositions(value){
@@ -99,6 +99,11 @@ function flowEnsureCanvasControls(){
   $('#flow-canvas-controls').insertAdjacentHTML('afterend','<div class="flow-mobile-panes" role="tablist" aria-label="工作流编辑区域"><button type="button" class="button secondary" role="tab" id="flow-pane-canvas" data-flow-pane="canvas" aria-controls="flow-canvas-region">画布</button><button type="button" class="button secondary" role="tab" id="flow-pane-inspector" data-flow-pane="inspector" aria-controls="flow-inspector">节点配置</button></div>');
   const body=$('.flow-tools-more-body');if(body)for(const selector of ['[data-flow-locate]','[data-flow-arrange]']){const button=$(selector);if(button)body.append(button);}
   $('#flow-canvas-controls').insertAdjacentHTML('beforeend','<label class="flow-node-picker" for="flow-node-picker"><span>切换节点</span><select id="flow-node-picker" aria-controls="flow-canvas flow-inspector"></select></label>');
+  $('#flow-canvas-controls').insertAdjacentHTML('beforeend',`<div class="flow-step-controls" role="group" aria-label="按列表顺序切换节点">
+    <button type="button" class="button secondary" data-flow-step="-1" aria-label="上一个节点" title="上一个节点" aria-controls="flow-canvas flow-inspector">${icon('arrow')}</button>
+    <button type="button" class="button secondary" data-flow-step="1" aria-label="下一个节点" title="下一个节点" aria-controls="flow-canvas flow-inspector">${icon('arrow')}</button>
+    <span id="flow-step-notice" class="sr-only" role="status"></span>
+  </div>`);
   if(body){body.prepend($('[data-flow-branch]'));body.append($('#flow-canvas-controls>.toolbar'),$('.flow-node-layout-help'));}
   $('#flow-canvas-controls').append($('.flow-mobile-panes'));$('.flow-tools-more').open=false;
 }
@@ -107,6 +112,11 @@ function syncFlowNodePicker(){
   const signature=JSON.stringify(flowDesign.nodes.map(node=>[node.id,node.name]));
   if(picker.dataset.nodes!==signature){picker.innerHTML=flowDesign.nodes.map((node,index)=>`<option value="${esc(node.id)}">${index+1} / ${flowDesign.nodes.length} · ${esc(node.name||'未命名节点')}</option>`).join('');picker.dataset.nodes=signature;}
   picker.value=flowDesign.selected||'';picker.disabled=flowEditorSaving;picker.title=flowDesign.nodes.find(node=>node.id===flowDesign.selected)?.name||'未命名节点';
+  for(const step of $$('[data-flow-step]')){
+    const target=flowDesign.nodes[picker.selectedIndex+Number(step.dataset.flowStep)];
+    step.setAttribute('aria-disabled',String(!target));
+    step.title=step.getAttribute('aria-label')+(target?' · '+(target.name||'未命名节点'):'');
+  }
 }
 function flowCanvasTextScale(){return (parseFloat(getComputedStyle(document.documentElement).fontSize)||16)/16;}
 function flowIsMobile(){return Math.min(window.innerWidth-32,1400)<72*16*flowCanvasTextScale();}
@@ -236,6 +246,14 @@ document.addEventListener('click',e=>{
   if(!e.target.closest('#flow-editor-dialog'))return;
   const find=attr=>e.target.closest('[data-'+attr+']');
   if(flowEditorSaving&&!find('close'))return;
+  const step=find('flow-step');
+  if(step){
+    const index=flowDesign.nodes.findIndex(node=>node.id===flowDesign.selected)+Number(step.dataset.flowStep);
+    const node=flowDesign.nodes[index];if(!node||flowPointer)return;
+    flowSelectNode(node.id);
+    $('#flow-step-notice').textContent=`节点 ${index+1} / ${flowDesign.nodes.length} · ${node.name||'未命名节点'}`;
+    return;
+  }
   if(find('flow-fit')){flowSetMobilePane('canvas',true);flowDesign.fit=!flowDesign.fit;if(!flowDesign.fit)flowDesign.zoom=1;flowPlaceCanvas();const viewport=$('.flow-canvas-viewport');if(flowDesign.fit){viewport.scrollLeft=0;viewport.scrollTop=0;}else flowRevealNode();flowDesignMessage(flowDesign.fit?'已适应画布。使用加减按钮可继续缩放。':'已恢复原始大小，并定位到选中节点。');}
   const zoom=find('flow-zoom');if(zoom)flowSetZoom(zoom.dataset.flowZoom==='reset'?1:flowCanvasZoom()*(zoom.dataset.flowZoom==='in'?1.2:1/1.2));
   if(find('flow-locate')){flowSetMobilePane('canvas',true);flowRevealNode();flowDesignMessage('已将选中节点移到画布视野中央。');}

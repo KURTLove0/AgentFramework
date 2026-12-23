@@ -27,26 +27,44 @@
  display:flex;align-items:center;gap:8px;flex-direction:row;min-width:0;margin:0;min-height:44px;
  color:var(--ink);font:500 var(--type-label)/1.5 var(--font);white-space:nowrap
 }
-#daily-report-dialog .daily-report-dates {border-top:1px solid var(--border);padding-bottom:0}
+#daily-report-dialog .daily-report-dates {border-top:1px solid var(--border);padding-bottom:0;background:var(--subtle)}
 #daily-report-dialog .daily-report-dates label {flex:1}
 #daily-report-dialog .daily-report-dates input {flex:1;min-width:0;font-variant-numeric:tabular-nums}
 #daily-report-dialog input[aria-invalid=true] {border-color:var(--amber)}
-#daily-report-dialog .daily-report-options {gap:24px}
+#daily-report-dialog .daily-report-options {gap:24px;background:var(--subtle);border-bottom:1px solid var(--border)}
 #daily-report-dialog .daily-report-options label {cursor:pointer}
 #daily-report-dialog .daily-report-options input {margin:0;flex:none;width:1.25em;height:1.25em;font-size:inherit;accent-color:var(--blue)}
 #daily-report-dialog #daily-report-format {margin-left:auto}
 #daily-report-summary:not([hidden]) {
  display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 22px;padding:10px var(--report-pad);
- background:var(--subtle);font-size:var(--type-label);line-height:1.5;font-variant-numeric:tabular-nums
+ background:var(--surface);font-size:var(--type-label);line-height:1.5;font-variant-numeric:tabular-nums
 }
-#daily-report-summary b {font-size:var(--type-body);color:var(--ink)}
+#daily-report-summary b {font-size:var(--type-body);color:var(--blue);font-weight:600}
 #daily-report-summary small {margin-left:auto}
+.daily-report-breakdown {display:none}
+@media(min-height:720px) {
+ #daily-report-dialog {container:report-body / inline-size}
+ @container report-body (min-width:42rem) {
+  #daily-report-summary:not(:has(#daily-report-pager:not([hidden]))) .daily-report-breakdown:not(:empty) {
+   display:flex;align-items:center;flex:1 0 100%;gap:16px;margin-top:8px;color:var(--muted);font-size:var(--type-help)
+  }
+  .daily-report-breakdown svg {flex:1;min-width:0;height:8px;border-radius:4px}
+  .daily-report-breakdown span {display:inline-flex;align-items:center;gap:6px}
+  .daily-report-breakdown span::before {content:'';width:8px;height:8px;border-radius:50%;background:var(--border-strong)}
+  .daily-report-breakdown .amber::before {background:var(--amber)}
+  .daily-report-breakdown .green::before {background:var(--green)}
+  .daily-report-breakdown .blue::before {background:var(--progress)}
+ }
+}
 #daily-report-dialog #daily-report-preview {
  display:block;flex:1;resize:none;min-height:0;width:auto;margin:8px var(--report-pad) 0;padding:10px 12px;
  color:var(--ink);line-height:var(--line-reading);font-size:var(--type-body);font-family:var(--font);
+ background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
  font-variant-numeric:tabular-nums;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere
 }
 #daily-report-dialog #daily-report-preview[hidden] {display:none}
+#daily-report-dialog:has(#daily-report-format option[value=csv]:checked) #daily-report-preview {font-family:var(--mono)}
+#daily-report-dialog:has(#daily-report-detail:checked) #daily-report-hint {background:var(--amber-soft)}
 #daily-report-dialog #daily-report-view:not([hidden]) {margin-left:auto}
 #daily-report-dialog #daily-report-view:not([hidden])+#daily-report-format {margin-left:0}
 #daily-report-pager:not([hidden]) {margin-left:auto;display:flex;align-items:center;gap:8px;align-self:center}
@@ -89,4 +107,10 @@
  #daily-report-dialog label {gap:6px}
  #daily-report-summary:has(#daily-report-pager:not([hidden])) {gap:4px 14px;align-items:center;padding-block:2px}
  #daily-report-table :is(th,td) {padding:6px 10px}
+}
+@media(max-width:700px) {
+ #daily-report-dialog :is(.dialog-head,.dialog-foot,.daily-report-dates,.daily-report-options) {flex-wrap:wrap;gap:4px 8px}
+ #daily-report-dialog .daily-report-dates label {flex:1 1 10rem}
+ #daily-report-dialog #daily-report-status {flex-basis:100%}
+ #daily-report-dialog #daily-report-copy {margin-left:auto}
 }

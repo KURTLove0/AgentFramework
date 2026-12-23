@@ -35,62 +35,102 @@ function closeFormPicker(restore=false){
  if(restore&&p.trigger.isConnected)p.trigger.focus({preventScroll:true});
 }
 function pickerOptionDisabled(option){return option.disabled||option.parentElement?.disabled;}
-function pickerOptions(p){return [...p.select.options].filter(o=>!o.hidden&&!o.parentElement?.hidden&&((o.label||o.textContent)+' '+(o.dataset.description||'')+' '+(o.parentElement?.label||'')).toLocaleLowerCase().includes(p.search.value.trim().toLocaleLowerCase()));}
+function pickerOptions(p,query){return [...p.select.options].filter(o=>!o.hidden&&!o.parentElement?.hidden&&((o.label||o.textContent)+' '+(o.dataset.description||'')+' '+(o.parentElement?.label||'')).toLocaleLowerCase().includes(query));}
+function pickerMatch(text,query){
+ if(!query)return esc(text);
+ const folded=text.toLocaleLowerCase(),start=folded.indexOf(query);
+ // Case folding can expand a character. Never split the original label at a shifted offset.
+ if(start<0||folded.length!==text.length)return esc(text);
+ const end=start+query.length;
+ return esc(text.slice(0,start))+'<mark>'+esc(text.slice(start,end))+'</mark>'+esc(text.slice(end));
+}
 function highlightPicker(p,index){
  p.index=index>=0&&index<p.options.length&&!pickerOptionDisabled(p.options[index])?index:-1;p.activeOption=p.options[p.index];
  if(p.activeOption&&p.needsReselection){
   p.needsReselection=false;
   p.status.textContent=p.options.filter(o=>!pickerOptionDisabled(o)).length+' 个可选项';
  }
- const nodes=[...p.list.querySelectorAll('[role=option]')];nodes.forEach((node,i)=>node.classList.toggle('is-active',i===p.index));
- const active=nodes[p.index],owner=p.searchable?p.search:p.list;
+ p.list.querySelector('.is-active')?.classList.remove('is-active');
+ const active=p.rows[p.index],owner=p.searchable?p.search:p.list;
  p.search.removeAttribute('aria-activedescendant');p.list.removeAttribute('aria-activedescendant');
- if(active){owner.setAttribute('aria-activedescendant',active.id);if(pickerOpen===p&&!p.popup.hidden)active.scrollIntoView({block:'nearest'});}
+ if(active){active.classList.add('is-active');owner.setAttribute('aria-activedescendant',active.id);if(pickerOpen===p&&!p.popup.hidden)active.scrollIntoView({block:'nearest',behavior:'instant'});}
 }
-function movePicker(p,direction,edge=false){
+function movePicker(p,direction,edge=false,page=false){
  const enabled=p.options.map((o,i)=>pickerOptionDisabled(o)?-1:i).filter(i=>i>=0);if(!enabled.length){highlightPicker(p,-1);return;}
- const current=enabled.indexOf(p.index),next=edge?(direction>0?enabled.length-1:0):Math.max(0,Math.min(enabled.length-1,current+(direction>0?1:-1)));
+ const current=enabled.indexOf(p.index);
+ let next=edge?(direction>0?enabled.length-1:0):Math.max(0,Math.min(enabled.length-1,current+direction));
+ if(page&&current>=0){
+  // Descriptions, groups and enlarged text make each page a different number of rows.
+  const row=p.rows[p.index],distance=Math.max(1,p.list.clientHeight-row.offsetHeight);
+  while(enabled[next+direction]!==undefined&&Math.abs(p.rows[enabled[next]].offsetTop-row.offsetTop)<distance)next+=direction;
+  p.list.scrollTop+=p.rows[enabled[next]].offsetTop-row.offsetTop;
+ }
  highlightPicker(p,enabled[next]);
 }
 function pickerFingerprint(p){return JSON.stringify([p.select.value,p.search.value,[...p.select.options].map(o=>[o.value,o.label,o.textContent,o.dataset.description,o.disabled,o.hidden,o.parentElement?.disabled,o.parentElement?.hidden,o.parentElement?.label])]);}
 function renderPicker(p,catalogChanged=false){
- const previous=p.activeOption;
+ const previous=p.activeOption,focused=document.activeElement;
  if(!catalogChanged)p.needsReselection=false;
- p.searchable=p.select.dataset.pickerSearch!=='false'&&(p.select.options.length>7||['agent-domain','task-agent','agent-model'].includes(p.select.id)||p.select.dataset.pickerSearch==='true');
- p.popup.dataset.searchable=String(p.searchable);p.search.parentElement.hidden=!p.searchable;p.status.hidden=!p.searchable;p.popup.querySelector('.select-keyboard-hints').hidden=!p.searchable;p.list.tabIndex=p.searchable?-1:0;
- p.fingerprint=pickerFingerprint(p);p.options=pickerOptions(p);let group=null,markup='';
- p.options.forEach((o,i)=>{const parent=o.parentElement?.tagName==='OPTGROUP'?o.parentElement:null;if(parent!==group){if(group)markup+='</div>';group=parent;if(group)markup+=`<div role="group" aria-label="${esc(group.label)}"><div class="select-option-group" aria-hidden="true">${esc(group.label)}</div>`;}
-  markup+=`<div role="option" id="${p.select.id}-option-${i}" aria-selected="${o.selected}" aria-disabled="${!!pickerOptionDisabled(o)}" class="${pickerOptionDisabled(o)?'is-disabled':''}" data-picker-index="${i}"><span>${esc(o.label||o.textContent)}${o.dataset.description?`<small class="select-option-description">${esc(o.dataset.description)}</small>`:''}</span>${o.selected?icon('check'):''}</div>`;
+ const query=p.search.value.trim().toLocaleLowerCase();
+ p.fingerprint=pickerFingerprint(p);p.options=pickerOptions(p,query);let group=null,markup='';
+ p.options.forEach((o,i)=>{const parent=o.parentElement?.tagName==='OPTGROUP'?o.parentElement:null;if(parent!==group){if(group)markup+='</div>';group=parent;if(group)markup+=`<div role="group" aria-label="${esc(group.label)}"><div class="select-option-group" aria-hidden="true">${pickerMatch(group.label,query)}</div>`;}
+  markup+=`<div role="option" id="${p.select.id}-option-${i}" aria-selected="${o.selected}" aria-disabled="${!!pickerOptionDisabled(o)}" class="${pickerOptionDisabled(o)?'is-disabled':''}" data-picker-index="${i}"><span>${pickerMatch(o.label||o.textContent,query)}${o.dataset.description?`<small class="select-option-description">${pickerMatch(o.dataset.description,query)}</small>`:''}</span>${o.selected?icon('check'):''}</div>`;
  });if(group)markup+='</div>';p.list.innerHTML=markup;
- p.empty.hidden=!!p.options.length;p.status.textContent=p.options.filter(o=>!pickerOptionDisabled(o)).length+' 个可选项';
+ p.rows=p.list.querySelectorAll('[role=option]');
+ const count=p.options.filter(o=>!pickerOptionDisabled(o)).length;
+ p.empty.hidden=!!p.options.length;
+ p.empty.querySelector('p').textContent=query?'没有找到匹配的选项':'暂时没有可选项';
+ p.empty.querySelector('button').hidden=!query;
+ // Keep one clear action available, even when a background update changes the result count.
+ p.clear.hidden=!p.search.value||!p.options.length;
+ p.status.textContent=count+' 个可选项';
+ p.popup.querySelector('.select-keyboard-hints').hidden=!p.searchable||!count;
  p.create.hidden=p.select.id!=='agent-domain';p.create.textContent=p.search.value.trim()?'新建“'+p.search.value.trim()+'”领域':'新建处理领域';
  const workspace=p.select.id==='workspace-picker';
  let index=p.options.findIndex(o=>!pickerOptionDisabled(o)&&(o===previous||workspace&&o.value===previous?.value));
  // Do not let a subsequent refresh implicitly confirm a different workspace.
  if(catalogChanged&&workspace&&previous&&index<0)p.needsReselection=true;
+ p.status.classList.toggle('sr-only',!p.options.length&&!p.needsReselection);
  if(p.needsReselection)p.status.textContent='原选项已不可用，请重新选择。';
  else{
   if(index<0)index=p.options.findIndex(o=>o.selected&&!pickerOptionDisabled(o));
   if(index<0)index=p.options.findIndex(o=>!pickerOptionDisabled(o));
  }
  highlightPicker(p,index);
- if(pickerOpen===p&&p.search.parentElement.hidden&&document.activeElement===p.search)p.list.focus({preventScroll:true});
+ if(catalogChanged&&p.searchable&&(p.clear.hidden&&focused===p.clear||p.empty.hidden&&p.empty.contains(focused)))p.search.focus({preventScroll:true});
 }
 function positionPicker(p){
  const box=p.trigger.getBoundingClientRect(),viewport=window.visualViewport,margin=12,gap=4,left=viewport?.offsetLeft||0,top=viewport?.offsetTop||0,viewportWidth=viewport?.width||innerWidth,viewportHeight=viewport?.height||innerHeight;
- const workspace=p.select.id==='workspace-picker';
- const preferredWidth=workspace?32*parseFloat(getComputedStyle(document.documentElement).fontSize):240;
+ const workspace=p.select.id==='workspace-picker',sheet=innerWidth<=700;
+ const rem=parseFloat(getComputedStyle(document.documentElement).fontSize);
+ const preferredWidth=(workspace?32:p.searchable?20:15)*rem;
  const width=Math.min(Math.max(box.width,preferredWidth),viewportWidth-margin*2);
- const below=top+viewportHeight-box.bottom-margin-gap,above=box.top-top-margin-gap,up=below<220&&above>below,height=Math.max(0,Math.min(workspace?viewportHeight*.78:400,up?above:below));
+ const below=top+viewportHeight-box.bottom-margin-gap,above=box.top-top-margin-gap,up=below<(p.searchable?18:12)*rem&&above>below;
+ // With enlarged text in a short window, allow overlap only if neither side can
+ // fit search, the optional create action and at least one multi-line choice.
+ const room=Math.max(0,viewportHeight-margin*2),minimum=p.searchable?(p.create.hidden?8:10)*rem+32:4*rem;
+ const height=sheet?room:Math.min(room,Math.max(minimum,Math.min(workspace?viewportHeight*.78:Math.max(400,18*rem),up?above:below)));
  p.popup.dataset.placement=up?'top':'bottom';
- Object.assign(p.popup.style,{width:width+'px',maxHeight:height+'px',left:Math.max(left+margin,Math.min(box.left,left+viewportWidth-width-margin))+'px'});
- const actualHeight=Math.min(height,p.popup.getBoundingClientRect().height||height);
- p.popup.style.top=(up?Math.max(top+margin,box.top-actualHeight-gap):box.bottom+gap)+'px';
- if(innerWidth<=700){p.popup.style.bottom=Math.max(margin,innerHeight-top-viewportHeight+margin)+'px';p.popup.style.setProperty('--picker-viewport-height',Math.max(0,viewportHeight-margin*2)+'px');}else{p.popup.style.removeProperty('bottom');p.popup.style.removeProperty('--picker-viewport-height');}
+ p.popup.dataset.compact=String(height<14*rem);
+ // Anchor the near edge, so filtering and asynchronous list changes never leave a gap.
+ const edge=top+margin,limit=top+viewportHeight-margin,anchor=up?Math.max(edge+height,Math.min(limit,box.top-gap)):Math.min(limit-height,Math.max(edge,box.bottom+gap));
+ Object.assign(p.popup.style,{
+  width:width+'px',maxHeight:height+'px',left:Math.max(left+margin,Math.min(box.left,left+viewportWidth-width-margin))+'px',
+  top:sheet||up?'auto':anchor+'px',bottom:sheet?'max('+Math.max(margin,innerHeight-limit)+'px,env(safe-area-inset-bottom))':up?innerHeight-anchor+'px':'auto'
+ });
+ if(sheet)p.popup.style.setProperty('--picker-viewport-height',room+'px');else p.popup.style.removeProperty('--picker-viewport-height');
+}
+function resizePicker(){
+ const p=pickerOpen;if(!p)return;
+ positionPicker(p);
+ p.rows[p.index]?.scrollIntoView({block:'nearest',behavior:'instant'});
 }
 function openFormPicker(p){
  if(p.wrapper.hidden||p.select.matches(':disabled'))return;
  syncFormPicker(p);closeFormPicker();pickerOpen=p;p.search.value='';p.activeOption=null;p.typeahead='';p.typedAt=0;p.popup.hidden=false;
+ // Keep the focus owner and any query stable if the catalog crosses the search threshold mid-session.
+ p.searchable=p.select.dataset.pickerSearch!=='false'&&(p.select.options.length>7||['agent-domain','task-agent','agent-model'].includes(p.select.id)||p.select.dataset.pickerSearch==='true');
+ p.popup.dataset.searchable=String(p.searchable);p.search.parentElement.hidden=!p.searchable;p.status.hidden=!p.searchable;p.list.tabIndex=p.searchable?-1:0;
  renderPicker(p);if(p.popup.showPopover)p.popup.showPopover();positionPicker(p);p.trigger.setAttribute('aria-expanded','true');p.search.setAttribute('aria-expanded','true');(p.searchable?p.search:p.list).focus({preventScroll:true});highlightPicker(p,p.index);
  if(p.select.id==='workspace-picker')void refreshWorkspaceChoices(p);
 }
@@ -132,9 +172,18 @@ function createFormPicker(select){
  const value=document.createElement('span');value.id=select.id+'-selected';trigger.append(value);trigger.insertAdjacentHTML('beforeend',icon('chevron'));
  trigger.setAttribute('aria-label',controlLabel(select));
  const popup=document.createElement('div');popup.className='select-popover';popup.setAttribute('popover','manual');popup.hidden=true;
- popup.innerHTML=`<div class="select-search">${icon('search')}<input type="search" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="${select.id}-options" aria-label="搜索${esc(controlLabel(select))}" placeholder="搜索${esc(controlLabel(select))}"></div><p class="select-result-count" role="status"></p><div id="${select.id}-options" class="select-options" role="listbox" aria-label="${esc(controlLabel(select))}"></div><div class="select-empty" hidden><p>没有找到匹配的选项</p><button type="button" class="text-button">清除搜索</button></div><button type="button" class="select-create" hidden></button><div class="select-keyboard-hints" aria-hidden="true"><span><kbd>↑</kbd> <kbd>↓</kbd> 选择 · <kbd>↵</kbd> 确认</span><span><kbd>Esc</kbd> 关闭</span></div>`;
+ const label=esc(controlLabel(select));
+ popup.innerHTML=`<div class="select-search">${icon('search')}
+   <input type="search" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="${select.id}-options" aria-label="搜索${label}" placeholder="搜索${label}">
+   <button type="button" class="select-query-clear" aria-label="清除搜索" title="清除搜索" hidden>${icon('close')}</button>
+  </div>
+  <p class="select-result-count" role="status"></p>
+  <div id="${select.id}-options" class="select-options" role="listbox" aria-label="${label}"></div>
+  <div class="select-empty" hidden><p></p><button type="button" class="text-button">清除搜索</button></div>
+  <button type="button" class="select-create" hidden></button>
+  <div class="select-keyboard-hints" aria-hidden="true"><span><kbd>↑</kbd> <kbd>↓</kbd> 选择 · <kbd>↵</kbd> 确认</span><span><kbd>Esc</kbd> 关闭</span></div>`;
  wrapper.append(trigger,popup);select.after(wrapper);select.classList.add('enhanced-select');select.tabIndex=-1;select.setAttribute('aria-hidden','true');
- const p={select,wrapper,trigger,value,popup,search:popup.querySelector('input'),status:popup.querySelector('[role=status]'),list:popup.querySelector('[role=listbox]'),empty:popup.querySelector('.select-empty'),create:popup.querySelector('.select-create'),index:0,options:[]};formPickers.set(select,p);
+ const p={select,wrapper,trigger,value,popup,search:popup.querySelector('input'),clear:popup.querySelector('.select-query-clear'),status:popup.querySelector('[role=status]'),list:popup.querySelector('[role=listbox]'),empty:popup.querySelector('.select-empty'),create:popup.querySelector('.select-create'),index:0,options:[]};formPickers.set(select,p);
  trigger.addEventListener('click',()=>pickerOpen===p?closeFormPicker(true):openFormPicker(p));
  trigger.addEventListener('keydown',e=>{if(['ArrowDown','ArrowUp','Home','End'].includes(e.key)){e.preventDefault();openFormPicker(p);if(e.key==='Home'||e.key==='End')movePicker(p,e.key==='End'?1:-1,true);else if(e.key==='ArrowUp')movePicker(p,1,true);}});
  p.search.addEventListener('compositionstart',()=>{p.composing=true;});
@@ -145,8 +194,8 @@ function createFormPicker(select){
   const listFocus=e.target===p.search||e.target===p.list;
   // Home/End and modified arrows belong to text editing in searchable pickers.
   // The non-editable listbox retains its first/last-option shortcuts.
-  const optionNavigation=listFocus&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey&&(['ArrowDown','ArrowUp'].includes(e.key)||(e.target===p.list&&['Home','End'].includes(e.key)));
-  if(optionNavigation){e.preventDefault();movePicker(p,['ArrowDown','End'].includes(e.key)?1:-1,['Home','End'].includes(e.key));}
+  const optionNavigation=listFocus&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey&&(['ArrowDown','ArrowUp','PageDown','PageUp'].includes(e.key)||(e.target===p.list&&['Home','End'].includes(e.key)));
+  if(optionNavigation){e.preventDefault();movePicker(p,['ArrowDown','PageDown','End'].includes(e.key)?1:-1,['Home','End'].includes(e.key),e.key.startsWith('Page'));}
   if(listFocus&&(e.key==='Enter'||(e.target===p.list&&e.key===' '))){e.preventDefault();choosePicker(p,p.index);}
   if(e.target===p.list&&e.key.length===1&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&e.key!==' '){
    e.preventDefault();const now=Date.now();p.typeahead=now-(p.typedAt||0)>700?e.key:(p.typeahead||'')+e.key;p.typedAt=now;
@@ -161,11 +210,13 @@ function createFormPicker(select){
   }
  });
  popup.addEventListener('click',e=>{const option=e.target.closest('[data-picker-index]');if(option)choosePicker(p,Number(option.dataset.pickerIndex));});
- p.empty.querySelector('button').addEventListener('click',()=>{p.search.value='';renderPicker(p);p.search.focus();});
+ const clearSearch=()=>{p.search.value='';p.activeOption=null;renderPicker(p);p.search.focus({preventScroll:true});};
+ p.empty.querySelector('button').addEventListener('click',clearSearch);
+ p.clear.addEventListener('click',clearSearch);
  p.create.addEventListener('click',()=>{const name=p.search.value.trim();closeFormPicker();toggleAgentDomainEditor(true);$('#agent-domain-name').value=name;$('#agent-domain-name').dispatchEvent(new Event('input',{bubbles:true}));});
  select.addEventListener('change',()=>syncFormPicker(p));select.addEventListener('input',()=>syncFormPicker(p));
  select.addEventListener('focus',()=>{if(!p.wrapper.hidden&&document.activeElement===select)p.trigger.focus({preventScroll:true});});
- const observer=new MutationObserver(()=>syncFormPicker(p));observer.observe(select,{childList:true,characterData:true,subtree:true,attributes:true,attributeFilter:['disabled','required','aria-invalid','aria-describedby','aria-busy','aria-label','hidden','selected','value','label']});p.observer=observer;
+ const observer=new MutationObserver(()=>syncFormPicker(p));observer.observe(select,{childList:true,characterData:true,subtree:true,attributes:true,attributeFilter:['disabled','required','aria-invalid','aria-describedby','aria-busy','aria-label','hidden','selected','value','label','data-description']});p.observer=observer;
  syncFormPicker(p);if(document.activeElement===select)p.trigger.focus({preventScroll:true});
 }
 function enhanceFieldMeter(field){
@@ -198,11 +249,11 @@ document.addEventListener('pointerdown',e=>{if(pickerOpen&&!pickerOpen.wrapper.c
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&pickerOpen&&!e.isComposing&&!pickerOpen.composing&&e.keyCode!==229){e.preventDefault();e.stopImmediatePropagation();closeFormPicker(true);}},true);
 document.addEventListener('click',e=>{const label=e.target.closest('label');if(label&&e.target===label){const p=formPickers.get(label.control||document.getElementById(label.htmlFor));if(p&&!p.wrapper.hidden){e.preventDefault();p.trigger.focus();}}});
 document.addEventListener('input',e=>{if(e.isComposing)return;if(e.target.dataset?.inlineErrorOriginal!==undefined&&e.target.validity.valid&&e.target.value.trim())clearFieldInlineError(e.target);});
-document.addEventListener('reset',refreshFormControls,true);window.addEventListener('resize',()=>{refreshFormControls();if(pickerOpen)positionPicker(pickerOpen);});
+document.addEventListener('reset',refreshFormControls,true);window.addEventListener('resize',()=>{refreshFormControls();resizePicker();});
 document.addEventListener('focusin',e=>{if(pickerOpen&&!pickerOpen.wrapper.contains(e.target))closeFormPicker();});
 document.addEventListener('close',e=>{if(pickerOpen&&e.target.contains(pickerOpen.wrapper))closeFormPicker();},true);
 document.addEventListener('scroll',e=>{if(pickerOpen&&!pickerOpen.popup.contains(e.target))positionPicker(pickerOpen);},true);
-window.visualViewport?.addEventListener('resize',()=>{if(pickerOpen)positionPicker(pickerOpen);});
+window.visualViewport?.addEventListener('resize',resizePicker);
 window.visualViewport?.addEventListener('scroll',()=>{if(pickerOpen)positionPicker(pickerOpen);});
 
 document.addEventListener('compositionend',e=>{if(e.target.dataset?.inlineErrorOriginal!==undefined&&e.target.validity.valid&&e.target.value.trim())clearFieldInlineError(e.target);});

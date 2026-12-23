@@ -5,6 +5,9 @@ const dailyReport=(()=>{
  const field=id=>document.getElementById('daily-report-'+id);
  const dialog=field('dialog'),preview=field('preview'),notice=field('notice'),status=field('status');
  const grid=field('table'),pageSize=12;
+ const breakdown=document.createElement('div');
+ breakdown.className='daily-report-breakdown';
+ field('summary').append(breakdown);
  let session=null;
  function current(s){
   return s&&s===session&&dialog.open&&operationSettingsContextCurrent(s)&&state.routeHash===location.hash;
@@ -66,7 +69,7 @@ const dailyReport=(()=>{
   resetGrid(s);
   field('detail').checked=false;
   for(const key of ['plans','items','tasks'])field(key).textContent='';
-  preview.value='';status.textContent='';
+  preview.value='';status.textContent='';breakdown.replaceChildren();
   field('hint').textContent='默认仅统计数量。附上内容会包含目标、名称、智能体和受阻原因。';
   controls(s);
  }
@@ -100,6 +103,9 @@ const dailyReport=(()=>{
   field('plans').textContent=days.length;
   field('items').textContent=total.items;
   field('tasks').textContent=total.tasks;
+  const groups=[['待处理',total.action,'amber'],['进行中',total.active,'blue'],['已完成',total.success,'green'],['未成功',total.ended,'neutral']];
+  breakdown.innerHTML=total.tasks?statusTrack(groups,total.tasks)+groups.map(([label,count,tone])=>
+   `<span class="${tone}">${label} ${count}</span>`).join(''):'';
   preview.value=s.file.text;
   preview.setSelectionRange(0,0);preview.scrollTop=0;preview.scrollLeft=0;
   if(!total.tasks&&!total.items){

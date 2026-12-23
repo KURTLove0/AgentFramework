@@ -1,6 +1,6 @@
 'use strict';
 const assetStatuses={DRAFT:'草稿',REVIEW:'待审核',PUBLISHED:'已发布',WITHDRAWN:'已撤回',CANDIDATE:'经验候选',EVALUATED:'已评测'};
-const libraryPendingOperations=new Set();
+const libraryPendingOperations=new Map();
 function libraryScope(){return {workspace:state.workspaceId,tenant:state.meta?.tenant,principal:state.meta?.principal};}
 function libraryScopeCurrent(scope){return scope.workspace===state.workspaceId&&scope.tenant===state.meta?.tenant&&scope.principal===state.meta?.principal;}
 function libraryAssets(){const d=state.library;return d?[...(d.knowledge||[]),...(d.memory?.preferences||[]),...(d.memory?.notes||[]),...(d.experience||[]),...(d.capability_methods||[]),...(d.ontologies||[])]:[];}
@@ -29,7 +29,7 @@ function captureLibrarySelection(){
 function captureLibraryReading(){
  const panes=$$('.asset-reading-body,.ontology-graph[data-reading-key]').filter(e=>e.checkVisibility())
   .map(e=>({id:e.id,key:e.dataset.readingKey,text:e.textContent,top:e.scrollTop,left:e.scrollLeft}));
- return {panes,selection:captureLibrarySelection()};
+ return {panes,selection:captureLibrarySelection(),tabsLeft:$('#library-directory .hub-tabs')?.scrollLeft};
 }
 function restoreLibrarySelection(saved){
  if(!saved||$('dialog[open]'))return;
@@ -48,6 +48,13 @@ function restoreLibrarySelection(saved){
  window.scrollTo({top,behavior:'instant'});
 }
 function restoreLibraryReading(saved){
+ const tabs=$('#library-directory .hub-tabs'),selected=tabs?.querySelector('[aria-selected=true]');
+ if(selected){
+  tabs.scrollLeft=saved?.tabsLeft||0;
+  const box=tabs.getBoundingClientRect(),active=selected.getBoundingClientRect();
+  if(active.right>box.right)tabs.scrollLeft+=active.right-box.right;
+  else if(active.left<box.left)tabs.scrollLeft-=box.left-active.left;
+ }
  restoreLibrarySelection(saved?.selection);
  for(const item of saved?.panes||[]){
   const element=document.getElementById(item.id);
@@ -99,7 +106,19 @@ function ensureAssetEditorLayout(){
  const source=$('#asset-content'),headingRow=document.createElement('div');
  headingRow.className='asset-content-heading';
  headingRow.append(source.closest('label'));
- headingRow.insertAdjacentHTML('beforeend','<button type="button" id="asset-content-import" class="text-button" data-import-text="asset-content" aria-haspopup="dialog">导入文本</button>');
+ headingRow.insertAdjacentHTML('beforeend',`<span id="asset-content-meter" class="field-meter"></span>
+  <button type="button" id="asset-content-import" class="text-button" data-import-text="asset-content" aria-haspopup="dialog">${icon('file')}导入文本</button>
+  <button type="button" class="text-button" id="asset-focus-writing" aria-controls="asset-editor-settings" aria-expanded="true">${icon('sidebar')}<span>收起设置</span></button>`);
+ const focusWriting=headingRow.querySelector('#asset-focus-writing');
+ focusWriting.addEventListener('click',()=>{
+  const selection=[source.selectionStart,source.selectionEnd,source.selectionDirection],top=source.scrollTop;
+  assetDialogState.writing=!assetDialogState.writing;
+  assetDialogState.pane='content';
+  updateAssetEditorLayout();
+  source.setSelectionRange(...selection);
+  source.scrollTop=top;
+  if(assetDialogState.writing)source.focus({preventScroll:true});
+ });
  content.append(headingRow,source,$('#asset-content-help'));
  for(const child of [...body.children])if(!['asset-save-recovery','asset-error'].includes(child.id))settings.append(child);
  layout.append(content,settings);body.prepend(layout);layout.insertAdjacentHTML('beforebegin','<p id="asset-draft-alert" role="alert" hidden></p>');
@@ -109,7 +128,7 @@ function ensureAssetEditorLayout(){
  let invalidField=null;form.addEventListener('invalid',event=>{if(invalidField)return;invalidField=event.target;revealAssetField(invalidField);queueMicrotask(()=>{const field=invalidField;invalidField=null;revealAssetField(field);focusFormControl(field);});},true);
  for(const type of ['input','change'])form.addEventListener(type,updateAssetEditorLayout);
  if(typeof ResizeObserver==='function'){const observer=new ResizeObserver(()=>{if(dialog.open)updateAssetEditorLayout();});for(const element of [dialog,head,$('.dialog-foot',form)])observer.observe(element);}
- dialog.addEventListener('close',restoreAssetEntry);
+ dialog.addEventListener('close',()=>{assetDialogState.writing=false;restoreAssetEntry();});
 }
 function updateAssetEditorLayout(){
  if(!$('#asset-editor-panes'))return;
@@ -117,14 +136,27 @@ function updateAssetEditorLayout(){
  if(compact&&dialog.dataset.compact==='false'){if(active?.closest('#asset-editor-settings'))u.pane='settings';else if(active?.closest('#asset-editor-content'))u.pane='content';}
  $('#asset-compare').hidden=!u.base;$('#asset-compare').disabled=!!(u.saving||u.reviewing);
  dialog.dataset.compact=String(compact);$('#asset-editor-panes').hidden=!compact;
+ const toggle=$('#asset-focus-writing');
+ if(compact)u.writing=false;
+ const writing=!!u.writing;
+ dialog.dataset.writing=String(writing);
+ toggle.hidden=compact;
+ toggle.setAttribute('aria-expanded',String(!writing));
+ const label=writing?'展开设置':'收起设置';
+ if(toggle.lastElementChild.textContent!==label)toggle.lastElementChild.textContent=label;
+ if(compact&&active===toggle)source.focus({preventScroll:true});
+ const meter=$('#asset-content-meter'),count=source.value.length+' / '+source.maxLength;
+ if(meter.textContent!==count)meter.textContent=count;
+ meter.classList.toggle('near-limit',source.value.length>source.maxLength*.9);
  const title=$('#asset-name').value,name=$('#asset-editor-name');name.hidden=!title;if(name.textContent!==title){name.textContent=title;name.title=title;}
- for(const name of ['content','settings']){const panel=$('#asset-editor-'+name),tab=$('#asset-pane-'+name),selected=name===(u.pane||'content');panel.hidden=compact&&!selected;tab.setAttribute('aria-selected',String(selected));tab.tabIndex=selected?0:-1;if(compact){panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby',tab.id);}else{panel.removeAttribute('role');panel.removeAttribute('aria-labelledby');}}
+ for(const name of ['content','settings']){const panel=$('#asset-editor-'+name),tab=$('#asset-pane-'+name),selected=name===(u.pane||'content');panel.hidden=compact?!selected:writing&&name==='settings';tab.setAttribute('aria-selected',String(selected));tab.tabIndex=selected?0:-1;if(compact){panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby',tab.id);}else{panel.removeAttribute('role');panel.removeAttribute('aria-labelledby');}}
  if(!compact&&active?.closest('#asset-editor-panes'))(u.pane==='settings'?$('#asset-name'):$('#asset-content')).focus({preventScroll:true});
  const status=u.saving?'正在保存…':u.reviewing?'正在核对…':u.saveAttempt?'保存待核对':assetHasUnsavedChanges()?'有未保存更改':u.base?'基于 v'+u.base.version+' · '+(assetStatuses[u.base.status]||u.base.status):'新资料';if($('#asset-editor-status').textContent!==status)$('#asset-editor-status').textContent=status;
  const alert=$('#asset-draft-alert'),height=dialog.clientHeight-[$('.dialog-head',dialog),$('#asset-editor-panes'),$('.dialog-foot',dialog)].reduce((sum,e)=>sum+(e.hidden?0:e.getBoundingClientRect().height),0)-40-(alert.hidden?0:alert.getBoundingClientRect().height+12);dialog.style.setProperty('--asset-pane-height',Math.max(260,height)+'px');
  if(wasVisible&&!source.checkVisibility())u.reading=reading;else if(!wasVisible&&source.checkVisibility()&&u.reading){source.setSelectionRange(...u.reading.slice(0,3));source.scrollTop=u.reading[3];source.scrollLeft=u.reading[4];}
 }
 function setAssetEditorPane(pane){
+ if(pane==='settings')assetDialogState.writing=false;
  assetDialogState.pane=pane==='settings'?'settings':'content';updateAssetEditorLayout();
 }
 function revealAssetField(field){
@@ -145,14 +177,17 @@ async function loadLibrary({reusePending=false,interactive=false,background=fals
  const active=currentLibraryRead();if(reusePending&&active?.pending&&active.route===state.routeVersion&&active.promise)return active.promise;
  // A timer must not replace a failed search or its previous-result recovery.
  const retrying=active?.interactive&&active.error&&active.route===state.routeVersion;
- if(background&&retrying)return false;
+ // The server may already have committed a write while the view still awaits
+ // its receipt. Don't swap the pending control for the next lifecycle action.
+ const waitingForReceipt=()=>background&&Array.from(libraryPendingOperations.values()).some(libraryOperationCurrent);
+ if(background&&retrying||waitingForReceipt())return false;
  const request=state.libraryRequest=(state.libraryRequest||0)+1,scope=libraryScope(),query=state.libraryQuery||'',memory=libraryMemoryState(),read={request,scope,query,memory,memoryCursor:memory.cursor,interactive:interactive||Boolean(retrying),route:state.routeVersion,pending:true,error:''};
  if(state.libraryResult&&!libraryScopeCurrent(state.libraryResult.scope)){state.library=null;state.libraryResult=null;}
  state.libraryRead=read;
  if(typeof saveLibraryNavigation==='function')saveLibraryNavigation();
  const current=()=>request===state.libraryRequest&&currentLibraryRead()===read;
  const promise=(async()=>{
-  try{const data=await api('/api/knowledge-hub?memory_page=1&query='+encodeURIComponent(query)+(memory.cursor?'&memory_cursor='+encodeURIComponent(memory.cursor):''),undefined,15000,true,{workspace:scope.workspace,payload:undefined,signal});if(!current()||signal?.aborted)return false;memory.cursor=data.memory?.episode_page?.cursor??memory.cursor;read.memoryCursor=memory.cursor;state.library=data;state.libraryResult={scope,query,memory:{...memory,stack:[...memory.stack]}};return true;}
+  try{const data=await api('/api/knowledge-hub?memory_page=1&query='+encodeURIComponent(query)+(memory.cursor?'&memory_cursor='+encodeURIComponent(memory.cursor):''),undefined,15000,true,{workspace:scope.workspace,payload:undefined,signal});if(!current()||signal?.aborted||waitingForReceipt())return false;memory.cursor=data.memory?.episode_page?.cursor??memory.cursor;read.memoryCursor=memory.cursor;state.library=data;state.libraryResult={scope,query,memory:{...memory,stack:[...memory.stack]}};return true;}
   catch(error){if(!current()||signal?.aborted)return false;read.error=error.name==='TimeoutError'?'读取超时，请重新读取。':error instanceof TypeError&&/fetch|network/i.test(error.message)?'连接中断，请检查本地服务后重试。':error.message;throw error;}
   finally{if(current())read.pending=false;}
  })();read.promise=promise;return promise;
@@ -199,7 +234,39 @@ function librarySearchResults(d,tab){
  const summary=applied?'当前结果对应关键词“'+esc(applied)+'”'+(status?' · 状态：'+esc(status):''):status?'当前显示'+esc(status)+'资料':'当前显示全部资料';
  return `<div class="resource-results" role="status"><span class="resource-result-summary">${read?.pending?'正在同步，先显示上次已读取的结果。 ':''}${summary}${scope?`<small class="resource-filter-scope">${scope}</small>`:''}</span><span id="library-query-hint">${librarySearchInputHint()}</span></div>${hubContent(d,tab)}`;
 }
-function resourceEmpty(title,description,action=''){return `<div class="resource-empty"><span class="resource-empty-icon">${icon('file')}</span><h3>${esc(title)}</h3><p>${esc(description)}</p>${action}</div>`;}
+function libraryFolio(){
+ return `<svg class="library-folio" viewBox="0 0 306 166" fill="none" aria-hidden="true" focusable="false">
+  <g stroke="var(--feature-line)" stroke-width="1.5">
+   <path d="m23 107 125-58 134 54-130 59Z" stroke-dasharray="3 5"/>
+   <path d="m15 119 41 18 35-15m140 7 36 15 26-14"/>
+   <circle cx="15" cy="119" r="3" fill="var(--surface)"/><circle cx="293" cy="130" r="3" fill="var(--surface)"/>
+  </g>
+  <g stroke-linejoin="round" stroke-linecap="round">
+   <path d="m43 113 78-29 134 27-86 43-83-10Z" fill="var(--feature-line)" opacity=".65"/>
+   <path d="M40 108 57 39l92 33 88-33 23 70q2 5-2 7l-94 30q-12 6-27 0l-95-28q-5-2-2-10Z" fill="#12624e"/>
+   <path d="m39 110 17-77 95 29 87-30 22 77-99 32q-10 3-23-1Z" fill="#27ae87"/>
+   <path d="M151 136 48 106l17-67 87 20 81-17 19 63Z" fill="#86c3b5"/>
+   <path d="M151 132Q105 111 51 101l16-72q53 7 84 30 42-27 81-29l16 71q-56 10-97 31Z" fill="#e3f3ee" stroke="#99cabe" stroke-width="1.5"/>
+   <path d="M151 127Q115 102 54 94l17-73q52 3 80 31 42-29 78-30l15 72q-54 8-93 33Z" fill="#fbfefc" stroke="#a6ccc0" stroke-width="1.5"/>
+   <path d="M151 52v75" stroke="#b2d4ca" stroke-width="2"/>
+   <path d="M86 39q32 5 50 20" stroke="#41ad90" stroke-width="5"/>
+   <path d="M84 53q32 5 51 18M81 65q34 5 53 17m-55-6q18 3 29 7m60-18q18-12 46-18m-45 31q19-12 48-19m-47 31q16-10 30-13" stroke="#9cbdb8" stroke-width="3.5"/>
+   <path d="M105 91q12 3 22 8l-4 42-10-13-12 7Z" fill="#e7a453"/>
+   <path d="M105 91q12 3 22 8l-2 17-22-10Z" fill="#ffcc7f"/>
+   <g transform="translate(231 33)">
+    <circle r="24" fill="var(--surface)" stroke="var(--feature-line)" stroke-width="1.5"/>
+    <circle r="19" fill="var(--blue-soft)"/>
+    <path d="m-9 0 6 6L9-6" stroke="var(--blue)" stroke-width="3.5"/>
+   </g>
+   <path d="M46 10v15M39 18h14m217 43v14m-7-7h14M21 77v9m-4-5h8" stroke="var(--illustration)" stroke-width="2"/>
+  </g>
+ </svg>`;
+}
+function resourceEmpty(title,description,action=''){
+ const first=(state.libraryTab||'knowledge')==='knowledge'&&!state.libraryQuery&&!state.libraryStatus;
+ if(first)return `<div class="resource-empty library-start">${libraryFolio()}<div><h3>${esc(title)}</h3><p>${esc(description)}</p>${action}</div></div>`;
+ return `<div class="resource-empty">${emptyIllustration(state.libraryQuery||state.libraryStatus?'search':'file')}<h3>${esc(title)}</h3><p>${esc(description)}</p>${action}</div>`;
+}
 function libraryClearFilterButton(section,toolbar=false){return `<button id="library-clear-${esc(section)}" type="button" class="${toolbar?'text-button':'button secondary'}" data-hub-clear>清除筛选</button>`;}
 function libraryPrimaryAction(tab){
  if(tab==='memory')return `<details class="resource-create-menu"><summary class="button primary">添加记忆</summary><div><button type="button" class="button secondary" data-new-memory>工作记忆</button><button type="button" class="button secondary" data-new-preference>私有偏好</button></div></details>`;
@@ -208,6 +275,36 @@ function libraryPrimaryAction(tab){
  if(tab==='ontology')return `<button class="button primary" id="library-new-ontology" data-new-ontology>${icon('plus')}生成本体</button>`;
  return `<button class="button primary" data-action="new-asset">${icon('plus')}新增知识</button>`;
 }
+// The hub returns totals for the whole visible catalog, even while the
+// results below it are filtered or paginated. Always chart that same scope.
+function libraryDistribution(tabs,tab){
+ const tones={knowledge:'blue',memory:'progress',experience:'amber',capabilities:'violet',ontology:'cyan'};
+ const glyphs={knowledge:'book',memory:'clock',experience:'bookmark',capabilities:'layers',ontology:'flow'};
+ const total=tabs.reduce((n,[,,count])=>n+count,0);
+ const share=count=>total>0?100*count/total:0;
+ let offset=0;
+ const segments=tabs.map(([id,,count])=>{
+  if(!count)return '';
+  const length=share(count),start=offset;
+  offset+=length;
+  return `<circle cx="50" cy="50" r="43" pathLength="100" stroke="var(--${tones[id]})" stroke-dasharray="${length} 100" stroke-dashoffset="${-start}"/>`;
+ }).join('');
+ return `<div class="library-distribution">
+  <div class="library-total">
+   <svg viewBox="0 0 100 100" fill="none" stroke-width="10" aria-hidden="true" focusable="false">
+    <circle cx="50" cy="50" r="43" stroke="var(--border)"/>${segments}
+   </svg>
+   <span>目录总量</span><strong>${total}</strong>
+  </div>
+  <div class="hub-tabs" role="tablist" aria-label="知识库模块" aria-describedby="library-distribution-scope">
+   ${tabs.map(([id,name,count])=>`<button id="hub-tab-${id}" class="button" role="tab" tabindex="${tab===id?'0':'-1'}" aria-selected="${tab===id}" aria-controls="hub-panel" data-hub-tab="${id}">
+    <span>${icon(glyphs[id])}${name}</span><small aria-label="${count} 项">${count}</small>
+    <svg class="library-share" aria-hidden="true" viewBox="0 0 100 6" preserveAspectRatio="none"><rect width="100" height="6" fill="var(--border)"/><rect width="${share(count)}" height="6" fill="var(--${tones[id]})"/></svg>
+   </button>`).join('')}
+  </div>
+  <span class="sr-only" id="library-distribution-scope">当前空间内可见的全部条目，含资料的不同版本，不受搜索和状态筛选影响。</span>
+ </div>`;
+}
 function libraryPage(){
  const d=state.library;
  if(!d){
@@ -215,10 +312,11 @@ function libraryPage(){
   if(read&&(read.pending||read.error))return `<div id="library-directory" class="library-page"><div class="page-head"><div><h1>知识库</h1><p>${esc(libraryModules[state.libraryTab||'knowledge'])}</p></div></div>${typeof libraryNavigationFeedback==='function'?libraryNavigationFeedback():''}<div id="hub-panel" tabindex="-1" aria-busy="${read.pending}">${librarySearchResults(null,state.libraryTab||'knowledge')}</div></div>`;
   return '<div class="loading" role="status">正在加载知识库…</div>';
  }
+
  const tab=state.libraryTab||'knowledge',counts=d.counts,tabs=[['knowledge','知识',counts.knowledge],['memory','记忆',counts.preferences+counts.episodes+(counts.notes||0)],['experience','经验',counts.experience],['capabilities','能力',counts.capabilities+(counts.capability_methods||0)],['ontology','业务本体',counts.ontologies||0]];
  const statusOptions=Object.entries(assetStatuses).filter(([id])=>(tab==='experience'?['CANDIDATE','EVALUATED','PUBLISHED','WITHDRAWN']:['DRAFT','REVIEW','PUBLISHED','WITHDRAWN']).includes(id));if(state.libraryStatus&&!statusOptions.some(([id])=>id===state.libraryStatus))state.libraryStatus='';const filtered=Boolean(state.librarySearch||state.libraryQuery||state.libraryStatus),canFilter=true;
  if(typeof saveLibraryNavigation==='function')saveLibraryNavigation();
- return `<div id="library-directory" class="library-page"><div class="page-head"><div><p class="eyebrow">CONTEXT LIBRARY</p><h1>知识库</h1><p>${esc(libraryModules[tab])}<span class="library-permission-note">知识与经验提供指导，业务动作仍需独立授权。</span></p></div>${libraryPrimaryAction(tab)}</div>${typeof assetDraftNotice==='function'?assetDraftNotice():''}${libraryFeedback()}${typeof libraryNavigationFeedback==='function'?libraryNavigationFeedback():''}${typeof learningRequestNotice==='function'?learningRequestNotice():''}${typeof ontologySaveNotice==='function'?ontologySaveNotice():''}<div class="hub-tabs" role="tablist" aria-label="知识库模块">${tabs.map(([id,name,count])=>`<button id="hub-tab-${id}" class="button ${tab===id?'primary':'secondary'}" role="tab" tabindex="${tab===id?'0':'-1'}" aria-selected="${tab===id}" aria-controls="hub-panel" data-hub-tab="${id}">${name}<small aria-label="${count} 项">${count}</small></button>`).join('')}</div><form id="hub-search-form" class="hub-search resource-toolbar" role="search" aria-label="检索当前空间知识库"><div class="resource-search">${icon('search')}<label for="hub-query" class="sr-only">检索知识库</label><input id="hub-query" type="search" value="${esc(state.librarySearch??state.libraryQuery??'')}" maxlength="2000" placeholder="搜索标题、正文或能力"></div><button id="hub-search-submit" class="button secondary" type="submit" ${librarySearchBusy()?'disabled aria-busy="true"':''}>${librarySearchBusy()?'搜索中…':'搜索'}</button>${canFilter?`<label class="library-status-field" for="hub-status"><span>资料状态</span><select id="hub-status" aria-label="按资料状态筛选"><option value="">全部状态</option>${statusOptions.map(([id,name])=>`<option value="${id}" ${state.libraryStatus===id?'selected':''}>${name}</option>`).join('')}</select></label>`:''}${filtered?libraryClearFilterButton('toolbar',true):''}</form>${!currentLibraryRead()?.pending&&!currentLibraryRead()?.error&&state.libraryQuery&&d.ontology_matches?.length?`<p class="field-help ontology-search-note">已通过本体关联 ${d.ontology_matches.length} 个概念，检索包含其当前有效来源。</p>`:''}<div id="hub-panel" role="tabpanel" aria-labelledby="hub-tab-${tab}" tabindex="0" aria-busy="${Boolean(currentLibraryRead()?.pending)}">${librarySearchResults(d,tab)}</div></div>`;
+ return `<div id="library-directory" class="library-page"><div class="page-head"><div><p class="eyebrow">CONTEXT LIBRARY</p><h1>知识库</h1><p>${esc(libraryModules[tab])}<span class="library-permission-note">${icon('shield')}知识与经验提供指导，业务动作仍需独立授权。</span></p></div>${libraryPrimaryAction(tab)}</div>${typeof assetDraftNotice==='function'?assetDraftNotice():''}${libraryFeedback()}${typeof libraryNavigationFeedback==='function'?libraryNavigationFeedback():''}${typeof learningRequestNotice==='function'?learningRequestNotice():''}${typeof ontologySaveNotice==='function'?ontologySaveNotice():''}${libraryDistribution(tabs,tab)}<form id="hub-search-form" class="hub-search resource-toolbar" role="search" aria-label="检索当前空间知识库"><div class="resource-search">${icon('search')}<label for="hub-query" class="sr-only">检索知识库</label><input id="hub-query" type="search" value="${esc(state.librarySearch??state.libraryQuery??'')}" maxlength="2000" placeholder="搜索标题、正文或能力"></div><button id="hub-search-submit" class="button secondary" type="submit" ${librarySearchBusy()?'disabled aria-busy="true"':''}>${librarySearchBusy()?'搜索中…':'搜索'}</button>${canFilter?`<label class="library-status-field" for="hub-status"><span>资料状态</span><select id="hub-status" aria-label="按资料状态筛选"><option value="">全部状态</option>${statusOptions.map(([id,name])=>`<option value="${id}" ${state.libraryStatus===id?'selected':''}>${name}</option>`).join('')}</select></label>`:''}${filtered?libraryClearFilterButton('toolbar',true):''}</form>${!currentLibraryRead()?.pending&&!currentLibraryRead()?.error&&state.libraryQuery&&d.ontology_matches?.length?`<p class="field-help ontology-search-note">已通过本体关联 ${d.ontology_matches.length} 个概念，检索包含其当前有效来源。</p>`:''}<div id="hub-panel" role="tabpanel" aria-labelledby="hub-tab-${tab}" tabindex="0" aria-busy="${Boolean(currentLibraryRead()?.pending)}">${librarySearchResults(d,tab)}</div></div>`;
 }
 function libraryEpisodeSection(d){
  const items=d.memory.episodes,page=d.memory.episode_page,memory=libraryMemoryState();
@@ -231,7 +329,7 @@ function hubContent(d,tab){
  const multiple=new Set(libraryAssets().filter(a=>assetVersionNumber(a)>1).map(a=>a.id));
  const renderRow=a=>assetRow(a,multiple.has(a.id));
  const filter=items=>items.filter(a=>!state.libraryStatus||a.status===state.libraryStatus),noMatch=state.libraryQuery||state.libraryStatus;
- if(tab==='knowledge')return `<section class="panel"><div class="panel-heading"><h2>知识资料 <span class="section-count">${filter(d.knowledge).length}</span></h2><small>编辑生成新版本，保留已发布内容</small></div>${filter(d.knowledge).map(renderRow).join('')||resourceEmpty(noMatch?'没有匹配的知识':'还没有知识资料',noMatch?'试试其他关键词，或清除筛选查看全部资料。':'添加业务规范、操作说明或参考资料，审核发布后即可供 Agent 检索。',noMatch?libraryClearFilterButton('knowledge'):'<button class="button primary" data-action="new-asset">新增第一份资料</button>')}</section>`;
+ if(tab==='knowledge')return `<section class="panel"><div class="panel-heading"><h2>知识资料 <span class="section-count">${filter(d.knowledge).length}</span></h2><small>编辑生成新版本，保留已发布内容</small></div>${filter(d.knowledge).map(renderRow).join('')||resourceEmpty(noMatch?'没有匹配的知识':'还没有知识资料',noMatch?'试试其他关键词，或清除筛选查看全部资料。':'添加业务规范、操作说明或参考资料，审核发布后即可供 Agent 检索。',noMatch?libraryClearFilterButton('knowledge'):'<button class="button secondary" data-action="new-asset">新增第一份资料</button>')}</section>`;
  if(tab==='memory')return `<section class="panel"><div class="panel-heading"><h2>工作记忆 <span class="section-count">${filter(d.memory.notes||[]).length}</span></h2><button class="button secondary" data-new-memory>添加记忆</button></div><p class="field-help">复盘沉淀的工作记忆仅本人可见，经审核发布后可供后续任务参考。</p>${filter(d.memory.notes||[]).map(renderRow).join('')||resourceEmpty(noMatch?'没有匹配的工作记忆':'还没有工作记忆',noMatch?'调整关键词或清除筛选，查看当前空间的工作记忆。':'可从运行记录发起复盘，或手动添加。',noMatch?libraryClearFilterButton('memory'):'<a class="button secondary" href="#/runs">前往运行记录</a>')}</section><section class="panel"><div class="panel-heading"><div><h2>私有偏好 <span class="section-count">${filter(d.memory.preferences).length}</span></h2><p class="field-help">仅 ${esc(d.identity.principal)} 可见，例如语言、报告风格和标题前缀。</p></div><button class="button secondary" data-new-preference>${icon('plus')}添加偏好</button></div>${filter(d.memory.preferences).map(assetRow).join('')||resourceEmpty(noMatch?'没有匹配的偏好':'让 Agent 了解你的偏好',noMatch?'调整关键词或状态筛选后重试。':'保存常用语言和输出习惯，后续任务会在适用范围内参考。',noMatch?libraryClearFilterButton('preferences'):'<button class="button secondary" data-new-preference>添加第一个偏好</button>')}</section>${libraryEpisodeSection(d)}`;
  if(tab==='experience')return `<section class="panel"><div class="panel-heading"><h2>经验与评测 <span class="section-count">${filter(d.experience).length}</span></h2></div><p class="hub-note">任务结果生成经验候选，通过隔离回放与反例评测，再审核发布。Agent 只会使用已发布经验。</p>${filter(d.experience).map(renderRow).join('')||resourceEmpty(noMatch?'没有匹配的经验':'等待第一条经验',noMatch?'调整关键词或清除筛选，查看已有经验。':'任务结束后生成候选。你可以先评测，再决定是否发布供后续任务使用。',noMatch?libraryClearFilterButton('experience'):'<a class="button secondary" href="#/workbench">前往任务工作台</a>')}</section>`;
  return `<section class="panel"><div class="panel-heading"><h2>能力方法 <span class="section-count">${filter(d.capability_methods||[]).length}</span></h2><button class="button secondary" data-new-capability>添加能力方法</button></div><p class="field-help">复盘产生的方法需审阅发布。它们是操作指导，不会注册工具或扩大权限；已发布方法可导出为标准 Skill，再到 Skills 管理中导入。</p>${filter(d.capability_methods||[]).map(renderRow).join('')||resourceEmpty(noMatch?'没有匹配的能力方法':'还没有能力方法',noMatch?'调整关键词或清除筛选，查看当前空间的能力方法。':'从运行复盘提取输入、步骤、输出与验收方式。',noMatch?libraryClearFilterButton('methods'):'<a class="button secondary" href="#/runs">前往运行记录</a>')}</section><section class="panel"><div class="panel-heading"><h2>能力契约 <span class="section-count">${d.capabilities.length}</span></h2><a class="button secondary" href="#/agents">配置 Agent</a></div><p class="hub-note">能力来自受信目录，经统一网关执行。每个动作都有输入范围、幂等策略和验收要求。</p>${d.capabilities.map(c=>`<article class="library-asset"><div class="mini-heading"><h3 class="mono">${esc(c.ref)}</h3><span class="pill ${c.effect==='READ'?'good':'warn'}">${c.effect==='READ'?'读取':c.effect==='WRITE'?'写入':esc(c.effect)} · ${esc(c.phase)}</span></div><dl class="asset-meta"><div><dt>执行适配器</dt><dd class="mono">${esc(c.adapter_ref)}</dd></div><div><dt>幂等策略</dt><dd>${esc(c.idempotency)}</dd></div></dl><p class="field-help">已绑定 Agent：${c.agents.map(a=>esc(a.name)+' v'+a.revision).join('、')||'尚未绑定'}</p><details class="technical-details" data-key="cap-${esc(c.ref)}"><summary>查看输入、核对与验收契约</summary><pre>${json(c)}</pre></details></article>`).join('')||resourceEmpty('没有匹配的能力','尝试其他关键词查看受信能力目录。',libraryClearFilterButton('contracts'))}</section><section class="panel registry-skill"><div class="panel-heading"><div><h2>领域内置方法</h2><p class="field-help">随领域提供的执行方法；可复用标准包在 Skills 中独立管理。</p></div><a class="button secondary" href="#/skills">管理 Skills</a></div>${d.skills.map(s=>`<details class="evidence-card" data-key="library-skill-${esc(s.ref)}"><summary>${esc(s.ref)}</summary><pre>${json(s)}</pre></details>`).join('')||resourceEmpty('尚无匹配方法','调整搜索条件查看领域方法。')}</section>`;
@@ -256,7 +354,7 @@ function assetRow(a,canCompare=false){
  if(['PUBLISHED','WITHDRAWN'].includes(a.status))secondary.push(`<button type="button" class="button secondary" id="${assetControlId(a.ref,'usage')}" data-asset-usage="${esc(a.ref)}" aria-haspopup="dialog" aria-label="查看使用位置 · ${esc(a.title)} v${assetVersionNumber(a)}">查看使用位置</button>`);
  if(['PUBLISHED','REVIEW','EVALUATED','CANDIDATE'].includes(a.status))secondary.push(`<button class="text-button danger-text" id="${assetControlId(a.ref,'withdraw')}" data-asset-op="withdraw"${pending} data-ref="${esc(a.ref)}" aria-label="撤回 ${esc(a.title)}">撤回</button>`);
  return `<article id="library-asset-${esc(a.ref)}" tabindex="-1" aria-labelledby="${assetControlId(a.ref,'title')}" class="library-asset asset-version-card ${state.libraryFeedback?.ref===a.ref?'resource-highlight':''}">
-  <div class="mini-heading"><div><h3 id="${assetControlId(a.ref,'title')}">${esc(a.title)}</h3><div class="asset-subtitle"><span>${a.visibility==='PRIVATE'?'仅本人':'空间共享'}</span><span>${esc(assetVersionLabel(a))}</span><span>有效至 ${time(a.effective_until,true)}</span>${evaluation?`<span class="${evaluation.passed?'good-text':'warn-text'}">最近评测${evaluation.passed?'通过':'未通过'}</span>`:''}</div></div><span class="pill ${a.status==='PUBLISHED'?'good':a.status==='REVIEW'||a.status==='CANDIDATE'?'warn':''}">${esc(assetStatuses[a.status]||a.status)}</span></div>
+  <div class="mini-heading"><div><h3 id="${assetControlId(a.ref,'title')}">${esc(a.title)}</h3><div class="asset-subtitle"><span>${icon(a.visibility==='PRIVATE'?'shield':'workspace')}${a.visibility==='PRIVATE'?'仅本人':'空间共享'}</span><span>${esc(assetVersionLabel(a))}</span><span>有效至 ${time(a.effective_until,true)}</span>${evaluation?`<span class="${evaluation.passed?'good-text':'warn-text'}">最近评测${evaluation.passed?'通过':'未通过'}</span>`:''}</div></div><span class="pill ${a.status==='PUBLISHED'?'good':a.status==='REVIEW'||a.status==='CANDIDATE'?'warn':''}">${esc(assetStatuses[a.status]||a.status)}</span></div>
   <p class="asset-preview ${a.kind==='PREFERENCE'?'mono':''}">${esc(preview)}</p>
   <details class="asset-full-content" data-key="asset-content-${esc(a.ref)}"><summary id="${assetControlId(a.ref,'content')}">标题与完整${exp?'经验':'正文'}</summary><p class="asset-full-title">${esc(a.title)}</p><div id="${assetControlId(a.ref,'body')}" class="asset-reading-body ${a.kind==='PREFERENCE'?'mono':''}" tabindex="0" role="region" aria-label="${esc(a.title)} · ${esc(assetVersionLabel(a))}正文" data-reading-key="${esc(JSON.stringify([libraryScope(),a.ref]))}">${esc(content)}</div></details>
   <div class="asset-card-footer">
@@ -267,7 +365,7 @@ function assetRow(a,canCompare=false){
 }
 async function mutateLibraryAsset(button){
  const context=libraryOperationContext(button),scope=context.scope,op=button.dataset.assetOp,ref=button.dataset.ref,key=libraryMutationKey(button);
- if(libraryPendingOperations.has(key)){toast('这份资料正在更新，请稍候。');return;}libraryPendingOperations.add(key);const asset=libraryAssets().find(a=>a.ref===ref);let feedback=null;syncLibraryOperations();
+ if(libraryPendingOperations.has(key)){toast('这份资料正在更新，请稍候。');return;}libraryPendingOperations.set(key,context);const asset=libraryAssets().find(a=>a.ref===ref);let feedback=null;syncLibraryOperations();
  try{
   let packet;const write=(path,data,timeout=15000)=>api(path,data,timeout,true,{workspace:scope.workspace,payload:JSON.stringify(data)});
   if(op==='evaluate')packet=await write('/api/experiences/'+encodeURIComponent(ref)+'/evaluate',{},120000);

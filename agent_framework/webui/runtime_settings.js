@@ -3,18 +3,48 @@ function runtimeSettingsPage(){
  const config=state.runtimeConfig.settings,providers=state.runtimeConfig.providers;
  return `<div class="page-head runtime-page-head"><div><p class="eyebrow">RUNTIME CONFIGURATION</p><h1>运行时配置</h1><p>管理模型与执行参数</p></div><span id="runtime-config-version" class="pill">当前配置版本 ${config.revision}</span></div>
  <form id="runtime-form" class="runtime-layout" data-runtime-layout="compact" data-revision="${config.revision}">
- <div class="runtime-selector"><section class="runtime-picker" aria-label="选择要配置的运行时">${providers.map(p=>`<button type="button" id="runtime-provider-${p.id}" class="runtime-choice ${p.id===state.runtimeProvider?'selected':''}" data-provider="${p.id}" aria-pressed="${p.id===state.runtimeProvider}"><span class="runtime-choice-head"><strong>${esc(p.name)}</strong>${p.id===config.default_runtime?'<span class="runtime-default">默认</span>':''}</span><span>${esc(p.description)}</span><small>${p.installed?(p.command?'已发现本机命令':'内置，无需安装'):'未找到 '+esc(p.command)}</small><span class="runtime-choice-changes" data-runtime-changes="${p.id}" hidden></span></button>`).join('')}</section><div class="runtime-boundary">此设备的所有工作空间共用。已有智能体和任务保持原配置。</div></div>
+ <div class="runtime-selector"><section class="runtime-picker" aria-label="选择要配置的运行时">${providers.map(p=>`<button type="button" id="runtime-provider-${p.id}" class="runtime-choice ${p.id===state.runtimeProvider?'selected':''}" data-provider="${p.id}" aria-pressed="${p.id===state.runtimeProvider}"><span class="runtime-choice-head"><strong>${icon(p.command?'terminal':'box')}${esc(p.name)}</strong>${p.id===config.default_runtime?'<span class="runtime-default">默认</span>':''}</span><span>${esc(p.description)}</span><small class="provider-state ${p.installed?'available':''}">${p.installed?(p.command?'已发现本机命令':'内置，无需安装'):'未找到 '+esc(p.command)}</small><span class="runtime-choice-changes" data-runtime-changes="${p.id}" hidden></span></button>`).join('')}</section><div class="runtime-boundary">此设备的所有工作空间共用。已有智能体和任务保持原配置。</div></div>
  <section class="panel runtime-editor" aria-labelledby="runtime-editor-title"><div class="panel-heading"><div class="runtime-editor-identity"><h2 id="runtime-editor-title"></h2><label class="runtime-compact-choice" for="runtime-provider"><span>正在配置</span><select id="runtime-provider" name="runtime_provider" data-picker-search="false">${providers.map(p=>`<option value="${p.id}" ${p.id===state.runtimeProvider?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label><p id="runtime-editor-context"></p></div><div class="toolbar runtime-editor-actions"><button type="button" class="button secondary" data-action="detect-runtime">${icon('refresh')}检测 CLI</button><button type="button" class="button secondary" data-action="runtime-create-agent" aria-label="使用当前运行时的已保存配置创建智能体">创建智能体</button></div></div>
- <div class="runtime-fields"><div id="runtime-detection" class="runtime-detection" role="status" hidden></div><div data-runtime-fields="mock"><h3>离线执行与故障演示</h3><p class="muted">使用确定性规划器，无需模型账号或网络。适合检查授权、验收和恢复机制。</p></div>
+ <div class="runtime-fields">${runtimeMap()}<div id="runtime-detection" class="runtime-detection" role="status" hidden></div><div data-runtime-fields="mock"><h3>离线执行与故障演示</h3><p class="muted">使用确定性规划器，无需模型账号或网络。适合检查授权、验收和恢复机制。</p></div>
  ${['codex','cursor','qoder'].map(id=>{const p=config.profiles[id]||{model:'',timeout:60,max_attempts:2};return `<fieldset data-runtime-fields="${id}" hidden><legend class="sr-only">${esc(runtimeLabel(id))} 配置</legend><label for="${id}-model">模型 ID<div class="model-picker"><select id="${id}-model" name="${id}_model"><option value="${esc(p.model)}">${esc(p.model||'尚未配置模型')}</option></select><button type="button" class="button secondary" data-action="reload-models" data-model-target="${id}">刷新模型</button></div></label><p class="field-help"><span data-model-status="${id}">选择运行时后会通过 CLI 读取模型目录。</span></p><details class="runtime-model-details" id="${id}-model-details"><summary>完整模型名称与标识</summary><p id="${id}-model-description" tabindex="0" role="region" aria-label="完整模型名称与标识">${esc(p.model||'尚未配置模型')}</p></details>
- <details class="runtime-advanced" id="${id}-runtime-advanced"><summary>超时与输出参数</summary><div class="form-grid"><label for="${id}-timeout">单次模型超时（秒）<input id="${id}-timeout" name="${id}_timeout" type="number" min="0" max="180" step="any" value="${p.timeout}" required></label><label for="${id}-attempts">结构化输出修复上限<select id="${id}-attempts" name="${id}_attempts">${[1,2,3].map(n=>`<option value="${n}" ${p.max_attempts===n?'selected':''}>${n} 次</option>`).join('')}</select></label></div>${id==='codex'?`<label for="codex-effort">推理强度<select id="codex-effort" name="codex_effort">${['minimal','low','medium','high','xhigh','max','ultra'].map(e=>`<option ${p.reasoning_effort===e?'selected':''}>${e}</option>`).join('')}</select></label>`:''}</details>
+ <details class="runtime-advanced" id="${id}-runtime-advanced"><summary>超时与输出参数 <small data-runtime-summary="${id}"></small></summary><div class="form-grid"><label for="${id}-timeout">单次模型超时（秒）<input id="${id}-timeout" name="${id}_timeout" type="number" min="0" max="180" step="any" value="${p.timeout}" required></label><label for="${id}-attempts">结构化输出修复上限<select id="${id}-attempts" name="${id}_attempts">${[1,2,3].map(n=>`<option value="${n}" ${p.max_attempts===n?'selected':''}>${n} 次</option>`).join('')}</select></label></div>${id==='codex'?`<label for="codex-effort">推理强度<select id="codex-effort" name="codex_effort">${['minimal','low','medium','high','xhigh','max','ultra'].map(e=>`<option ${p.reasoning_effort===e?'selected':''}>${e}</option>`).join('')}</select></label>`:''}</details>
  <details class="runtime-login"><summary>CLI 登录说明</summary><div class="runtime-auth"><span>${icon('shield')}</span><div><strong>使用本机 ${esc(runtimeLabel(id))} 登录态</strong><p>在终端执行 <code>${esc((providers.find(p=>p.id===id)?.command||id)+' login')}</code> 完成登录；界面不保存密钥。任务通过所选 CLI 的登录态调用模型。</p></div></div></details></fieldset>`;}).join('')}
  <div class="runtime-default-setting"><span id="runtime-default-changes" class="runtime-choice-changes" hidden></span><label for="default-runtime">新建智能体的默认运行时<select id="default-runtime" name="default_runtime">${providers.map(p=>`<option value="${p.id}" ${p.id===config.default_runtime?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label><p class="field-help">创建智能体时采用此默认值。任务沿用所选智能体的已保存配置。</p></div>
  <details class="runtime-scope-details"><summary>运行时说明与配置范围</summary><p id="runtime-provider-description"></p><p>此设备的所有工作空间共用这些设置。保存后供新建智能体使用；已有智能体和任务保持原配置。</p></details>
  <p id="runtime-form-error" class="inline-error" role="alert" tabindex="-1" hidden></p><p id="runtime-form-success" class="runtime-success" role="status" hidden></p><section id="runtime-settings-recovery" tabindex="-1" class="runtime-settings-recovery" aria-label="运行时配置保存与恢复"></section></div></section>
  <div id="runtime-form-foot" class="runtime-form-foot"><div class="runtime-save-state" role="status" aria-live="polite" aria-atomic="true"><strong id="runtime-save-state-title">正在读取配置…</strong><p id="runtime-save-state-detail">全部运行时与默认选项将一并保存。</p></div><div class="runtime-save-actions"><button type="button" id="runtime-review-changes" class="button secondary" data-runtime-review hidden>查看修改</button><button type="button" class="button secondary" data-action="reload-runtime">核对当前配置</button><button type="submit" class="button primary" id="runtime-save">保存全部配置</button></div></div></form>`;
 }
-function updateRuntimeModelDescription(provider){const select=$('#'+provider+'-model'),description=$('#'+provider+'-model-description');if(select&&description){const text=select.selectedOptions[0]?.textContent||'尚未配置模型';if(description.textContent!==text)description.textContent=text;}}
+function runtimeMap(){
+ const connector=`<svg class="runtime-wire" viewBox="0 0 36 20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <circle cx="4" cy="10" r="2"/><path d="M6 10h26m-5-5 5 5-5 5" stroke-width="1.6"/></svg>`;
+ return `<div id="runtime-map" role="group" aria-label="当前编辑的运行时与参数">
+  <div class="runtime-node">${consoleFigure('terminal')}<div><strong id="map-provider"></strong><span id="map-command"></span></div></div>
+  ${connector}
+  <div class="runtime-node">${consoleFigure('chip')}<div><strong id="map-model-label"></strong><span id="map-model"></span></div></div>
+  ${connector}
+  <div class="runtime-node">${consoleFigure('limit')}<div><strong id="map-limit"></strong><span id="map-output"></span></div></div>
+ </div>`;
+}
+function showRuntimeMap(){
+ const graph=$('#runtime-map');
+ if(!graph)return;
+ const id=state.runtimeProvider,p=state.runtimeConfig.providers.find(item=>item.id===id);
+ const mock=id==='mock',form=graph.closest('form'),value=key=>form.elements[id+'_'+key]?.value;
+ const timeout=value('timeout'),attempts=value('attempts'),model=value('model');
+ const set=(key,text)=>{
+  const node=$('#map-'+key,graph);
+  if(node.textContent!==text)node.textContent=text;
+  if(key==='model')node.title=text;
+ };
+ graph.dataset.providerKind=mock?'local':'cli';
+ set('provider',p?.name||id);
+ set('command',mock?'本地运行':p?.installed?'已发现命令':'未找到命令');
+ set('model-label',mock?'内置规划器':'当前模型');
+ set('model',mock?'无需模型账号':model||'尚未配置');
+ set('limit',mock?'离线执行':runtimeTimeoutValid(timeout)?'超时 '+Number(timeout)+' 秒':'请核对超时值');
+ set('output',mock?'不调用真实模型':'修复上限 '+attempts+' 次');
+}
+function updateRuntimeModelDescription(provider){showRuntimeMap();const select=$('#'+provider+'-model'),description=$('#'+provider+'-model-description');if(select&&description){const text=select.selectedOptions[0]?.textContent||'尚未配置模型';if(description.textContent!==text)description.textContent=text;}}
 function updateRuntimeSettingsLayout(e){
  const form=e.form,root=parseFloat(getComputedStyle(document.documentElement).fontSize)||16,layout=form.clientWidth>=66*root?'wide':'compact';if(form.dataset.runtimeLayout===layout)return;
  const active=document.activeElement,fromProvider=active?.matches('[data-provider]'),fromSelect=active?.closest('.runtime-compact-choice');form.dataset.runtimeLayout=layout;refreshFormControls();
@@ -71,7 +101,22 @@ function runtimeSaveStatus(e,changes){
  if(changes.length)return {title:changes.length+' 项未保存修改',detail:'全部运行时与默认选项将一并保存。',review:'查看修改'};
  return {title:e.message?.startsWith('保存已确认')?'全部配置已保存':'没有未保存修改',detail:'此设备的所有工作空间共用。'};
 }
+function updateRuntimeSummaries(form,changes){
+ for(const summary of form.querySelectorAll('[data-runtime-summary]')){
+  const id=summary.dataset.runtimeSummary,field=name=>form.elements[id+'_'+name];
+  const timeout=field('timeout'),attempts=field('attempts'),effort=field('effort');
+  const edited=changes.some(change=>[timeout,attempts,effort].some(input=>input?.name===change.name));
+  const parts=[runtimeTimeoutValid(timeout.value)?'超时 '+timeout.value+' 秒':'请检查超时值','修复上限 '+attempts.value+' 次'];
+  if(effort)parts.push('推理 '+effort.value);
+  if(edited)parts.push('未保存');
+  const text=parts.join(' · ');
+  if(summary.textContent!==text)summary.textContent=text;
+  summary.classList.toggle('is-dirty',edited);
+ }
+}
 function renderRuntimeSettingsNavigation(e,changes){
+ showRuntimeMap();
+ updateRuntimeSummaries(e.form,changes);
  const title=$('#runtime-save-state-title');if(!title)return;
  const status=runtimeSaveStatus(e,changes),detail=$('#runtime-save-state-detail'),review=$('#runtime-review-changes');
  if(title.textContent!==status.title)title.textContent=status.title;

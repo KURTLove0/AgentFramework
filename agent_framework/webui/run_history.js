@@ -27,7 +27,7 @@ function runHistoryEmpty(total){
  // action, even if its button now occupies the same position.
  const changeScope=target?`<button type="button" id="run-empty-scope-${target}" class="button secondary" data-run-expand-scope="${target}">${label}</button>`:'';
  const fallback=hasRunFilters()?'<button type="button" id="run-empty-clear" class="button secondary" data-action="clear-filter">清除筛选</button>':'<button type="button" id="run-empty-new" class="button secondary" data-action="new">新建任务</button>';
- return `<div class="empty">${icon('list')}<h3>${title}</h3><p>${detail}</p><div class="run-empty-actions">${changeScope}${target==='active'&&!filtered?'':fallback}</div></div>`;
+ return `<div class="empty">${filtered?emptyIllustration('search'):archiveArtwork()}<h3>${title}</h3><p>${detail}</p><div class="run-empty-actions">${changeScope}${target==='active'&&!filtered?'':fallback}</div></div>`;
 }
 function showFilteredRunHistory(){
  refreshRunList();
@@ -45,12 +45,13 @@ function runFilterEditing(){
 }
 
 const runDateOptions={today:'今天',yesterday:'昨天',week:'近 7 天',month:'近 30 天'};
+// Keep the overview and filters on the same local calendar across DST changes.
+function runCalendarDay(now,offset=0){
+ const date=new Date(now.getFullYear(),now.getMonth(),now.getDate()+offset,12);
+ return [date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
+}
 function runDateRange(key,now=new Date()){
- // Use local calendar days so a DST transition does not move a boundary.
- const localDay=offset=>{
-  const date=new Date(now.getFullYear(),now.getMonth(),now.getDate()+offset,12);
-  return [date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
- };
+ const localDay=offset=>runCalendarDay(now,offset);
  if(!Object.hasOwn(runDateOptions,key))return {runAfter:'',runBefore:''};
  return {runAfter:localDay({today:0,yesterday:-1,week:-6,month:-29}[key]),runBefore:localDay(key==='yesterday'?-1:0)};
 }

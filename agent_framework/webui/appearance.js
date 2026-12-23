@@ -5,7 +5,79 @@
   const systemTheme = matchMedia('(prefers-color-scheme: dark)');
   const compactViewport = matchMedia('(max-width: 959px)');
   const read = (key, fallback) => { try { return localStorage.getItem(key) || fallback; } catch { return fallback; } };
-  const save = (key, value) => { try { localStorage.setItem(key, value); } catch {} };
+  const save = (key, value) => { try { localStorage.setItem(key, value); return true; } catch { return false; } };
+  // Resolve before styles load. Only known presets may reach the root element.
+  const typographyKey = 'af-typography';
+  const choices = {
+    typeface: ['modern', 'system', 'rounded', 'humanist'],
+    reading: ['sans', 'song', 'kai'],
+    code: ['system', 'courier', 'monaco'],
+    scale: ['standard', 'large', 'larger']
+  };
+  function typography(value) {
+    return Object.fromEntries(Object.entries(choices).map(([key, options]) =>
+      [key, options.includes(value?.[key]) ? value[key] : options[0]]));
+  }
+  function readTypography() {
+    try { return typography(JSON.parse(read(typographyKey, '{}'))); }
+    catch { return typography(); }
+  }
+  function applyTypography(value) {
+    Object.assign(root.dataset, value);
+  }
+  let currentType = readTypography();
+  applyTypography(currentType);
+  function setupTypography() {
+    const button = document.getElementById('typography-button');
+    const dialog = document.getElementById('typography-dialog');
+    const form = document.getElementById('typography-form');
+    const hints = {
+      modern: '优先使用阿里巴巴普惠体，搭配 Alibaba Sans。',
+      system: '使用操作系统的界面字体，如苹方或微软雅黑。',
+      rounded: '优先使用圆体，搭配 Avenir Next。',
+      humanist: '优先使用冬青黑体或思源黑体。'
+    };
+    function preview(value) {
+      applyTypography(value);
+      document.getElementById('typeface-hint').textContent = hints[value.typeface];
+    }
+    function select(value) {
+      for (const [key, option] of Object.entries(value)) form.elements.namedItem(key).value = option;
+      preview(value);
+    }
+    function selected() {
+      return typography(Object.fromEntries(new FormData(form)));
+    }
+    button.addEventListener('click', () => {
+      select(currentType);
+      dialog.showModal();
+      form.querySelector('.dialog-body').scrollTop = 0;
+      form.querySelector('input:checked').focus({preventScroll:true});
+    });
+    form.addEventListener('change', event => {
+      preview(selected());
+      event.target.closest('label').scrollIntoView({block:'nearest',behavior:'instant'});
+    });
+    document.getElementById('typography-reset').addEventListener('click', () => {
+      select(typography());
+      form.querySelector('.dialog-body').scrollTop = 0;
+    });
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      currentType = selected();
+      const stored = save(typographyKey, JSON.stringify(currentType));
+      dialog.close();
+      if (!stored) toast('当前页面已应用字体，浏览器未能保存偏好。');
+    });
+    dialog.addEventListener('close', () => {
+      if (!dialog.open) applyTypography(currentType);
+    });
+    window.addEventListener('storage', event => {
+      if (event.key !== typographyKey && event.key !== null) return;
+      currentType = readTypography();
+      if (!dialog.open) applyTypography(currentType);
+    });
+  }
   let appearance = read('af-appearance', 'dark');
   if (!['system', 'light', 'dark'].includes(appearance)) appearance = 'dark';
   function applyTheme() {
@@ -19,6 +91,7 @@
   applyTheme();
   systemTheme.addEventListener('change', applyTheme);
   document.addEventListener('DOMContentLoaded', () => {
+    setupTypography();
     const sidebar = document.getElementById('app-sidebar');
     const shell = document.querySelector('.shell');
     const toggle = document.getElementById('sidebar-toggle');
@@ -27,6 +100,27 @@
     let collapsed = read('af-navigation-collapsed', 'false') === 'true';
     let mobileOpen = false;
     const navigation = document.getElementById('main-navigation');
+    const groupButtons = [...navigation.querySelectorAll('.nav-label')];
+    const folded = new Set(groupButtons.filter(button => read('af-' + button.getAttribute('aria-controls'), '') === 'closed'));
+    function syncGroups() {
+      for (const button of groupButtons) {
+        const group = document.getElementById(button.getAttribute('aria-controls'));
+        // Icons are the only way into each group when the labels are hidden.
+        const expanded = root.dataset.navCollapsed === 'true' || !folded.has(button);
+        group.hidden = !expanded;
+        button.setAttribute('aria-expanded', String(expanded));
+      }
+    }
+    function expandGroup(button, expanded) {
+      if (expanded) folded.delete(button);
+      else folded.add(button);
+      save('af-' + button.getAttribute('aria-controls'), expanded ? 'open' : 'closed');
+      syncGroups();
+      scheduleNavigation(true);
+    }
+    for (const button of groupButtons) {
+      button.addEventListener('click', () => expandGroup(button, folded.has(button)));
+    }
     const navigationFrame = sidebar.querySelector('.sidebar-navigation');
     const scrollControls = [...sidebar.querySelectorAll('[data-nav-scroll]')];
     let navigationFrameRequest = 0;
@@ -103,10 +197,12 @@
         const overflowing = navigation.scrollHeight > navigationFrame.clientHeight + 1;
         const moveFocus = !overflowing && scrollControls.includes(document.activeElement);
         scrollControls.forEach(button => { button.hidden = !overflowing; });
-        if (moveFocus) navigation.querySelector('[aria-current="page"]')?.focus({preventScroll: true});
+        const current = navigation.querySelector('[aria-current="page"]');
+        const visibleCurrent = current?.closest('.nav-links[hidden]')?.previousElementSibling || current;
+        if (moveFocus) visibleCurrent?.focus({preventScroll: true});
         if (revealNavigation) {
           revealNavigationItem(!revealCurrentNavigation && navigation.contains(document.activeElement)
-            ? document.activeElement : navigation.querySelector('[aria-current="page"]'));
+            ? document.activeElement : visibleCurrent);
           revealNavigation = false;
           revealCurrentNavigation = false;
         }
@@ -131,13 +227,27 @@
     navigation.addEventListener('focusin', event => revealNavigationItem(event.target));
     navigation.addEventListener('keydown', event => {
       if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+      const item = event.target.closest('.nav-label, [data-nav]');
+      if (!item) return;
+      const label = item.closest('.nav-links')?.previousElementSibling || item;
+      if (root.dataset.navCollapsed !== 'true' && ['ArrowLeft','ArrowRight'].includes(event.key)) {
+        event.preventDefault();
+        if (event.key === 'ArrowLeft') {
+          label.focus({preventScroll: true});
+          expandGroup(label, false);
+        } else if (folded.has(label)) expandGroup(label, true);
+        else if (item === label) label.nextElementSibling.querySelector('a').focus({preventScroll: true});
+        return;
+      }
       if (!['ArrowDown','ArrowUp','Home','End'].includes(event.key)) return;
-      const links = [...navigation.querySelectorAll('[data-nav]')];
-      const index = links.indexOf(event.target);
+      const links = [...navigation.querySelectorAll('.nav-label, [data-nav]')].filter(el => el.getClientRects().length);
+      // Preserve the link-to-link path. Collapsed groups are still reachable.
+      const stops = links.filter(el => el === item || el.hasAttribute('data-nav') || folded.has(el));
+      const index = stops.indexOf(item);
       if (index < 0) return;
       event.preventDefault();
-      const next = {Home: 0, End: links.length - 1, ArrowDown: index + 1, ArrowUp: index - 1};
-      links[next[event.key]]?.focus({preventScroll: true});
+      const next = {Home: 0, End: stops.length - 1, ArrowDown: index + 1, ArrowUp: index - 1};
+      stops[next[event.key]]?.focus({preventScroll: true});
     });
     const navigationResize = new ResizeObserver(() => scheduleNavigation(true));
     [navigationFrame, navigation, ...navigation.children].forEach(element => navigationResize.observe(element));
@@ -145,6 +255,8 @@
       const active = navigation.querySelector('[aria-current="page"]');
       if (active === currentNavigation) return;
       currentNavigation = active;
+      const label = active?.closest('.nav-links')?.previousElementSibling;
+      if (label && folded.has(label)) expandGroup(label, true);
       scheduleNavigation(true, true);
     }).observe(navigation, {subtree: true, attributes: true, attributeFilter: ['aria-current']});
     document.fonts.ready.then(() => scheduleNavigation(true));
@@ -157,6 +269,7 @@
       const mobile = compactViewport.matches;
       root.dataset.navCollapsed = String(!mobile && collapsed);
       root.dataset.navOpen = String(mobile && mobileOpen);
+      syncGroups();
       sidebar.inert = mobile && !mobileOpen;
       if (mobile && mobileOpen) { sidebar.setAttribute('role', 'dialog'); sidebar.setAttribute('aria-modal', 'true'); }
       else { sidebar.removeAttribute('role'); sidebar.removeAttribute('aria-modal'); }
@@ -204,5 +317,18 @@
     select.addEventListener('change', () => { appearance = select.value; save('af-appearance', appearance); applyTheme(); });
     applyTheme(); updateNavigation();
     if (typeof hydrate === 'function') hydrate(sidebar);
+  });
+  // Optional shortcuts for action groups. Moving focus never applies a filter.
+  document.addEventListener('keydown', event => {
+    if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
+    const group = event.target.closest('.segmented-control[role="group"], [data-action-group]');
+    if (!group) return;
+    const items = [...group.querySelectorAll('button:enabled, a[href]')].filter(el => el.getClientRects().length);
+    const index = items.indexOf(event.target);
+    if (index < 0) return;
+    const next = {Home: 0, End: items.length - 1, ArrowLeft: index - 1, ArrowRight: index + 1};
+    event.preventDefault();
+    items[next[event.key]]?.focus();
   });
 })();

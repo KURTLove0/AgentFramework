@@ -4,6 +4,8 @@ const $$ = (q, root=document) => [...root.querySelectorAll(q)];
 const esc = x => String(x ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const json = x => esc(JSON.stringify(x, null, 2));
 const paths = {
+ terminal:'M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2ZM7 9l3 3-3 3m6 0h4',
+ conversation:'M6 4h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H9l-6 3V7a3 3 0 0 1 3-3ZM7.5 9h9m-9 4h5',
  layers:'m12 3 10 5-10 5L2 8l10-5z M2 12l10 5 10-5 M2 16l10 5 10-5',
  moon:'M20.5 14.5A9 9 0 0 1 9.5 3.5a9 9 0 1 0 11 11Z',
  monitor:'M3 4h18v13H3z M12 17v3 M8 20h8',
@@ -34,7 +36,32 @@ const paths = {
  file:'M14 2H4v20h16V8l-6-6z M14 2v6h6 M8 13h8 M8 17h6', bolt:'m13 2-9 12h7l-1 8L21 9h-8l1-7z'
 };
 function icon(name){return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name]||paths.file}"/></svg>`;}
-function hydrate(root=document){$$('[data-icon]',root).forEach(e=>{e.innerHTML=icon(e.dataset.icon);e.removeAttribute('data-icon');});}
+// Two planes per symbol keep the section and its function legible in icon mode.
+const navigationMarks={
+ workbench:['M3 5q0-2 2-2h4v9H3zM14 12h7v7q0 2-2 2h-5z','M3 5q0-2 2-2h4v9H3zM3 16h6v5H5q-2 0-2-2zM14 3h5q2 0 2 2v3h-7zM14 12h7v7q0 2-2 2h-5z'],
+ runs:['M12 3a9 9 0 1 1-9 9h9z','M3 12a9 9 0 1 0 2.6-6.4L3 8m0-5v5h5m4-1v5l3.5 2'],
+ daily:['M3 6q0-2 2-2h14q2 0 2 2v3H3zM6 12h5v6H6z','M3 7q0-2 2-2h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2zM3 9h18M8 3v4m8-4v4M7 15l3 3 6-6'],
+ evaluations:['M12 2 21 6v5q0 6-9 11Q3 17 3 11V6z','M12 2 21 6v5q0 6-9 11Q3 17 3 11V6zM8 12l2.5 2.5 5.5-6'],
+ workspaces:['M3 9h19l-2 10q-.2 1-2 1H4z','M3 17V6q0-2 2-2h5l2 3h6q2 0 2 2v1M3 10h19l-2 9q-.2 1-2 1H5q-2 0-2-2z'],
+ agents:['M3 9q0-3 3-3h12q3 0 3 3v9H3z','M12 3v3M9 3h6M4 10q0-3 3-3h10q3 0 3 3v7q0 3-3 3H7q-3 0-3-3zM9 12v2m6-2v2M2 12v3m20-3v3m-12 2h4'],
+ workflows:['M3 3h7v7H3zM14 14h7v7h-7z','M3 3h7v7H3zM14 14h7v7h-7zM10 6h5q3 0 3 3v5M6 10v5q0 3 3 3h5'],
+ skills:['M13 2 4 14h7l-1 8 10-13h-8z','M13 2 4 14h7l-1 8 10-13h-8z'],
+ domains:['M12 2 22 7l-10 5L2 7zM12 12 22 7v10l-10 5z','M12 2 22 7v10l-10 5-10-5V7zM2 7l10 5 10-5m-10 5v10M7 4.5l10 5'],
+ library:['M3 4q6 0 9 2v14q-3-2-9-2z','M3 4q6 0 9 2 3-2 9-2v14q-6 0-9 2-3-2-9-2zM12 6v14M6 9l3 .7M6 13l3 .7'],
+ registry:['M12 2 22 7l-10 5L2 7zM2 12l10 5 10-5v4l-10 5-10-5z','M12 2 22 7l-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5'],
+ runtimes:['M5 5h14v14H5z','M5 5h14v14H5zM9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3M19 9h3m-3 6h3']
+};
+function navigationSymbol(view){
+ const [tint,outline]=navigationMarks[view];
+ return `<svg viewBox="0 0 24 24" aria-hidden="true" stroke-linecap="round" stroke-linejoin="round"><path fill="currentColor" opacity=".18" d="${tint}"/><path fill="none" stroke="currentColor" d="${outline}"/></svg>`;
+}
+function hydrate(root=document){
+ $$('[data-icon]',root).forEach(e=>{
+  const view=e.parentElement?.dataset.nav;
+  e.innerHTML=Object.hasOwn(navigationMarks,view)?navigationSymbol(view):icon(e.dataset.icon);
+  e.removeAttribute('data-icon');
+ });
+}
 hydrate();
 const labels={QUEUED:'排队中',QUEUE_PAUSED:'队列已暂停',CANCELLING:'正在停止',CREATED:'待启动',RUNNING:'执行中',RECONCILING:'核对中',VERIFYING:'验收中',PAUSED:'已保存进度',INTERRUPTED:'中断待恢复',SUCCEEDED:'已完成',WAITING_AUTH:'等待授权',AUTHORIZED:'已授权，待继续',WAITING_INPUT:'等待材料',NEEDS_REVIEW:'待人工核对',FAILED:'执行失败',EXPIRED:'已超时',CANCELLED:'已取消'};
 const pageNames={workbench:'任务工作台',runs:'运行记录',agents:'智能体',workflows:'工作流',skills:'技能',library:'知识库',daily:'每日任务',evaluations:'岗位评测',workspaces:'工作空间管理',registry:'能力与标准',domains:'处理领域',runtimes:'运行时配置'};
@@ -303,6 +330,15 @@ function route(){
  if(state.view==='runs'&&!id&&previousRunView==='workbench'&&state.runHistory?.focusResultsFrom===state.routeVersion-1)state.routeFocus='runs-heading';
  if(state.view==='agents'&&!id&&previousAgent&&state.agentListReturn?.workspace===state.workspaceId)state.routeFocus=state.agentListReturn.focus||'content';
  if(!id&&previousRun&&state.view===previousRunView)state.routeFocus=runListLinkId(previousRun);
+ const resume=state.resumeConversation;
+ if(resume&&resume.workspace===state.workspaceId&&state.view==='workbench'&&id===resume.id&&resume.route===state.routeVersion-1){
+  state.routeFocus='task-chat-input';
+ }else{
+  if(resume&&resume.workspace===state.workspaceId&&previousRun===resume.id&&state.view==='workbench'&&!id){
+   state.routeFocus='continue-'+resume.id;
+  }
+  state.resumeConversation=null;
+ }
  if(!id&&previousFlow&&state.view==='workflows'&&typeof flowRunReturnFocus==='function'){const focus=flowRunReturnFocus(previousFlow);if(focus)state.routeFocus=focus;}
  if(state.view==='evaluations'&&previousRun&&typeof evaluationHistoryReturnFocus==='function'){const focus=evaluationHistoryReturnFocus(previousRun);if(focus)state.routeFocus=focus;}
  if(state.view==='evaluations'&&previousRun&&typeof evaluationAlertReturnFocus==='function'){const focus=evaluationAlertReturnFocus(previousRun);if(focus)state.routeFocus=focus;}
@@ -326,6 +362,15 @@ function routeCanFocus(){
 }
 function focusRouteTarget(id){
  if(!routeCanFocus())return;
+ if(id==='task-chat-input'&&!$('#task-chat-input:enabled'))id='run-detail';
+ if(String(id).startsWith('continue-')&&state.view==='workbench'&&!state.selected){
+  // A new reply may have reordered the list while the conversation was open.
+  const run=id.slice('continue-'.length);
+  const link=$$('.resume-actions [data-conversation]').find(item=>item.dataset.conversation===run);
+  if(link?.closest('#conversation-choices'))setConversationChoices(true);
+  id=link?.id||'content';
+  if(!link)state.routePosition={top:0};
+ }
  if(state.view==='runs'&&id==='runs-heading'&&$('#runs-heading')){
   state.routePosition={top:Math.max(0,$('#runs-heading').getBoundingClientRect().top+window.scrollY-(parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop)||92))};
  }
@@ -392,6 +437,7 @@ function updateNavigationStatus(){
  const version=$('#version');
  version.textContent='v'+state.meta.version;
  version.title='Agent Framework · '+state.meta.version;
+ const alerts=[];
  for(const [id,amount,label] of [
   ['reminder-nav-count',state.operationStatus?.due_reminder_count||0,'项跟进提醒已到期'],
   ['nav-count',state.counts.total||0,'个任务，含归档'],
@@ -402,11 +448,18 @@ function updateNavigationStatus(){
   if(badge.textContent!==count)badge.textContent=count;
   badge.hidden=!amount;
   const description=amount?amount+' '+label:'';
+  if(description&&id!=='nav-count')alerts.push(description);
   if(link.dataset.count!==description){
    link.dataset.count=description;
    link.setAttribute('aria-label',[pageNames[link.dataset.nav],description].filter(Boolean).join('，'));
    link.title=link.getAttribute('aria-label');
   }
+ }
+ const indicator=$('#nav-workspace-alerts'),summary=alerts.join('，');
+ if(indicator.title!==summary){
+  indicator.title=summary;
+  indicator.firstElementChild.textContent=summary;
+  indicator.hidden=!summary;
  }
 }
 function updatePageSyncLabel(completed=false){
@@ -500,7 +553,7 @@ async function refresh(){
   if(detail&&typeof selectRunDetail==='function')detail=selectRunDetail(detail,state.detail,typeof isTaskChatStreaming==='function'&&isTaskChatStreaming());
   if(detail&&typeof syncRunActionReview==='function')syncRunActionReview(detail);
   state.detail=detail;if(detail&&!state.runTabTouched)state.tab=defaultRunTab(detail.run);if(typeof recoverPageRead==='function')recoverPageRead();state.connected=true;$('#error-banner').hidden=true;$('#connection').textContent='本地服务已连接';$('#connection').dataset.status='online';updatePageSyncLabel(true);renderWorkspacePicker();updateNavigationStatus();
-  const fp=JSON.stringify([state.runs,state.counts,state.runStatusCounts,state.detail,state.view,state.tab,state.search,state.filter,state.agents,state.library,state.libraryRead?.error,state.workspaces,state.flows,state.flowDetail,state.flowChats,state.skills,state.dailyOperations,state.evaluations,state.evaluationHistory?.error,state.flowHistory?.error,state.evaluationAlertList?.data,state.evaluationAlertList?.error,state.evaluationAlertFeedback,state.operationStatus,state.attention,state.attentionInbox?.error,state.attentionInbox?.pending,state.runPage,state.runHistory?.pending,state.runHistory?.error,state.runHistory?.restored,state.agentRuns,state.savedTaskDraft,state.domainCatalog,state.registryStandards]);if(fp!==state.fingerprint&&!workbenchPickerOpen()&&!runFilterEditing()&&!directoryFilterEditing()){state.fingerprint=fp;const streaming=typeof isTaskChatStreaming==='function'&&isTaskChatStreaming()&&!state.routeFocus&&document.getElementById('run-detail')?.dataset.conversationId===state.detail?.conversation?.id&&typeof taskChatStructureMatches==='function'&&taskChatStructureMatches(state.detail.conversation);if(!streaming)render();}
+  const fp=JSON.stringify([state.runs,state.counts,state.runStatusCounts,state.detail,state.view,state.tab,state.search,state.filter,state.agents,state.library,state.libraryRead?.error,state.workspaces,state.flows,state.flowDetail,state.flowChats,state.skills,state.dailyOperations,state.evaluations,state.evaluationHistory?.error,state.flowHistory?.error,state.evaluationAlertList?.data,state.evaluationAlertList?.error,state.evaluationAlertFeedback,state.operationStatus,state.attention,state.attentionInbox?.error,state.attentionInbox?.pending,state.runPage,state.runHistory?.pending,state.runHistory?.error,state.runHistory?.restored,state.agentRuns,state.savedTaskDraft,state.domainCatalog,state.registryStandards,view==='workbench'&&!selected?runCalendarDay(new Date()):null]);if(fp!==state.fingerprint&&!workbenchPickerOpen()&&!runFilterEditing()&&!directoryFilterEditing()){state.fingerprint=fp;const streaming=typeof isTaskChatStreaming==='function'&&isTaskChatStreaming()&&!state.routeFocus&&document.getElementById('run-detail')?.dataset.conversationId===state.detail?.conversation?.id&&typeof taskChatStructureMatches==='function'&&taskChatStructureMatches(state.detail.conversation);if(!streaming)render();}
  }catch(e){if(!stale())showPageReadError(e);}
  finally{
   if(state.activeRefresh===owner)finishRouteRead(cycle,stale());
@@ -537,21 +590,124 @@ function taskArea(){
  const empty=!state.counts.total,resume=draftResumeBanner(),hasResume=!!resume||taskJourney.returnToTask;
  const alert=state.operationStatus?.open_alert_count?`<section class="notice" role="status">${icon('alert')}<span>有 ${state.operationStatus.open_alert_count} 条智能体评测提醒待确认。</span><a class="button secondary" href="#/evaluations">查看岗位评测</a></section>`:'';
  const content=empty?attentionPanel()+onboarding(hasResume):runStatusComposition()+learningRequestNotice()+workbenchBoard();
- return heading(hasResume)+resume+alert+content;
+ const body=resume+alert+content;
+ return heading(hasResume)+(empty?body:`<div class="workbench-dashboard"><div class="workbench-body">${body}</div></div>`);
 }
 function render(){if(state.composing)return;const evaluationReading=typeof captureEvaluationReading==='function'?captureEvaluationReading():null;const dailyReading=typeof captureDailyReading==='function'?captureDailyReading():null;const domainReading=typeof captureDomainReading==='function'?captureDomainReading():null;const workspaceReading=typeof captureWorkspaceReading==='function'?captureWorkspaceReading():null;const libraryReading=typeof captureLibraryReading==='function'?captureLibraryReading():null;const agentReading=typeof captureAgentInstructionReading==='function'?captureAgentInstructionReading():null;const detailReading=typeof captureRunDetailReading==='function'?captureRunDetailReading():null;const reviewReading=typeof captureRunReviewReading==='function'?captureRunReviewReading($('#content')):null;if(typeof deferFlowDirectoryRender==='function'&&deferFlowDirectoryRender())return;if(state.view==='runtimes'&&$('#runtime-form')){if(state.runtimeSaving)setRuntimePending(true);if(typeof syncTaskReturnBanner==='function')syncTaskReturnBanner();return;}if(state.detail){const convo=state.detail.conversation,currentTurn=convo?.turns.find(t=>t.run_id===convo.active_run_id);const announcement=convo?convo.goal+'：'+(typeof taskChatStatus==='function'?taskChatStatus(convo):chatStatus(convo.status))+'，第 '+(currentTurn?.number||convo.turns.length)+' 轮'+(convo.queued_count?'，'+convo.queued_count+' 条消息排队':''):state.detail.run.run_id+'：'+(labels[state.detail.run.status]||state.detail.run.status);if($('#run-announcement').textContent!==announcement)$('#run-announcement').textContent=announcement;}else $('#run-announcement').textContent='';const titles=pageNames;$('#crumb').textContent=titles[state.view];document.title=(state.view==='agents'&&state.selected?(state.agents.find(a=>a.id===state.selected)?.name||titles[state.view]):titles[state.view])+' · Agent Framework';$$('[data-nav]').forEach(e=>{e.classList.toggle('active',e.dataset.nav===state.view);if(e.dataset.nav===state.view)e.setAttribute('aria-current','page');else e.removeAttribute('aria-current');});const active=document.activeElement;const focusId=active?.dataset.focusSource||active?.id;const selection=active instanceof HTMLInputElement||active instanceof HTMLTextAreaElement?[active.selectionStart,active.selectionEnd,active.selectionDirection]:null;if(typeof captureTaskConversationUI==='function')captureTaskConversationUI();const openDetails=new Set($$('#content details[open]').map(e=>e.dataset.key).filter(Boolean));const scroll=window.scrollY;const body=state.view==='daily'?dailyPage():state.view==='evaluations'?evaluationsPage():state.view==='domains'?domainsPage():state.view==='skills'?skillsPage():state.view==='workflows'?flowsPage():state.view==='workspaces'?workspacesPage():state.view==='library'?libraryPage():state.view==='agents'?agentsPage():state.view==='runtimes'?runtimeConfigPage():state.view==='registry'?registry():taskArea();$('#content').innerHTML=body;if(state.view==='runtimes'){selectRuntimeProvider(state.runtimeProvider);if(typeof attachRuntimeSettings==='function')attachRuntimeSettings();if(state.runtimeSaving)setRuntimePending(true);}$$('#content details').forEach((e,index)=>{if(!e.dataset.key)e.dataset.key=state.view+':'+(state.selected||'')+':detail:'+index;if(openDetails.has(e.dataset.key)&&!e.hasAttribute('data-chat-progress'))e.open=true;});if(typeof prepareRunDetailReading==='function')prepareRunDetailReading(detailReading);const focusTarget=focusId?document.getElementById(focusId):null;if(focusTarget){const el=focusTarget;el.focus({preventScroll:true});if(selection&&(!active.hasAttribute('data-run-review-text')||el.value===active.value)&&el.setSelectionRange&&(el.tagName==='TEXTAREA'||['text','search','url','tel','password'].includes(el.type)))el.setSelectionRange(...selection);}window.scrollTo({top:scroll,behavior:'instant'});if(state.routeFocus){focusRouteTarget(state.routeFocus);state.routeFocus=null;}if(typeof syncPageRefresh==='function')syncPageRefresh();if(typeof syncRegistryReading==='function')syncRegistryReading();if(typeof syncAttentionNavigation==='function')syncAttentionNavigation(focusId);if(typeof syncRunListNavigation==='function')syncRunListNavigation(focusId);if(typeof syncFlowHistoryNavigation==='function')syncFlowHistoryNavigation();if(typeof syncEvaluationHistoryNavigation==='function')syncEvaluationHistoryNavigation();if(typeof syncEvaluationAlertNavigation==='function')syncEvaluationAlertNavigation();if(typeof afterJourneyRender==='function')afterJourneyRender(focusId);if(typeof focusSavedAgent==='function')focusSavedAgent();if(typeof restoreTaskConversationUI==='function')restoreTaskConversationUI();if(typeof focusRunTextMatch==='function')focusRunTextMatch();if(typeof syncTaskConversationStream==='function')syncTaskConversationStream();if(typeof focusDailyPlan==='function')focusDailyPlan();if(typeof syncSkillOpeningTrigger==='function')syncSkillOpeningTrigger();if(typeof syncRunReviewCopies==='function')syncRunReviewCopies($('#content'));if(typeof restoreRunReviewReading==='function')restoreRunReviewReading($('#content'),reviewReading);if(typeof restoreAgentInstructionReading==='function')restoreAgentInstructionReading(agentReading);if(typeof restoreLibraryReading==='function')restoreLibraryReading(libraryReading);if(typeof focusCommandAsset==='function')focusCommandAsset();if(typeof restoreWorkspaceReading==='function')restoreWorkspaceReading(workspaceReading);if(typeof restoreDomainReading==='function')restoreDomainReading(domainReading);if(typeof syncDomainArchivePending==='function')syncDomainArchivePending();if(typeof restoreDailyReading==='function')restoreDailyReading(dailyReading);if(typeof syncDailyOperations==='function')syncDailyOperations();if(typeof restoreEvaluationReading==='function')restoreEvaluationReading(evaluationReading);}
-function heading(hasResume=false){
- const home=state.view==='workbench',firstTask=home&&!state.counts.total;
- return `<div class="page-head run-page-head ${home?'workbench-heading':'run-history-heading'}"><div>
-  <h1>${home?'任务工作台':'运行记录'}</h1>
- </div><div class="toolbar">
-  ${home?`${typeof replyInboxEntry==='function'?replyInboxEntry():''}
+function workbenchTools(){
+ return `<div class="workbench-tools">
+   ${typeof replyInboxEntry==='function'?replyInboxEntry():''}
    ${typeof taskReminders!=='undefined'?taskReminders.entry():''}
    <button type="button" class="text-button" id="workbench-task-shelf" data-workbench-entry aria-haspopup="dialog">${icon('file')}任务暂存箱</button>
    <button type="button" class="text-button" id="workbench-drafts" aria-haspopup="dialog">${icon('pencil')}消息草稿</button>
-   <a class="button secondary" href="#/workflows">${icon('flow')}运行工作流</a>`:''}
-  ${firstTask?'':`<button id="workbench-new-task" data-workbench-entry class="button ${hasResume?'secondary':'primary'}" data-action="new">${icon('plus')}新建任务</button>`}
- </div></div>`;
+  </div>`;
+}
+function heading(hasResume=false){
+ const home=state.view==='workbench',firstTask=home&&!state.counts.total;
+ return `<div class="page-head run-page-head ${home?'workbench-heading':'run-history-heading'}">
+  <div><h1>${home?'任务工作台':'运行记录'}</h1></div>
+  <div class="toolbar" role="group" aria-label="${home?'工作台操作':'任务操作'}" data-action-group>
+   ${firstTask?workbenchTools():''}
+   ${home?`<a class="button secondary" id="workbench-workflows" href="#/workflows">${icon('flow')}运行工作流</a>`:''}
+   ${firstTask?'':`<button id="workbench-new-task" data-workbench-entry class="button ${hasResume?'secondary':'primary'}" data-action="new">${icon('plus')}新建任务</button>`}
+  </div>
+ </div>`;
+}
+function recentConversation(){
+ // Retain the workspace visibility boundary of the existing workbench response.
+ const chats=state.runs.filter(r=>r.execution_mode==='conversation'&&!r.archive?.archived&&r.run_id)
+  .sort((a,b)=>(b.updated_at||b.created_at)-(a.updated_at||a.created_at));
+ if(!chats.length)return '';
+ const [latest,...others]=chats.slice(0,6),title=esc(latest.title||latest.goal);
+ const link=run=>`href="#/workbench/${encodeURIComponent(run.run_id)}" data-conversation="${esc(run.run_id)}"`;
+ const open=attentionState().conversationRoute===state.routeVersion;
+ return `<div class="resume-actions">
+  <a id="workbench-continue" ${link(latest)} title="${title}">
+   ${icon('conversation')}<strong>继续对话</strong><span class="continue-title">${title}</span>
+   ${statusPill(latest.status)}${icon('arrow')}
+  </a>
+  ${others.length?`<button type="button" class="button secondary" id="conversation-switch" aria-expanded="${open}" aria-controls="conversation-choices">其他对话${icon('chevron')}</button>
+  <div id="conversation-choices" aria-label="近期对话" role="region" ${open?'':'hidden'}>
+   ${others.map(run=>`<a id="continue-${esc(run.run_id)}" ${link(run)}>
+    ${icon('conversation')}<span><strong>${esc(run.title||run.goal)}</strong><small>${esc(run.agent_name||'智能体')} · ${time(run.updated_at||run.created_at)}</small></span>
+    ${statusPill(run.status)}${icon('arrow')}</a>`).join('')}
+  </div>`:''}
+ </div>`;
+}
+function setConversationChoices(open){
+ const toggle=$('#conversation-switch');
+ if(!toggle)return;
+ attentionState().conversationRoute=open?state.routeVersion:null;
+ toggle.setAttribute('aria-expanded',String(open));
+ $('#conversation-choices').hidden=!open;
+}
+document.addEventListener('keydown',event=>{
+ if(event.key==='Escape'&&!event.isComposing&&event.target.closest('.resume-actions')&&$('#conversation-choices:not([hidden])')){
+  event.preventDefault();setConversationChoices(false);$('#conversation-switch').focus();
+ }
+});
+document.addEventListener('click',event=>{
+ const toggle=event.target.closest('#conversation-switch');
+ if(toggle){setConversationChoices(toggle.getAttribute('aria-expanded')!=='true');return;}
+ const link=event.target.closest('.resume-actions [data-conversation]');
+ if(!link||event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.altKey||event.shiftKey)return;
+ state.resumeConversation={workspace:state.workspaceId,id:link.dataset.conversation,route:state.routeVersion};
+});
+// Only the loaded unarchived page is available here. Never imply that
+// counts on a truncated page are totals for the whole workspace.
+function taskWeek(runs,now=new Date()){
+ const days=Array.from({length:7},(_,i)=>({date:runCalendarDay(now,i-6),count:0}));
+ const lookup=new Map(days.map(day=>[day.date,day]));
+ for(const run of runs){
+  if(run.archive?.archived||!Number.isFinite(run.created_at)||run.created_at<=0)continue;
+  const day=lookup.get(runCalendarDay(new Date(run.created_at*1000)));
+  if(day)day.count++;
+ }
+ return days;
+}
+function workbenchWeek(){
+ const days=taskWeek(state.runs),peak=Math.max(1,...days.map(d=>d.count));
+ const partial=state.runPage?.filtered_total>state.runs.length;
+ const scope=partial?'最近 '+state.runs.length+' 个未归档任务':'未归档任务';
+ const bars=days.map(({date,count},i)=>{
+  const label=i===6?'今天':date.slice(5).replace('-','/'),height=count/peak*38;
+  const description=date+' 新建 '+count+' 个'+(partial?'（限当前加载范围）':'')+'，查看当天的未归档任务';
+  return `<button type="button" class="week-column" id="week-day-${date}" data-created-on="${date}" aria-label="${description}" title="${description}">
+   <b>${count}</b>
+   <svg viewBox="0 0 24 40" aria-hidden="true" fill="currentColor">
+    <rect class="week-track" x="2" y="1" width="20" height="38" rx="4"/>
+    ${count?`<rect x="2" y="${39-height}" width="20" height="${height}" rx="${Math.min(4,height/2)}"/>`:''}
+   </svg><span>${label}</span>
+  </button>`;
+ });
+ const compactOpen=!!attentionState().weekExpanded;
+ return `<div class="task-week">
+  <button type="button" id="week-disclosure" aria-expanded="${compactOpen}" aria-controls="week-plot" class="text-button">${icon('calendar')}近 7 天新建${icon('chevron')}</button>
+  <div id="week-plot">
+   <div class="week-heading"><h3>近 7 天新建</h3><small>${scope}</small></div>
+   <div class="week-columns" role="group" data-action-group aria-label="近 7 天新建，${scope}，按日期查看">${bars.join('')}</div>
+  </div>
+ </div>`;
+}
+document.addEventListener('click',event=>{
+ const toggle=event.target.closest('#week-disclosure');
+ if(toggle){
+  const h=attentionState();
+  h.weekExpanded=!h.weekExpanded;
+  toggle.setAttribute('aria-expanded',String(h.weekExpanded));
+  return;
+ }
+ const day=event.target.closest('[data-created-on]');
+ if(day)openHistoryFromWorkbench('all','','active',day.id,day.dataset.createdOn);
+});
+function statusRing(entries,total){
+ let offset=0;
+ const arcs=entries.filter(([,count])=>count).map(([,count,color])=>{
+  const share=count/total*100,start=offset;
+  offset+=share;
+  return `<circle class="ring-${color}" cx="24" cy="24" r="20" pathLength="100" stroke-dasharray="${share===100?'none':share+' 100'}" stroke-dashoffset="${-start}"/>`;
+ });
+ return `<svg class="status-ring" aria-hidden="true" viewBox="0 0 48 48" fill="none" stroke-width="6"><g transform="rotate(-90 24 24)">${arcs.join('')}</g></svg>`;
 }
 function statusTrack(entries,total){
  let offset=0;
@@ -623,6 +779,31 @@ function runGroupSummary(filter,rows){
  const specific=members.length===1&&!(group==='running'&&members[0].status==='CREATED');
  return {label:specific?labels[members[0].status]:null,note:members.map(row=>labels[row.status]+' '+row.all+' 个').join('，')};
 }
+function archiveArtwork(){
+ return `<svg class="archive-art" viewBox="0 0 144 122" fill="none" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+ <ellipse cx="70" cy="106" rx="58" ry="10" fill="currentColor" opacity=".09"/>
+ <path d="M18 41 105 26l10 52-70 18-27-6Z" fill="currentColor"/>
+ <path d="m29 53-4-25 22-4 9 5 42-7 3 18" fill="var(--object-edge)" stroke="currentColor"/>
+ <g transform="rotate(10 81 51)"><rect x="53" y="11" width="55" height="78" rx="6" stroke="var(--feature-line)" fill="var(--surface)"/>
+ <path d="M63 23h20m-20 7h34M63 37h29" stroke="currentColor" opacity=".65"/></g>
+ <path d="M18 41 43 53l4 54-26-11Z" fill="var(--object-face)"/>
+ <path d="m42 53 84-14-6 52-73 16Z" fill="var(--object-edge)" stroke="currentColor"/>
+ <path d="M18 41 42 53l84-14-1 10-82 15L18 52Z" stroke="currentColor" fill="var(--object-light)"/>
+ <path d="m68 69 30-6-1 13-28 6Z" stroke="currentColor" fill="var(--surface)"/>
+ <path d="m76 74 14-3M17 16v10m-5-5h10m105 1v8m-4-4h8" stroke="currentColor"/>
+ </svg>`;
+}
+function archiveDistribution(rows,total){
+ if(!rows.length)return '';
+ const archived=rows.reduce((n,r)=>n+r.archived,0);
+ const option=(key,label,count)=>`<button class="archive-share" type="button" id="history-scope-${key}" data-run-visibility="${key}" data-run-filter="all" aria-label="查看全部${label}任务，${count} 个，清除其他筛选">
+   <span>${label}</span><svg viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect width="${count/total*100}" height="6" fill="currentColor"/></svg>
+   <b>${count}</b>${icon('arrow')}
+  </button>`;
+ return `<div class="archive-distribution" role="group" aria-label="按归档状态查看任务" data-action-group>
+  ${archiveArtwork()}<div>${option('active','未归档',total-archived)}${option('archived','已归档',archived)}</div>
+ </div>`;
+}
 function runStatusComposition(history=false){
  const {total,running,waiting,succeeded}=state.counts;if(!total)return '';
  const other=state.counts.other??Math.max(0,total-running-waiting-succeeded);
@@ -651,12 +832,58 @@ function runStatusComposition(history=false){
    <button type="button" class="text-button" id="run-summary-all" data-run-filter="all" aria-label="查看全部 ${total} 个任务，含归档">全部 ${total} 个任务（含归档）${icon('arrow')}</button>
    ${history&&hasRunFilters()?'<span class="run-summary-note">汇总不随筛选变化</span>':''}
   </div>
-  <strong>${percent(succeeded)}<small>已完成</small></strong>
+  ${history?`<strong>${percent(succeeded)}<small>已完成</small></strong>`:''}
   ${rows.length?`<button type="button" id="run-breakdown-toggle" class="text-button" aria-controls="run-breakdown" aria-expanded="${runStatusExpanded()}">状态明细${icon('chevron')}</button>`:''}</div>
-  ${statusTrack(entries,total)}
+  ${history?`<div class="history-overview"><div>${statusTrack(entries,total)}`:`<div class="workbench-visuals"><div class="workbench-stats"><div class="status-share">${statusRing(entries,total)}<div><strong>${percent(succeeded)}</strong><small>完成率</small></div></div>`}
   <div class="run-composition-legend">${legend.join('')}</div>
+  ${history?`</div>${archiveDistribution(rows,total)}</div>`:`</div>${workbenchWeek()}</div>`}
   ${rows.length?runStatusBreakdown(rows,history):''}
+  ${history?'':recentConversation()}
  </section>`;
+}
+// The same assistant appears in the directory and beside the first task.
+function workspaceDiagram(){
+ return `<div class="workspace-diagram" aria-hidden="true">
+  <svg viewBox="0 0 400 216" fill="none" stroke-linecap="round" stroke-linejoin="round">
+   <g stroke="var(--feature-line)" stroke-width="1.5">
+    <path d="m203 13 185 91-185 94L12 104Z" stroke-dasharray="3 6"/>
+    <path d="M7 133 165 53m78 113 151-76M43 55l300 152M60 173 367 22" opacity=".64"/>
+    <path d="M79 72v44l76 38m165-86v53l-66 33" stroke="var(--illustration)" stroke-dasharray="5 5"/>
+   </g>
+   <g fill="var(--illustration)"><circle cx="79" cy="116" r="3.5"/><circle cx="320" cy="121" r="3.5"/><circle cx="327" cy="199" r="3"/><circle cx="116" cy="79" r="2"/></g>
+   <g transform="rotate(-8 64 65)" stroke="var(--blue)" stroke-width="2">
+    <rect x="35" y="27" width="75" height="93" rx="12" fill="var(--feature-line)" stroke="none"/>
+    <rect x="32" y="21" width="75" height="93" rx="12" fill="var(--surface)"/>
+    <rect x="55" y="14" width="29" height="14" rx="5" fill="var(--feature-line)"/>
+    <path d="m44 48 4 4 7-8m-11 24 4 4 7-8m-11 24 4 4 7-8" stroke-width="3"/>
+    <path d="M64 48h29M64 68h25M64 88h18" stroke="var(--feature-line)" stroke-width="5"/>
+   </g>
+   <g transform="rotate(7 323 60)" stroke="var(--progress)" stroke-width="2">
+    <path d="M296 25h63q12 0 12 12v34q0 12-12 12h-37l-20 16V83h-6q-12 0-12-12V37q0-12 12-12Z" stroke="none" fill="var(--progress)" opacity=".18"/>
+    <path d="M292 19h63q12 0 12 12v34q0 12-12 12h-37l-20 16V77h-6q-12 0-12-12V31q0-12 12-12Z" fill="var(--surface)"/>
+    <path d="M303 40h43m-43 15h29" stroke-width="5"/>
+   </g>
+   <g stroke="var(--blue)" stroke-width="2">
+    <path d="M314 144h40m-20-20v40" opacity=".45"/>
+    <circle cx="334" cy="144" r="15" fill="var(--blue)"/><path d="m327 144 5 5 9-10" stroke="var(--canvas)" stroke-width="3"/>
+    <path d="M18 126v14m-7-7h14m252 54v12m-6-6h12M131 14v12m-6-6h12"/>
+   </g>
+  </svg>
+  ${agentPortrait()}
+ </div>`;
+}
+function emptyIllustration(glyph){
+ // A small stack of sheets leaves room for a recovery action in filtered lists.
+ return `<svg class="empty-illustration" viewBox="0 0 144 88" fill="none" aria-hidden="true" focusable="false">
+  <g stroke="var(--feature-line)" stroke-width="1.5">
+   <path d="M4 62h136M18 70h108" stroke-dasharray="3 5"/>
+   <rect x="30" y="21" width="51" height="57" rx="8" transform="rotate(-16 55 50)" fill="var(--feature)"/>
+   <rect x="63" y="20" width="51" height="57" rx="8" transform="rotate(14 88 49)" fill="var(--feature)"/>
+   <rect x="45" y="8" width="54" height="66" rx="9" fill="var(--surface)"/>
+   <path d="M59 58h26M64 64h16" stroke-linecap="round"/>
+  </g>
+  <path d="${paths[glyph]}" transform="translate(53 14) scale(1.6)" stroke="var(--blue)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+ </svg>`;
 }
 function onboarding(hasResume){
  const agents=(state.agents||[]).filter(agent=>!agent.archived),single=agents.length===1?agents[0]:null;
@@ -664,7 +891,7 @@ function onboarding(hasResume){
  const steps=[['准备智能体','选择运行方式，写下可重复使用的工作指令。'],['交代任务目标','说明背景、要求和期望的交付物。'],['查看结果与追问','跟进进度，在同一对话中补充要求。']];
  const style=hasResume?'secondary':'primary';
  const resumeAgent=draft&&!draft.invalid?`<button id="workbench-resume-agent" data-workbench-entry class="button ${current?'secondary':style}" data-agent-draft-resume>${draft.requestId?'核对智能体保存':'继续编辑智能体'}${icon('arrow')}</button>`:'';
- let title='先准备一个执行智能体',description='为智能体命名，选择运行方式并保存工作指令。';
+ let title='创建你的第一个智能体',description='为智能体命名，选择运行方式并写下工作指令。';
  let action=`<button id="workbench-create-agent" data-workbench-entry class="button ${style}" data-action="new-agent">创建执行智能体${icon('arrow')}</button>`;
  let link='runtimes',label='配置真实模型',note='模拟运行无需 API Key，不会调用真实模型。';
  if(current){
@@ -679,16 +906,19 @@ function onboarding(hasResume){
   note=draft.invalid?'未读取草稿内容，也未发送保存请求。':'恢复副本仅保留在当前标签页。';
  }
  return `<section class="panel onboarding" aria-labelledby="onboarding-title">
-  <div class="onboarding-intro">
-   <p class="eyebrow">开始使用 · 第 ${current+1} 步 / 3</p>
+  <div class="onboarding-lead">
+   <div class="onboarding-intro">
+   <div class="onboarding-kicker">${icon(current?'pencil':draft?'file':'agent')}${current?'开始任务':draft?'智能体草稿':'开始使用'}</div>
    <h2 id="onboarding-title">${title}</h2>
    <p class="onboarding-description">${description}</p>
    <div class="onboarding-actions">${action}${current&&resumeAgent?resumeAgent:`<a class="text-button" href="#/${link}">${label}${icon('arrow')}</a>`}</div>
    <p class="onboarding-note">${icon('shield')}${note}</p>
+   </div>
+   ${workspaceDiagram()}
   </div>
   <ol class="onboarding-steps" aria-label="开始使用的步骤">${steps.map(([name,help],index)=>`<li class="${index<current?'is-complete':index===current?'is-current':''}" ${index===current?'aria-current="step"':''}>
    <span class="onboarding-step-marker" aria-hidden="true">${index<current?icon('check'):index+1}</span>
-   <div><div class="onboarding-step-heading"><strong>${name}</strong>${index<=current?`<span class="onboarding-step-state">${index<current?'已保存':'当前步骤'}</span>`:''}</div><small>${help}</small></div>
+   <div><div class="onboarding-step-heading"><strong>${name}</strong>${index<=current?`<span class="onboarding-step-state">${index<current?'已保存':'第 '+(index+1)+' 步，共 3 步'}</span>`:''}</div><small>${help}</small></div>
   </li>`).join('')}</ol>
   ${!current&&!draft&&!hasResume?onboardingExamples():''}
  </section>`;
@@ -703,14 +933,14 @@ function setRunListFilter(key,value,debounce=false){
   refreshRunList(debounce);
  }
 }
-function openHistoryFromWorkbench(filter,search='',visibility='all',control=''){
+function openHistoryFromWorkbench(filter,search='',visibility='all',control='',day=''){
  const history=runHistoryState(),fromCount=control.startsWith('run-count-');
  if(state.view==='workbench'){
   attentionState().returnFocus={view:'runs',id:null,route:location.hash,control,top:window.scrollY};
  }
- Object.assign(state,{filter,search,runVisibility:visibility,runFavorites:'all',runAgent:'',runDomain:'',runAfter:'',runBefore:'',runDateDraft:null,runSort:'created_desc',runFiltersOpen:false});
+ Object.assign(state,{filter,search,runVisibility:visibility,runFavorites:'all',runAgent:'',runDomain:'',runAfter:day,runBefore:day,runDateDraft:null,runSort:'created_desc',runFiltersOpen:false});
  resetRunCursor();
- if(fromCount){
+ if(fromCount||day){
   history.statusExpanded=false;
   if(state.view==='runs')state.routeFocus='runs-heading';
   else history.focusResultsFrom=state.routeVersion;
@@ -763,7 +993,7 @@ function runListRow(r,batch){
  const review=!r.job?.active&&!['CREATED','RUNNING','VERIFYING','RECONCILING','CANCELLING'].includes(r.status);
  return `<tr data-run="${esc(r.run_id)}" class="${r.run_id===state.selected?'selected':''}">
   ${batch?runBatchCell(r,linkId,title):''}
-  <td class="run-row-task"><a id="${linkId}" class="task-link" href="#/${state.view}/${encodeURIComponent(r.run_id)}" data-run="${esc(r.run_id)}">${esc(title)}</a>
+  <td class="run-row-task"><span class="run-type-mark" title="${r.execution_mode==='conversation'?'任务对话':'执行记录'}" aria-hidden="true">${icon(r.execution_mode==='conversation'?'conversation':'list')}</span><a id="${linkId}" class="task-link" href="#/${state.view}/${encodeURIComponent(r.run_id)}" data-run="${esc(r.run_id)}">${esc(title)}</a>
    <details class="run-row-info" data-key="${esc('run-info:'+state.workspaceId+':'+r.run_id)}"><summary id="${linkId}-info" aria-label="任务信息：${esc(title)}"><span class="run-row-agent">${esc(agent)}</span><span class="run-row-info-label">任务信息<span aria-hidden="true">›</span></span></summary>
     <dl class="run-row-facts">${r.title&&r.title!==r.goal?info('任务名称',r.title):''}${info('任务目标',r.goal,'run-row-goal')}${info('执行智能体',agent)}${info('执行方式',mode)}${info('运行时',runtimeLabel(r.planner_ref))}<div><dt>最近更新</dt><dd>${time(updated,true)}</dd></div>${info('运行 ID',r.run_id,'mono')}${r.change_id?info('变更 ID',r.change_id,'mono'):''}</dl>
    </details>${typeof renderRunTextMatch==='function'?renderRunTextMatch(r):''}
@@ -773,11 +1003,32 @@ function runListRow(r,batch){
   ${batch?'':`<td class="arrow-cell">${review?`<button class="button secondary run-review-button" data-retrospective="${esc(r.run_id)}" aria-label="复盘 ${esc(title)}">复盘</button>`:`<span aria-hidden="true">${icon('arrow')}</span>`}</td>`}
  </tr>`;
 }
+function timelineRows(rows){
+ const update=state.runSort.startsWith('updated'),label=update?'更新':'创建';
+ const grouped=new Map();
+ for(const row of rows){
+  const stamp=update?(row.updated_at||row.created_at):row.created_at;
+  const day=Number.isFinite(stamp)&&stamp>0?runCalendarDay(new Date(stamp*1000)):'日期未知';
+  if(!grouped.has(day))grouped.set(day,[]);
+  grouped.get(day).push(row);
+ }
+ return [...grouped].map(([date,items])=>`<tbody class="timeline-day">
+  <tr class="timeline-stamp"><th scope="rowgroup" colspan="4">${icon('calendar')}${date}<small>本页${label} ${items.length} 个任务</small></th></tr>
+  ${items.map(row=>runListRow(row,null)).join('')}</tbody>`).join('');
+}
+document.addEventListener('click',event=>{
+ const button=event.target.closest('#run-timeline');
+ if(!button||state.view!=='runs'||state.selected)return;
+ const h=runHistoryState();
+ h.timeline=!h.timeline;
+ render();
+});
 function runListTable(rows,pending,batch=null){
- return `<div class="table-wrap" aria-busy="${pending}"><table class="run-list-table">
+ const timeline=state.view==='runs'&&!batch&&runHistoryState().timeline;
+ return `<div class="table-wrap" aria-busy="${pending}"><table class="run-list-table${timeline?' run-timeline':''}">
   <colgroup>${batch?'<col class="run-col-select">':''}<col><col class="run-col-status"><col class="run-col-updated">${batch?'':'<col class="run-col-actions">'}</colgroup>
   <thead><tr>${batch?'<th scope="col" class="run-batch-select">选择</th>':''}<th scope="col">任务 / 智能体</th><th scope="col">状态</th><th scope="col" class="run-row-updated">最近更新</th>${batch?'':'<th scope="col">操作</th>'}</tr></thead>
-  <tbody>${rows.map(r=>runListRow(r,batch)).join('')}</tbody></table></div>`;
+  ${timeline?timelineRows(rows):`<tbody>${rows.map(r=>runListRow(r,batch)).join('')}</tbody>`}</table></div>`;
 }
 function runGroupLabels(){
  return {'group:running':'执行中与核对中','group:waiting':'全部等待响应',...(state.counts.other==null?{}:{'group:other':'其他状态'})};
@@ -804,7 +1055,7 @@ function recentRuns(){
   </div>`:''}
   <div class="recent-results"><span role="status">${count}${rows.length?' · 显示 '+Math.min(rows.length,6)+' 条':''}</span>
    <button type="button" id="recent-all" class="text-button" data-recent-history>${!active?'查看归档任务':filtered?'在运行记录中搜索':'查看未归档任务'}${icon('arrow')}</button></div>
-  ${rows.length?runListTable(rows.slice(0,6),false):`<div class="empty">${icon('list')}<h3>${active?'最近运行中没有匹配项':'任务均已归档'}</h3><p>${active?'可更换关键词，或在运行记录中搜索完整消息。':'可在运行记录中查看或恢复已归档任务。'}</p></div>`}
+  ${rows.length?runListTable(rows.slice(0,6),false):`<div class="empty">${emptyIllustration(active?'search':'clock')}<h3>${active?'最近运行中没有匹配项':'任务均已归档'}</h3><p>${active?'可更换关键词，或在运行记录中搜索完整消息。':'可在运行记录中查看或恢复已归档任务。'}</p></div>`}
  </section>`;
 }
 function runList(){
@@ -822,6 +1073,7 @@ function runList(){
  const navigation=pagination||batch.bar?`<div id="run-list-navigation" class="run-list-navigation" role="${batch.bar?'group':'navigation'}" aria-label="${batch.bar?'批量整理与分页':'运行记录分页'}">${pagination?`<span class="run-result-count">${resultCount}</span>${pagination}`:''}${batch.bar}</div>`:'';
  return `${typeof learningRequestNotice==='function'?learningRequestNotice():''}${runStatusComposition(true)}<section class="panel run-list-panel" aria-labelledby="runs-heading"><div class="panel-heading run-list-heading"><h2 id="runs-heading" tabindex="-1">${state.runVisibility==='archived'?'已归档任务':state.runVisibility==='all'?'全部运行（含归档）':'未归档任务'} <small>${total}</small></h2>
   <div class="run-heading-tools">
+   ${history.batch?'':`<button id="run-timeline" type="button" class="text-button" aria-pressed="${!!history.timeline}" title="按当前排序日期分组">${icon('clock')}时间轴</button>`}
    <button type="button" id="run-reply-library" aria-haspopup="dialog" class="text-button">${icon('bookmark')}已标记回复</button>
    ${batch.toggle}
    <button type="button" id="run-presets" aria-haspopup="dialog" class="text-button" data-run-presets="list">${icon('sliders')}常用筛选</button>
@@ -923,9 +1175,76 @@ function syncRegistryReading(){
  const nav=registryBrowse();
  $$('[data-registry-entry][open]').forEach(detail=>{const saved=nav.scroll.get(detail.dataset.registryEntry),pre=$('pre',detail);if(saved&&pre){pre.scrollTop=saved.top;pre.scrollLeft=saved.left;}});
 }
+async function copyDisplayedText(element,label){
+ if(!element)return;
+ try{
+  await navigator.clipboard.writeText(element.textContent);
+  if(element.isConnected)toast(label+'已复制');
+ }catch{
+  if(!element.isConnected||$('dialog[open]')||!element.getClientRects().length)return;
+  document.getSelection()?.selectAllChildren(element);
+  toast('浏览器未允许复制。已选中'+label+'，请使用系统复制命令。');
+ }
+}
+// Original vector objects for the catalog and execution settings. Their ink,
+// surfaces and reflected light follow the selected appearance.
+function consoleFigure(kind){
+ const face='var(--object-face)',light='var(--object-light)',base='var(--object-edge)',paper='var(--surface)';
+ const layer=y=>`<g transform="translate(0 ${y})"><path d="M11 30v6l42 21q3 1.5 6 0l42-21v-6" fill="${base}"/><path d="M13 27 53 7q3-1.5 6 0l40 20q4 2 0 4L59 51q-3 1.5-6 0L13 31q-4-2 0-4Z" fill="${light}"/></g>`;
+ const art={
+  all:()=>`${layer(29)}${layer(15)}${layer(1)}
+   <path d="m29 30 27-14 27 14-27 14Z" stroke="none" fill="${face}"/>
+   <path d="m49 30 7-4 7 4-7 4z" fill="${paper}"/>`,
+  READ:()=>`<path d="M10 22q22-4 44 8 18-12 44-9v52Q74 72 54 84 33 72 10 74Z" fill="${face}"/>
+   <path d="M15 15q20-3 39 9 19-12 39-9v51Q73 64 54 76 35 64 15 66Z" fill="${paper}"/>
+   <path d="M54 24v52q-19-12-39-10V15q20-3 39 9Z" fill="${light}"/>
+   <path d="M24 27q9 0 21 6M24 36q9 0 17 4M24 45q9 0 14 3m25-17q10-5 20-5"/>
+   <circle cx="73" cy="55" r="17" fill="${light}" stroke-width="5"/>
+   <path d="M65 54a8 8 0 0 1 8-8" stroke="${paper}" stroke-width="4"/>
+   <path d="m86 68 13 13" stroke-width="8"/>`,
+  WRITE:()=>`<rect x="20" y="17" width="56" height="66" rx="7" fill="${face}" transform="rotate(-9 48 50)"/>
+   <path d="M33 9h34l16 16v49q0 6-6 6H33q-6 0-6-6V15q0-6 6-6Z" fill="${paper}"/>
+   <path d="M67 9v16h16M38 29h18M38 39h27M38 49h20M38 62h12"/>
+   <path d="m53 74 6-16 29-33q3-4 7 0l6 5q3 3-1 7L70 70Z" fill="${light}"/>
+   <path d="m59 58 11 12-17 4ZM83 31l12 11 5-6q3-3-1-7l-5-5q-3-2-6 1Z" fill="${face}"/>`,
+  STANDARD:()=>`<path d="M49 6 14 20v24q2 30 39 44l9-3 27-55-28-19Z" fill="${base}"/>
+   <path d="M57 7 94 22v22q0 26-37 43Q20 70 20 44V22Z" fill="${face}"/>
+   <path d="M57 16 85 28v16q0 20-28 33Q29 64 29 44V28Z" fill="${light}"/>
+   <path d="M57 17v59Q29 64 29 44V28Z" fill="${paper}" stroke="none"/>
+   <path d="m43 45 10 10 19-21" stroke-width="6"/>`,
+  terminal:()=>`<rect x="10" y="15" width="88" height="62" rx="9" fill="${base}"/>
+   <rect x="15" y="10" width="88" height="61" rx="9" fill="${paper}"/>
+   <path d="M15 27h88M26 19h1m7 0h1m7 0h1" stroke-width="3"/>
+   <path d="m31 38 13 10-13 10m23 0h17" stroke-width="5"/>
+   <rect x="74" y="56" width="30" height="26" rx="6" fill="${face}"/><path d="M82 69h14m-7-7v14" stroke="${paper}" stroke-width="3"/>`,
+  chip:()=>`<path d="M36 7v82m13-82v82m14-82v82M76 7v82M14 28h84M14 41h84M14 54h84M14 67h84" stroke-width="4"/>
+   <rect x="21" y="17" width="70" height="63" rx="9" fill="${base}"/>
+   <rect x="21" y="14" width="70" height="61" rx="9" fill="${light}"/>
+   <path d="M56 26 78 37v16L56 64 34 53V37Z" fill="${face}"/><path d="m34 37 22-11 22 11-22 11z" fill="${paper}"/><path d="M56 48v16"/>`,
+  limit:()=>`<circle cx="54" cy="50" r="36" fill="${base}"/><circle cx="57" cy="46" r="36" fill="${paper}"/>
+   <path d="M31 53a27 27 0 0 1 52 0" stroke="${light}" stroke-width="8"/>
+   <path d="M31 53a27 27 0 0 1 25-34" stroke="${face}" stroke-width="8"/>
+   <path d="M57 46V29m0 17 13 7" stroke-width="4"/><circle cx="57" cy="46" r="4" fill="${face}"/>
+   <rect x="45" y="62" width="24" height="5" rx="2.5" fill="${base}"/>`
+ };
+ return `<svg class="console-figure" viewBox="0 0 112 96" aria-hidden="true" focusable="false" fill="none">
+  <ellipse cx="56" cy="81" rx="42" ry="8" fill="currentColor" opacity=".1"/>
+  <g stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${(art[kind]||art.all)()}</g>
+ </svg>`;
+}
+function registryFilterGraphic(kind,groups,matched){
+ let x=0;
+ const segments=(kind==='all'?groups:groups.filter(g=>g.kind===kind)).map(group=>{
+  const width=matched.length?matched.filter(e=>e.kind===group.kind).length/matched.length*100:0;
+  const rect=`<rect data-registry-tone="${group.kind}" x="${x}" y="0" width="${width}" height="5" fill="currentColor"/>`;
+  x+=width;
+  return rect;
+ });
+ return `<svg class="registry-measure" aria-hidden="true" viewBox="0 0 100 5" preserveAspectRatio="none">${segments.join('')}</svg>`;
+}
 function registryEntry(entry,nav){
  const key=entry.kind+':'+entry.ref,summary=registryControl(entry.kind,entry.ref,'summary'),contract=registryControl(entry.kind,entry.ref,'contract');
- return `<li class="registry-entry"><span>${icon(entry.kind==='WRITE'?'shield':entry.kind==='STANDARD'?'check':'book')}</span><div><strong>${esc(entry.name)}</strong><p class="registry-purpose">${esc(entry.description)}</p><small class="registry-reference">${esc(entry.ref)}</small>${entry.checks.length?`<p class="registry-checks">验收：${entry.checks.map(esc).join(' · ')}</p>`:''}</div><details data-registry-entry="${esc(key)}" data-key="${esc('registry:'+nav.scope+':'+key)}" ${nav.expanded.has(key)?'open':''}><summary id="${summary}">${entry.kind==='STANDARD'?'标准约定':'能力约定'}<span class="sr-only">：${esc(entry.name)} · ${esc(entry.ref)}</span></summary><pre id="${contract}" tabindex="0" role="region" aria-label="${esc(entry.name)}的完整约定">${json(entry.contract)}</pre></details></li>`;
+ return `<li class="registry-entry" data-kind="${esc(entry.kind)}"><span>${icon(entry.kind==='WRITE'?'shield':entry.kind==='STANDARD'?'check':'book')}</span><div><strong>${esc(entry.name)}</strong><p class="registry-purpose">${esc(entry.description)}</p><small class="registry-reference">${esc(entry.ref)}</small>${entry.checks.length?`<p class="registry-checks">验收：${entry.checks.map(esc).join(' · ')}</p>`:''}</div><details data-registry-entry="${esc(key)}" data-key="${esc('registry:'+nav.scope+':'+key)}" ${nav.expanded.has(key)?'open':''}><summary id="${summary}">${entry.kind==='STANDARD'?'标准约定':'能力约定'}<span class="sr-only">：${esc(entry.name)} · ${esc(entry.ref)}</span></summary><pre id="${contract}" tabindex="0" role="region" aria-label="${esc(entry.name)}的完整约定">${json(entry.contract)}</pre><button class="text-button registry-copy" type="button" id="${registryControl(entry.kind,entry.ref,'copy')}" data-registry-copy="${contract}">${icon('copy')}复制约定<span class="sr-only">（${esc(entry.name)}）</span></button></details></li>`;
 }
 function registry(){
  captureRegistryReading();
@@ -936,17 +1255,22 @@ function registry(){
   ...(entries.some(e=>e.kind==='OTHER')?[{kind:'OTHER',name:'其他能力',hint:'效果与使用要求以完整能力约定为准。'}]:[])
  ];
  const matched=entries.filter(entry=>registryMatches(entry,nav.query)),visible=matched.filter(entry=>nav.kind==='all'||entry.kind===nav.kind),filtered=nav.query.trim()||nav.kind!=='all';
- const count=kind=>entries.filter(entry=>kind==='all'||entry.kind===kind).length;
- const choice=(kind,name)=>`<button type="button" id="registry-kind-${kind}" class="button secondary" data-registry-kind="${kind}" aria-pressed="${nav.kind===kind}">${name}<span class="registry-count">${count(kind)}</span></button>`;
+ const count=(kind,source=matched)=>source.filter(entry=>kind==='all'||entry.kind===kind).length;
+ const choice=(kind,name)=>`<button type="button" id="registry-kind-${kind}" class="button secondary" data-registry-kind="${kind}" data-registry-tone="${kind}" aria-pressed="${nav.kind===kind}">
+   ${consoleFigure(kind)}
+   <span class="registry-visual-label"><span>${name}</span><span class="registry-count">${count(kind)}</span>${registryFilterGraphic(kind,groups,matched)}</span>
+  </button>`;
  const sections=groups.filter(group=>nav.kind==='all'||nav.kind===group.kind).filter(group=>!filtered||visible.some(entry=>entry.kind===group.kind)).map(group=>{
-  const items=visible.filter(entry=>entry.kind===group.kind),total=count(group.kind);
+  const items=visible.filter(entry=>entry.kind===group.kind),total=count(group.kind,entries);
   return `<section class="panel registry-group ${group.kind==='STANDARD'?'registry-skill':''}" aria-labelledby="registry-heading-${group.kind}"><div class="registry-group-heading"><h2 id="registry-heading-${group.kind}">${group.name}</h2><span class="registry-count">${items.length===total?total:items.length+' / '+total} 项</span></div><p class="field-help">${group.hint}</p>${items.length?`<ul class="capability-list">${items.map(entry=>registryEntry(entry,nav)).join('')}</ul>`:'<p class="registry-empty-group">暂无已登记条目。</p>'}</section>`;
  }).join('');
- return `<div class="page-head"><div><p class="eyebrow">CAPABILITIES & STANDARDS</p><h1>能力与标准</h1><p>了解可绑定的能力与验收标准。实际使用范围由智能体的已保存配置决定。</p></div><a class="button secondary" href="#/agents">配置智能体</a></div><div id="registry-catalog" data-scope="${esc(nav.scope)}"><div class="registry-tools"><label for="registry-search">搜索能力与标准<input type="search" id="registry-search" value="${esc(nav.query)}" placeholder="搜索名称、用途、标识或约定内容" aria-describedby="registry-results-count" autocomplete="off"></label><button type="button" id="registry-reset" class="button secondary" data-registry-reset ${filtered?'':'disabled'}>清除筛选</button></div><div class="registry-kinds" role="group" aria-label="条目类型">${choice('all','全部')}${groups.map(group=>choice(group.kind,group.name)).join('')}</div><p class="resource-results" id="registry-results-count" role="status" aria-live="polite" aria-atomic="true">${filtered?'找到 '+visible.length+' 项，共 '+entries.length+' 项':'共 '+entries.length+' 项能力与标准'}</p>${visible.length?`<div class="registry-grid">${sections}</div>`:`<div class="empty"><h2>${entries.length?'没有匹配的条目':'暂无能力与标准'}</h2><p>${entries.length?'可尝试更短的名称或标识，也可清除筛选查看全部条目。':'当前目录尚未登记能力与标准。'}</p></div>`}</div>`;
+ return `<div class="page-head"><div><p class="eyebrow">CAPABILITIES & STANDARDS</p><h1>能力与标准</h1><p>了解可绑定的能力与验收标准。实际使用范围由智能体的已保存配置决定。</p></div><a class="button secondary" href="#/agents">配置智能体</a></div><div id="registry-catalog" data-scope="${esc(nav.scope)}"><div class="registry-tools"><label for="registry-search"><span class="sr-only">搜索能力与标准</span><span class="filter-input">${icon('search')}<input type="search" id="registry-search" value="${esc(nav.query)}" placeholder="搜索名称、用途、标识或约定内容" aria-describedby="registry-results-count" autocomplete="off"></span></label><button type="button" id="registry-reset" class="button secondary" data-registry-reset ${filtered?'':'disabled'}>清除筛选</button></div><div class="registry-kinds" data-action-group role="group" aria-label="条目类型">${choice('all','全部')}${groups.map(group=>choice(group.kind,group.name)).join('')}</div><p class="resource-results" id="registry-results-count" role="status" aria-live="polite" aria-atomic="true">${filtered?'找到 '+visible.length+' 项，共 '+entries.length+' 项':'共 '+entries.length+' 项能力与标准'}</p>${visible.length?`<div class="registry-grid">${sections}</div>`:`<div class="empty"><h2>${entries.length?'没有匹配的条目':'暂无能力与标准'}</h2><p>${entries.length?'可尝试更短的名称或标识，也可清除筛选查看全部条目。':'当前目录尚未登记能力与标准。'}</p></div>`}</div>`;
 }
 document.addEventListener('input',event=>{if(event.target.id==='registry-search'&&!event.isComposing){captureRegistryReading();registryBrowse().query=event.target.value;render();}});
 document.addEventListener('compositionend',event=>{if(event.target.id==='registry-search'){captureRegistryReading();registryBrowse().query=event.target.value;}});
 document.addEventListener('click',event=>{
+ const copy=event.target.closest('[data-registry-copy]');
+ if(copy)return copyDisplayedText(document.getElementById(copy.dataset.registryCopy),'完整约定');
  const kind=event.target.closest('[data-registry-kind]'),reset=event.target.closest('[data-registry-reset]');if(!kind&&!reset)return;
  captureRegistryReading();const nav=registryBrowse();if(reset){nav.query='';nav.kind='all';}else nav.kind=kind.dataset.registryKind;
  render();if(reset)$('#registry-search')?.focus({preventScroll:true});
@@ -1162,7 +1486,7 @@ $('#command-results').addEventListener('click',e=>{const el=e.target.closest('[d
 document.addEventListener('keydown',e=>{if(e.isComposing||state.composing||e.keyCode===229)return;if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();if($('#command-dialog').open)$('#command-dialog').close();else if(!$$('dialog[open]').length)openCommand();}if($('#command-dialog').open&&e.target.id==='command-input'){if(!e.shiftKey&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();moveCommandSelection(e.key==='ArrowDown'?1:-1);}if(e.key==='Enter'){e.preventDefault();runCommand(state.commandIndex);}}const tab=e.target.closest('[data-tab]');if(tab&&['ArrowRight','ArrowLeft','Home','End'].includes(e.key)){e.preventDefault();moveRunContent(tab,e.key);}});
 function runtimeLabel(ref){return ref?.startsWith('qoder')?'Qoder CLI':ref?.startsWith('cursor')?'Cursor CLI':ref?.startsWith('codex')?'Codex CLI':'Mock';}
 function runtimeConfigPage(){return runtimeSettingsPage();}
-function selectRuntimeProvider(provider){state.runtimeProvider=provider;$$('[data-provider]').forEach(e=>{e.classList.toggle('selected',e.dataset.provider===provider);e.setAttribute('aria-pressed',String(e.dataset.provider===provider));});$$('[data-runtime-fields]').forEach(e=>{e.hidden=e.dataset.runtimeFields!==provider;if(e.tagName==='FIELDSET')e.disabled=e.hidden;});const editing=state.runtimeConfig.providers.find(p=>p.id===provider)?.name||provider,defaultProvider=state.runtimeConfig.providers.find(p=>p.id===state.runtimeConfig.settings.default_runtime)?.name||state.runtimeConfig.settings.default_runtime;$('#runtime-editor-title').textContent=editing;$('#runtime-editor-context').textContent='正在编辑 '+editing+' · 新建智能体默认：'+defaultProvider+'。';const choice=$('#runtime-provider');if(choice)choice.value=provider;const info=$('#runtime-provider-description');if(info){const item=state.runtimeConfig.providers.find(p=>p.id===provider);info.textContent=(item?.description||'')+' · '+(item?.installed?(item.command?'已发现本机命令':'内置，无需安装'):'未找到 '+item?.command);}renderRuntimeDetection();loadRuntimeModels(provider);if(typeof refreshFormControls==='function')refreshFormControls();}
+function selectRuntimeProvider(provider){state.runtimeProvider=provider;$$('[data-provider]').forEach(e=>{e.classList.toggle('selected',e.dataset.provider===provider);e.setAttribute('aria-pressed',String(e.dataset.provider===provider));});$$('[data-runtime-fields]').forEach(e=>{e.hidden=e.dataset.runtimeFields!==provider;if(e.tagName==='FIELDSET')e.disabled=e.hidden;});const editing=state.runtimeConfig.providers.find(p=>p.id===provider)?.name||provider,defaultProvider=state.runtimeConfig.providers.find(p=>p.id===state.runtimeConfig.settings.default_runtime)?.name||state.runtimeConfig.settings.default_runtime;$('#runtime-editor-title').textContent=editing;$('#runtime-editor-context').textContent='正在编辑 '+editing+' · 新建智能体默认：'+defaultProvider+'。';const choice=$('#runtime-provider');if(choice)choice.value=provider;const info=$('#runtime-provider-description');if(info){const item=state.runtimeConfig.providers.find(p=>p.id===provider);info.textContent=(item?.description||'')+' · '+(item?.installed?(item.command?'已发现本机命令':'内置，无需安装'):'未找到 '+item?.command);}showRuntimeMap();renderRuntimeDetection();loadRuntimeModels(provider);if(typeof refreshFormControls==='function')refreshFormControls();}
 async function reloadRuntimeConfig(){return readRuntimeSettings();}
 function renderRuntimeDetection(e=runtimeSettingsEditor){
  if(!e||!runtimeSettingsCurrent(e))return;

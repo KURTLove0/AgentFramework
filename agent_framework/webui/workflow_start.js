@@ -58,6 +58,20 @@ function flowStartNodes(workflow,agents){
   return `<li><div class="flow-start-node-heading"><span aria-hidden="true">${index+1}</span><h4>${esc(node.name)}</h4></div><p class="flow-start-node-agent">${esc(agent.name)} · 配置 v${node.agent_revision} · ${esc(agentRuntimeLabel(agent.runtime))}</p><details><summary id="flow-start-node-${esc(node.id)}">目标与输入</summary><p>${esc(node.name)}</p><p class="flow-start-node-goal">${esc(node.goal)}</p><p class="field-help">输入：${node.depends_on.length?node.depends_on.map(id=>esc(names[id]||id)).join('、')+' · '+(node.join==='any'?'任一上游成功后汇合':'全部上游成功后继续'):'流程输入'}</p>${node.join==='any'?'<p class="field-help">等待所有上游结束，被跳过的分支不创建任务。</p>':''}${node.condition?`<p class="field-help">${esc(flowConditionText(node,workflow.nodes))}</p>`:''}${node.retrieval?`<p class="field-help">知识检索 · 最多 ${node.retrieval.top_k} 条 · ${esc(node.retrieval.query)}</p>`:''}</details></li>`;
  }).join('')}</ol>`;
 }
+function flowStartExpansionState(){
+ const toggle=$('#flow-start-expand');
+ if(!toggle)return;
+ const expanded=$$('.flow-start-nodes details').every(item=>item.open);
+ toggle.textContent=expanded?'收起全部目标':'展开全部目标';
+ toggle.setAttribute('aria-expanded',String(expanded));
+}
+$('#flow-start-review').addEventListener('toggle',flowStartExpansionState,true);
+$('#flow-start-review').addEventListener('click',event=>{
+ const toggle=event.target.closest('#flow-start-expand');if(!toggle)return;
+ const expand=toggle.getAttribute('aria-expanded')!=='true';
+ for(const item of $$('.flow-start-nodes details'))item.open=expand;
+ flowStartExpansionState();
+});
 function renderFlowStart(){
  const e=flowStartEditor;if(!e)return;const target=$('#flow-start-recovery'),button=$('button[type="submit"]',$('#flow-start-form'));
  const body=$('#flow-start-form>.dialog-body'),reading=target.flowStartOwner===e?{open:Boolean($('details',target)?.open),focus:target.contains(document.activeElement)?document.activeElement.id:null,top:body?.scrollTop}:null;target.flowStartOwner=e;
@@ -100,8 +114,13 @@ async function openFlowStart(identity,options={}){
   f.dataset.revision=w.revision;f.dataset.executionMode=direct?'direct':'';flowStartOptions(direct);
   $('#flow-live-consent').hidden=direct||!agents.some(a=>a.runtime!=='mock');$('#flow-mcp-consent-label').hidden=direct||!agents.some(a=>a.definition?.native_read_refs?.length||a.mcp_servers?.some(s=>s.enabled));
   flowStartApplyFields({change:options.change||'',consent:direct,mcp:direct});
-  $('#flow-start-summary').innerHTML=`<h3 id="flow-start-workflow-name" tabindex="-1">${esc(w.name)}</h3><p class="flow-start-context">流程 v${w.revision} · ${w.nodes.length} 个节点</p><p class="field-help">${direct?'按节点目标直接执行，使用已保存的模型、工作指令和读取能力。':'此流程包含业务操作。产生具体写入提案后，再确认是否执行。'}</p>`;
-  $('#flow-start-review').innerHTML=`<details><summary id="flow-start-nodes-toggle">检查 ${w.nodes.length} 个执行节点</summary>${flowStartNodes(w,agents)}</details>${readiness.markup}`;
+  $('#flow-start-summary').innerHTML=`<h3 id="flow-start-workflow-name" tabindex="-1">${esc(w.name)}</h3>
+   <p class="flow-start-context">流程 v${w.revision} · ${w.nodes.length} 个节点 · ${new Set(agents.map(a=>a.id)).size} 个智能体</p>
+   <p class="field-help"><strong>${direct?'直接执行':'包含业务操作'}</strong> ${direct?'按节点目标运行，使用已保存的模型、工作指令和读取能力。':'产生具体写入提案后，再确认是否执行。'}</p>`;
+  $('#flow-start-review').innerHTML=`<details><summary id="flow-start-nodes-toggle">检查 ${w.nodes.length} 个执行节点</summary>
+   ${w.nodes.length>1?'<button type="button" class="text-button" id="flow-start-expand" aria-expanded="false">展开全部目标</button>':''}
+   ${flowStartNodes(w,agents)}</details>${readiness.markup}`;
+  flowStartExpansionState();
   if(!readiness.ready)editor.issue={message:'运行准备尚未完成。处理上方提示后，可重新检查；尚未创建运行。'};
  }catch(error){if(flowStartCurrent(editor)){editor.ready=false;editor.issue={message:'未能完成运行准备检查：'+flowStartMessage(error)};}}
  finally{if(editor===flowStartEditor){editor.opening=false;if(flowStartCurrent(editor)){renderFlowStart();if(editor.issue)flowStartFocus();else{const body=$('#flow-start-form>.dialog-body');if(body)body.scrollTop=0;$('#flow-start-workflow-name').focus({preventScroll:true});}}}}

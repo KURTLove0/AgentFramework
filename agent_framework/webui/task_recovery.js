@@ -124,7 +124,7 @@ const taskRecovery=(()=>{
     taskJourney.draftIssue?'已恢复本页副本。请核对任务目标和执行智能体。':'已恢复本页设置，任务尚未开始。';
   note.hidden=!!taskJourney.draftIssue&&!changed;
   if(!taskJourney.draftIssue&&!changed)scheduleTaskDraftSave();
-  field.focus();
+  field._updateMeter?.();field.focus({preventScroll:true});
   field.setSelectionRange(position.start,position.end,position.direction);
   field.scrollTop=position.top;
   const body=$('#task-purpose'),atEnd=position.end===field.value.length||field.scrollTop>0&&field.scrollTop+field.clientHeight>=field.scrollHeight-2;

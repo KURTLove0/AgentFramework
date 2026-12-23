@@ -102,25 +102,40 @@
 <body>
 <a class="skip" href="#content">跳至主要内容</a>
 <aside class="sidebar" id="app-sidebar" aria-label="工作空间导航">
-  <a class="brand" href="#/workbench" aria-label="Agent Framework 工作台"><span class="brand-mark" aria-hidden="true"><span data-icon="orbit"></span></span><span>Agent Framework<small>智能体工作空间</small></span></a>
+  <a class="brand" href="#/workbench" aria-label="Agent Framework 工作台">
+    <span class="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 40 40" fill="currentColor">
+        <path d="M2 14 19 4a2 2 0 0 1 2 0l17 10-9 5.2-9-5.3-9 5.3Z"/>
+        <path d="m2 18 7 4v5l9 5.2v5L3 28.5a2 2 0 0 1-1-1.7Zm36 0-7 4v5l-9 5.2v5l15-8.7a2 2 0 0 0 1-1.7Z"/>
+        <path d="m12 22.5 8-4.7 8 4.7-8 4.7Z" fill="var(--ink)"/>
+      </svg>
+    </span>
+    <span>Agent Framework<small>智能体工作空间</small></span>
+  </a>
   <div class="sidebar-navigation">
   <button type="button" class="nav-scroll-control" data-nav-scroll="up" aria-label="向上查看更多导航" aria-controls="main-navigation" hidden><span data-icon="chevron" aria-hidden="true"></span><span>上方导航</span></button>
   <nav id="main-navigation" aria-label="主导航">
-    <p class="nav-label">工作空间</p>
+    <button type="button" class="nav-label" aria-expanded="true" aria-controls="nav-workspace">工作空间<small id="nav-workspace-alerts" hidden><span class="sr-only"></span></small><span data-icon="chevron"></span></button>
+    <div id="nav-workspace" class="nav-links">
     <a href="#/workbench" data-nav="workbench" aria-label="任务工作台" title="任务工作台"><span data-icon="grid"></span><span>任务工作台</span><small id="reminder-nav-count" hidden></small></a>
     <a href="#/runs" data-nav="runs" aria-label="运行记录" title="运行记录"><span data-icon="clock"></span><span>运行记录</span><small id="nav-count">—</small></a>
-    <a href="#/daily" data-nav="daily" aria-label="每日任务" title="每日任务"><span data-icon="list"></span><span>每日任务</span></a>
+    <a href="#/daily" data-nav="daily" aria-label="每日任务" title="每日任务"><span data-icon="calendar"></span><span>每日任务</span></a>
     <a href="#/evaluations" data-nav="evaluations" aria-label="岗位评测" title="岗位评测"><span data-icon="shield"></span><span>岗位评测</span><small id="evaluation-nav-count" hidden></small></a>
     <a href="#/workspaces" data-nav="workspaces" aria-label="工作空间管理" title="工作空间管理"><span data-icon="workspace"></span><span>工作空间<wbr>管理</span></a>
-    <p class="nav-label">构建与编排</p>
+    </div>
+    <button type="button" class="nav-label" aria-expanded="true" aria-controls="nav-build">构建与编排<span data-icon="chevron"></span></button>
+    <div id="nav-build" class="nav-links">
     <a href="#/agents" data-nav="agents" aria-label="智能体" title="智能体"><span data-icon="agent"></span><span>智能体</span></a>
     <a href="#/workflows" data-nav="workflows" aria-label="工作流" title="工作流"><span data-icon="flow"></span><span>工作流</span></a>
     <a href="#/skills" data-nav="skills" aria-label="技能" title="技能"><span data-icon="puzzle"></span><span>技能</span></a>
-    <p class="nav-label">资源与设置</p>
+    </div>
+    <button type="button" class="nav-label" aria-expanded="true" aria-controls="nav-resources">资源与设置<span data-icon="chevron"></span></button>
+    <div id="nav-resources" class="nav-links">
     <a href="#/domains" data-nav="domains" aria-label="处理领域" title="处理领域"><span data-icon="box"></span><span>处理领域</span></a>
     <a href="#/library" data-nav="library" aria-label="知识库" title="知识库"><span data-icon="book"></span><span>知识库</span></a>
     <a href="#/registry" data-nav="registry" aria-label="能力与标准" title="能力与标准"><span data-icon="layers"></span><span>能力与标准</span></a>
     <a href="#/runtimes" data-nav="runtimes" aria-label="运行时配置" title="运行时配置"><span data-icon="sliders"></span><span>运行时配置</span></a>
+    </div>
   </nav>
   <button type="button" class="nav-scroll-control" data-nav-scroll="down" aria-label="向下查看更多导航" aria-controls="main-navigation" hidden><span data-icon="chevron" aria-hidden="true"></span><span>更多导航</span></button>
   </div>
@@ -134,21 +149,23 @@
       <button class="icon-button sidebar-toggle" id="sidebar-toggle" aria-controls="app-sidebar" aria-expanded="true" aria-label="收起导航" title="收起导航"><span data-icon="sidebar"></span></button>
       <div class="breadcrumb">
         <div id="workspace-title">
+          <span class="workspace-symbol" aria-hidden="true" data-icon="workspace"></span>
           <select id="workspace-picker" aria-label="切换工作空间" aria-describedby="tenant" data-picker-search="true" data-picker-placeholder="搜索空间名称或所属业务">
             <option>连接中…</option>
           </select>
           <span id="tenant" class="sr-only">连接中…</span>
         </div>
-        <span aria-hidden="true">/</span>
+        <span aria-hidden="true" data-icon="arrow"></span>
         <strong id="crumb">任务工作台</strong>
       </div>
     </div>
     <div class="top-actions">
-      <button class="command-trigger" data-action="command" aria-label="搜索与命令" title="搜索与命令" aria-keyshortcuts="Control+k Meta+k"><span data-icon="search"></span><span>搜索与命令</span><kbd><span data-shortcut-modifier>Ctrl</span> K</kbd></button>
+      <button class="command-trigger" data-action="command" aria-label="搜索与命令" title="搜索与命令" aria-keyshortcuts="Control+k Meta+k"><span data-icon="search"></span><span>搜索任务、资源与命令</span><kbd><span data-shortcut-modifier>Ctrl</span> K</kbd></button>
       <div class="appearance-control">
         <span id="appearance-icon" data-icon="sun" aria-hidden="true"></span>
         <select id="appearance-select" aria-label="外观模式" title="外观模式"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select>
       </div>
+      <button type="button" class="icon-button" id="typography-button" aria-label="字体与阅读" title="字体与阅读" aria-haspopup="dialog" aria-controls="typography-dialog"><span aria-hidden="true">Aa</span></button>
       <button class="icon-button" data-action="refresh" aria-label="刷新数据" title="刷新数据"><span data-icon="refresh"></span></button>
     </div>
     <div id="toast" class="toast" role="status" hidden></div>
@@ -158,9 +175,67 @@
   <div id="page-progress" class="page-progress" role="status" hidden><span aria-hidden="true"></span><span class="sr-only">正在载入页面…</span></div><main id="content" tabindex="-1"><div class="loading" role="status"><span class="loading-symbol" aria-hidden="true"></span>正在连接工作空间…</div></main>
   <footer class="footer"><span><span class="local-dot"></span><span id="connection">连接本地服务</span></span><span id="updated">本地持久化 · 独立结果验收</span></footer>
 </div>
+<dialog id="typography-dialog" class="structured-dialog" aria-labelledby="typography-title">
+ <form method="dialog" id="typography-form" class="structured-dialog-form">
+  <div class="dialog-head">
+   <h2 id="typography-title">字体与阅读</h2>
+   <button type="button" class="icon-button" data-close aria-label="关闭字体设置"><span data-icon="close"></span></button>
+  </div>
+  <div class="dialog-body">
+   <section class="type-preview" aria-label="字体预览">
+    <h3>项目周报</h3><span>工作流 · 12 / 16</span>
+    <p>本周完成了 12 项任务，余下 4 项将在周五前交付。</p>
+    <code>const progress = 12 / 16</code>
+   </section>
+   <div class="type-setting" role="radiogroup" aria-labelledby="typeface-label" aria-describedby="typeface-hint">
+    <span id="typeface-label">界面字体</span>
+    <div class="type-options">
+     <label><input type="radio" name="typeface" value="modern" checked><span>现代黑体</span></label>
+     <label><input type="radio" name="typeface" value="system"><span>系统默认</span></label>
+     <label><input type="radio" name="typeface" value="rounded"><span>柔和圆体</span></label>
+     <label><input type="radio" name="typeface" value="humanist"><span>经典黑体</span></label>
+    </div>
+    <small id="typeface-hint"></small>
+   </div>
+   <div class="type-setting" role="radiogroup" aria-labelledby="reading-label">
+    <span id="reading-label">阅读字体</span>
+    <div class="type-options">
+     <label><input type="radio" name="reading" value="sans" checked><span>跟随界面</span></label>
+     <label><input type="radio" name="reading" value="song"><span>宋体</span></label>
+     <label><input type="radio" name="reading" value="kai"><span>楷体</span></label>
+    </div>
+    <small>用于对话、工作指令和知识库正文。</small>
+   </div>
+   <div class="type-setting" role="radiogroup" aria-labelledby="code-label">
+    <span id="code-label">代码字体</span>
+    <div class="type-options">
+     <label><input type="radio" name="code" value="system" checked><span>系统等宽</span></label>
+     <label><input type="radio" name="code" value="courier"><span>Courier</span></label>
+     <label><input type="radio" name="code" value="monaco"><span>Monaco</span></label>
+    </div>
+   </div>
+   <div class="type-setting" role="radiogroup" aria-labelledby="scale-label">
+    <span id="scale-label">整体字号</span>
+    <div class="type-options">
+     <label><input type="radio" name="scale" value="standard" checked><span>标准</span></label>
+     <label><input type="radio" name="scale" value="large"><span>较大</span></label>
+     <label><input type="radio" name="scale" value="larger"><span>特大</span></label>
+    </div>
+   </div>
+   <p class="field-help">偏好保存在此浏览器。缺少所选字体时会自动使用本机替代字体。</p>
+  </div>
+  <div class="dialog-foot">
+   <button type="button" class="text-button" id="typography-reset">恢复默认</button>
+   <div class="toolbar">
+    <button type="button" class="button secondary" id="typography-cancel" data-close>取消</button>
+    <button type="submit" class="button primary" id="typography-apply">应用</button>
+   </div>
+  </div>
+ </form>
+</dialog>
 <dialog id="create-dialog" class="simple-task-dialog" aria-labelledby="create-title">
  <form id="create-form" data-simple="true">
-  <div class="dialog-head"><h2 id="create-title">新建任务</h2>
+  <div class="dialog-head"><span class="task-create-icon" aria-hidden="true" data-icon="pencil"></span><h2 id="create-title">新建任务</h2>
    <button type="button" id="task-stash" class="text-button" aria-haspopup="dialog">暂存并关闭</button>
    <button type="button" class="icon-button" data-close aria-label="关闭"><span data-icon="close"></span></button></div>
   <div class="simple-task-body" id="task-purpose" tabindex="-1">
@@ -169,8 +244,8 @@
    <button type="button" id="task-keep-local" class="text-button" hidden>只在本页保留并关闭</button>
    <div class="task-goal-heading">
     <label for="task-goal">任务目标</label>
-    <button type="button" id="task-goal-prompts" class="text-button" aria-haspopup="dialog">常用指令</button>
-    <button type="button" id="task-goal-import" class="text-button" data-import-text="task-goal" aria-haspopup="dialog">导入文本</button>
+    <button type="button" id="task-goal-prompts" class="text-button" aria-haspopup="dialog"><span data-icon="book"></span>常用指令</button>
+    <button type="button" id="task-goal-import" class="text-button" data-import-text="task-goal" aria-haspopup="dialog"><span data-icon="file"></span>导入文本</button>
    </div>
    <textarea id="task-goal" name="goal" required maxlength="2000" rows="5" aria-describedby="task-goal-help" placeholder="描述希望完成的事情，以及期望得到的结果"></textarea><p class="field-help" id="task-goal-help">可以补充背景、要求和交付形式。</p>
    <details class="task-example-options" id="task-example-options" hidden><summary>用示例填写目标</summary><div class="task-goal-examples" id="task-goal-examples"></div></details>
@@ -464,6 +539,8 @@
             <div><dt>搜索任务、资源与命令</dt><dd><kbd data-shortcut-modifier>Ctrl</kbd><kbd>K</kbd></dd></div>
             <div><dt>打开使用指南<small>在输入框外使用</small></dt><dd><kbd>?</kbd></dd></div>
             <div><dt>在左侧导航中移动<small>按 Enter 打开所选页面</small></dt><dd><kbd>↑</kbd><kbd>↓</kbd></dd></div>
+            <div><dt>收起或展开导航分组<small>展开后再按右方向键进入分组</small></dt><dd><kbd>←</kbd><kbd>→</kbd></dd></div>
+            <div><dt>在工作台操作之间移动<small>按 Enter 打开选中的工具</small></dt><dd><kbd>←</kbd><kbd>→</kbd></dd></div>
             <div><dt>定位首个或末个导航入口</dt><dd><kbd>Home</kbd><kbd>End</kbd></dd></div>
             <div><dt>关闭弹窗或菜单<small>未保存内容按弹窗提示处理</small></dt><dd><kbd>Esc</kbd></dd></div>
             <div><dt>任务对话中发送消息</dt><dd><kbd>Enter</kbd></dd></div>
@@ -577,10 +654,24 @@
 <p id="agent-draft-status" class="field-help" role="status" aria-live="polite" hidden></p>
 <div class="dialog-foot"><button type="button" class="button secondary" data-close>取消</button><button type="button" class="text-button" id="agent-keep-draft">保留草稿并关闭</button><button type="submit" class="button primary" id="agent-save">保存 Agent</button></div>
 </form></dialog>
-<dialog id="domain-dialog" class="structured-dialog" aria-labelledby="domain-dialog-title"><form id="domain-form" class="structured-dialog-form" novalidate><div class="dialog-head"><h2 id="domain-dialog-title">新建处理领域</h2><button type="button" class="icon-button" data-close aria-label="关闭领域配置">×</button></div><div class="dialog-body"><p class="field-help">保存在当前工作空间，可供多个智能体复用。</p><label for="domain-name">领域名称<input id="domain-name" required maxlength="80" autocomplete="off" placeholder="例如：客户服务、产品研究"></label><label for="domain-description">用途说明（选填）<textarea id="domain-description" rows="4" maxlength="1000" placeholder="说明业务范围、要处理的问题和期望结果"></textarea></label><label for="domain-method">工作方式（选填）<textarea id="domain-method" rows="5" maxlength="4000" aria-describedby="domain-method-help" placeholder="描述处理步骤、采用的方法和输出要求，例如：收集问题 → 比较证据 → 给出结论与下一步"></textarea></label><p id="domain-method-help" class="field-help"></p><div id="domain-draft-status" class="directory-draft-status" role="status" tabindex="-1"></div><div id="domain-recovery" class="directory-recovery" role="status" tabindex="-1" hidden></div><p id="domain-error" class="inline-error" role="alert" tabindex="-1" hidden></p></div><div class="dialog-foot"><button type="button" class="button secondary" data-close>取消</button><button type="button" class="text-button directory-keep" aria-describedby="domain-draft-status" id="domain-keep-draft" disabled>保留草稿并关闭</button><button type="submit" id="domain-save" class="button primary">创建领域</button></div></form></dialog>
+<dialog id="domain-dialog" class="structured-dialog" aria-labelledby="domain-dialog-title"><form id="domain-form" class="structured-dialog-form" novalidate>
+<div class="dialog-head"><span class="editor-symbol" data-icon="box" aria-hidden="true"></span><h2 id="domain-dialog-title">新建处理领域</h2><button type="button" class="icon-button" data-close aria-label="关闭领域配置"><span data-icon="close"></span></button></div>
+<div class="dialog-body">
+<div class="directory-layout">
+<div class="directory-fields"><p class="field-help">保存在当前工作空间，可供多个智能体复用。</p><label for="domain-name">领域名称<span class="required-note" aria-hidden="true">必填</span><input id="domain-name" required maxlength="80" autocomplete="off" placeholder="例如：客户服务、产品研究"></label><label for="domain-description">用途说明<span class="required-note">选填</span><textarea id="domain-description" rows="4" maxlength="1000" placeholder="说明业务范围、要处理的问题和期望结果"></textarea></label><label for="domain-method">工作方式<span class="required-note">选填</span><textarea id="domain-method" rows="5" maxlength="4000" aria-describedby="domain-method-help" placeholder="描述处理步骤、采用的方法和输出要求，例如：收集问题 → 比较证据 → 给出结论与下一步"></textarea></label><p id="domain-method-help" class="field-help"></p></div><aside class="directory-preview" id="domain-preview" aria-label="处理领域核对"></aside></div>
+<div id="domain-draft-status" class="directory-draft-status" role="status" tabindex="-1"></div>
+<div id="domain-recovery" class="directory-recovery" role="status" tabindex="-1" hidden></div><p id="domain-error" class="inline-error" role="alert" tabindex="-1" hidden></p></div>
+<div class="dialog-foot"><button type="button" class="button secondary" data-close>取消</button><button type="button" class="text-button directory-keep" aria-describedby="domain-draft-status" id="domain-keep-draft" disabled>保留草稿并关闭</button><button type="submit" id="domain-save" class="button primary">创建领域</button></div></form></dialog>
 <dialog id="agent-compile-dialog" class="wide-dialog" aria-labelledby="inspection-title"><div class="dialog-head"><div><p class="eyebrow">COMPILED AGENT</p><h2 id="inspection-title">岗位编译检查</h2></div><button type="button" class="icon-button" data-close aria-label="关闭">×</button></div><p id="agent-compile-status" role="status"></p><pre id="agent-compile-output" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:65vh;overflow:auto"></pre><div class="dialog-foot"><button type="button" class="button secondary" data-close>关闭</button></div></dialog>
 <dialog id="asset-dialog" aria-labelledby="asset-title"><form id="asset-form"><div class="dialog-head"><h2 id="asset-title">新增资料</h2><button type="button" class="icon-button" data-close aria-label="关闭">×</button></div><p class="field-help">资料先保存为草稿，经审核发布后才供任务检索。偏好仅对当前用户可见。</p><label for="asset-kind">资料类型<select id="asset-kind"><option value="KNOWLEDGE">项目知识</option><option value="PREFERENCE">私有偏好</option><option value="MEMORY">工作记忆</option><option value="CAPABILITY">能力方法</option></select></label><label for="asset-name">标题<input id="asset-name" required maxlength="200"></label><label for="asset-content">正文 / 偏好 JSON<textarea id="asset-content" rows="8" required maxlength="20000" aria-describedby="asset-content-help"></textarea></label><p class="field-help" id="asset-content-help">知识填写文本。偏好示例：{"report_title_prefix":"评估：","report_style":"concise","language":"zh"}。</p><label class="asset-visibility-field">可见范围<select id="asset-visibility"><option value="PROJECT">本空间共享</option><option value="PRIVATE">仅本人</option></select></label><details id="asset-advanced" class="asset-advanced"><summary>来源与有效期 <small>使用默认值，可按需调整</small></summary><div class="asset-advanced-body"><label>来源版本<input id="asset-source-version" value="1" required maxlength="1000"></label><div class="form-grid"><label>生效时间<input id="asset-start" type="datetime-local" required></label><label>失效时间<input id="asset-end" type="datetime-local" required></label></div><label for="asset-source">来源标识<input id="asset-source" value="local:curated" required maxlength="1000"></label></div></details><p id="asset-draft-status" class="field-help" role="status" hidden></p><section id="asset-save-recovery" class="resource-feedback asset-save-recovery" tabindex="-1" role="status" hidden></section><p id="asset-error" role="alert" tabindex="-1" class="inline-error" hidden></p><div class="dialog-foot"><button type="button" class="button secondary" data-close>取消</button><button type="button" id="asset-keep-draft" class="button secondary">保留编辑并关闭</button><button type="button" class="button secondary" id="asset-compare" aria-haspopup="dialog" hidden>核对改动</button><button type="submit" id="asset-save" class="button primary">保存草稿</button></div></form></dialog>
-<dialog id="workspace-dialog" aria-labelledby="workspace-dialog-title"><form id="workspace-form"><div class="dialog-head"><div><p class="eyebrow">WORKSPACE</p><h2 id="workspace-dialog-title">创建工作空间</h2></div><button type="button" class="icon-button" data-close aria-label="关闭">×</button></div><p class="field-help">空间分别保存 Agent、任务、知识和记忆。业务与场景用于说明用途；项目标识创建后固定。</p><label for="workspace-name">空间名称<input id="workspace-name" maxlength="80" required></label><div class="form-grid"><label for="workspace-business">所属业务<input id="workspace-business" maxlength="120" required placeholder="例如：交易业务"></label><label for="workspace-scenario">使用场景<input id="workspace-scenario" maxlength="200" required placeholder="例如：发布评估"></label></div><label for="workspace-description">空间说明<textarea id="workspace-description" rows="3" maxlength="1000"></textarea></label><div id="workspace-draft-status" class="directory-draft-status" role="status" tabindex="-1"></div><div id="workspace-recovery" class="directory-recovery" role="status" tabindex="-1" hidden></div><p id="workspace-error" class="inline-error" role="alert" tabindex="-1" hidden></p><div class="dialog-foot"><button type="button" class="button secondary" data-close>取消</button><button type="button" class="text-button directory-keep" aria-describedby="workspace-draft-status" id="workspace-keep-draft" disabled>保留草稿并关闭</button><button type="submit" id="workspace-save" class="button primary">保存工作空间</button></div></form></dialog>
+<dialog id="workspace-dialog" aria-labelledby="workspace-dialog-title"><form id="workspace-form">
+<div class="dialog-head"><span class="editor-symbol" data-icon="workspace" aria-hidden="true"></span><div><p class="eyebrow">WORKSPACE</p><h2 id="workspace-dialog-title">创建工作空间</h2></div><button type="button" class="icon-button" data-close aria-label="关闭"><span data-icon="close"></span></button></div>
+<div class="directory-layout">
+<div class="directory-fields"><p class="field-help">智能体、任务和知识按空间分开保存。项目标识创建后固定。</p><label for="workspace-name">空间名称<input id="workspace-name" placeholder="例如：产品交付中心" maxlength="80" required></label>
+<div class="form-grid"><label for="workspace-business">所属业务<input id="workspace-business" maxlength="120" required placeholder="例如：交易业务"></label><label for="workspace-scenario">使用场景<input id="workspace-scenario" maxlength="200" required placeholder="例如：发布评估"></label></div><label for="workspace-description">空间说明<textarea id="workspace-description" placeholder="补充团队分工或资料使用范围" rows="3" maxlength="1000"></textarea></label></div><aside class="directory-preview" id="workspace-preview" aria-label="工作空间核对"></aside></div>
+<div id="workspace-draft-status" class="directory-draft-status" role="status" tabindex="-1"></div>
+<div id="workspace-recovery" class="directory-recovery" role="status" tabindex="-1" hidden></div><p id="workspace-error" class="inline-error" role="alert" tabindex="-1" hidden></p>
+<div class="dialog-foot"><button type="button" class="button secondary" data-close>取消</button><button type="button" class="text-button directory-keep" aria-describedby="workspace-draft-status" id="workspace-keep-draft" disabled>保留草稿并关闭</button><button type="submit" id="workspace-save" class="button primary">保存工作空间</button></div></form></dialog>
 <dialog id="flow-editor-dialog" class="agent-dialog" aria-labelledby="flow-editor-title"><form id="flow-editor-form"><div class="dialog-head"><h2 id="flow-editor-title">创建工作流</h2><button type="button" class="icon-button" data-close aria-label="关闭">×</button></div><details id="flow-metadata" open><summary>基本信息</summary><div class="flow-metadata-fields"><label>流程名称<input id="flow-name" required maxlength="100"></label><label>说明<textarea id="flow-description" rows="2" maxlength="1000"></textarea></label></div></details><div class="flow-designer-toolbar"><div><strong>流程画布</strong><small>点击节点配置 · 点击输出端口，再点目标输入端口连线</small></div><div class="toolbar"><button type="button" class="button secondary" data-add-flow-node>＋ Agent 节点</button><button type="button" class="button secondary" data-flow-branch>添加互斥分支</button><details class="flow-tools-more"><summary class="button secondary">画布工具</summary><div class="flow-tools-more-body"><button type="button" class="button secondary" data-flow-fit>适应画布</button><button type="button" class="button secondary" data-flow-rag-template>RAG 模板</button></div></details></div></div><div class="flow-designer"><div class="flow-canvas-viewport"><div id="flow-canvas" class="flow-canvas" aria-label="可视化工作流画布"></div></div><aside id="flow-inspector" class="flow-inspector" aria-label="节点配置"></aside></div><p id="flow-designer-status" class="field-help" role="status"></p><p id="flow-draft-status" class="field-help" role="status"></p><section id="flow-save-recovery" class="flow-save-recovery" tabindex="-1" aria-label="工作流保存核对" hidden></section><p id="flow-editor-error" class="inline-error" role="alert" hidden></p><div class="dialog-foot"><button type="button" class="button secondary" data-close>取消</button><button type="button" class="button secondary" id="flow-keep-draft">保留草稿并关闭</button><button type="submit" class="button primary">保存工作流</button></div></form></dialog>
 <dialog id="flow-chat-dialog" class="agent-dialog" aria-labelledby="flow-chat-title">
   <div class="dialog-head flow-chat-head"><h2 id="flow-chat-title">与智能体一起设计流程</h2><button type="button" class="icon-button" data-close aria-label="关闭对话">×</button></div>

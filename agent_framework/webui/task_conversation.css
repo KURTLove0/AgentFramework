@@ -1,5 +1,4 @@
 .task-conversation-page{min-width:0}
-.task-conversation-page>.agent-back-link{margin-bottom:14px}
 .task-thread-panel{padding:0!important;overflow:hidden;display:flex;flex-direction:column;height:calc(100dvh - var(--topbar-height,76px) - 88px);min-height:500px;max-height:1100px}
 .task-thread-header{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;padding:24px 28px 22px;border-bottom:1px solid var(--border);flex:none}
 .task-thread-header>div{min-width:0}
@@ -163,7 +162,7 @@
 #queue-edit-comparison .message-history-field:has(#queue-edit-current .history-passage.active) #queue-edit-current {border-inline-start-color:var(--blue)}
 #queue-edit-comparison .history-passage {outline:none;text-decoration:none;color:var(--text)}
 #queue-edit-count {color:var(--muted);font-size:var(--type-help);font-variant-numeric:tabular-nums;line-height:1.5}
-#queue-edit-dialog #queue-edit-input {font:400 var(--type-body)/1.7 var(--font);padding:12px 16px;width:100%;margin:0}
+#queue-edit-dialog #queue-edit-input {font:400 var(--type-reading)/var(--line-reading) var(--reading-font);padding:12px 16px;width:100%;margin:0}
 #queue-edit-form textarea {flex:1;min-height:96px;resize:none}
 #queue-edit-dialog :is(textarea,.message-history-text,.queue-edit-status):focus-visible {outline:2px solid var(--control-focus);outline-offset:2px}
 #queue-edit-dialog [aria-disabled=true]:not(:disabled) {cursor:progress;opacity:.7}
@@ -246,7 +245,7 @@
 .message-history-field>div:first-child {flex:none}
 #message-history-dialog .message-history-field .text-button {display:inline-flex;align-items:center;gap:6px;font-size:var(--type-label);min-height:42px;padding:4px;color:var(--blue);white-space:nowrap}
 .message-history-field .text-button svg {width:1.1em;height:1.1em}
-.message-history-text {flex:1;min-height:64px;white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;padding:14px 16px;background:var(--surface);border:1px solid var(--border);border-radius:10px;font:400 var(--type-body)/1.75 var(--font);tab-size:4;overscroll-behavior:contain}
+.message-history-text {flex:1;min-height:64px;white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;padding:14px 16px;background:var(--surface);border:1px solid var(--border);border-radius:10px;font:400 var(--type-body)/1.75 var(--reading-font);tab-size:4;overscroll-behavior:contain}
 .message-history-text mark {background:var(--red-soft);color:var(--red);text-decoration:line-through;white-space:break-spaces}
 .message-history-field+.message-history-field mark {background:var(--green-soft);color:var(--green);text-decoration:underline;text-underline-offset:.14em}
 .message-history-text mark.active {outline:1px solid currentColor;outline-offset:1px;border-radius:2px}

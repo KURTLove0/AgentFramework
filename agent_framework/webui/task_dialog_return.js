@@ -32,7 +32,7 @@ function finishTaskLookupNavigation(){
  saved.open(document.getElementById(saved.opener)||$('[data-action="command"]'),saved.position);
 }
 window.addEventListener('pagehide',()=>taskLookupReturns.clear());
-const taskDialogReturnControls=['data-task-queue','data-chat-inspect-run','data-run-agent-comparison','data-chat-quote','data-turn-directory','data-task-export-open','data-task-export','data-task-conversation-export','data-task-name-open','data-task-reminder','data-task-relations','data-message-history','data-queue-edit','data-retrospective','data-agent-new-task','data-edit-agent','data-instruction-open','data-agent-saved-use','data-workbench-entry','data-daily-agent','data-action'];
+const taskDialogReturnControls=['data-task-queue','data-chat-inspect-run','data-run-agent-comparison','data-chat-quote','data-turn-directory','data-task-export-open','data-task-export','data-task-conversation-export','data-task-name-open','data-task-reminder','data-task-relations','data-message-history','data-queue-edit','data-retrospective','data-agent-new-task','data-edit-agent','data-instruction-open','data-agent-saved-use','data-agent-example','data-workbench-entry','data-daily-agent','data-action'];
 function taskDialogReturnScope(){return JSON.stringify([state.meta?.tenant,state.workspaceId,state.meta?.principal,state.view,state.selected,state.routeVersion,state.detail?.conversation?.id||state.detail?.run?.run_id]);}
 function taskDialogControlRegion(element){
  if(element.hasAttribute('data-run-event'))return 'detail-event-'+element.dataset.runEvent;
@@ -41,7 +41,7 @@ function taskDialogControlRegion(element){
 }
 function captureTaskDialogReturn(trigger=document.activeElement){
  const control=trigger?.closest?.(taskDialogReturnControls.map(name=>'['+name+']').join(','));
- const pageEntry=control?.matches('[data-workbench-entry],[data-daily-agent]')||state.view==='agents'&&control?.matches('[data-agent-new-task],[data-edit-agent],[data-instruction-open],[data-agent-saved-use]');
+ const pageEntry=control?.matches('[data-workbench-entry],[data-agent-example],[data-daily-agent]')||state.view==='agents'&&control?.matches('[data-agent-new-task],[data-edit-agent],[data-instruction-open],[data-agent-saved-use]');
  const root=document.getElementById(pageEntry?'content':'run-detail');
  if(!root||!control||!root.contains(control)||!pageEntry&&control.hasAttribute('data-action')&&!['grant','cancel','revoke','copy-run'].includes(control.getAttribute('data-action')))return null;
  const attribute=taskDialogReturnControls.find(name=>control.hasAttribute(name)),container=control.closest('#task-message-list,#task-thread-properties'),details=[];
@@ -62,7 +62,7 @@ function restoreTaskDialogReturn(saved,dialog){
   return typeof element.checkVisibility!=='function'||element.checkVisibility({checkVisibilityCSS:true});
  };
  let target=visible(exact)?exact:null;
- if(!target&&saved.attribute==='data-workbench-entry')target=[...root.querySelectorAll('.draft-resume .primary,.onboarding-actions .button,#workbench-new-task')].find(visible);
+ if(!target&&['data-workbench-entry','data-agent-example'].includes(saved.attribute))target=[...root.querySelectorAll('.draft-resume .primary,.onboarding-actions .button,#workbench-new-task,#agent-draft-resume')].find(visible);
  if(!target&&['data-chat-inspect-run','data-queue-edit'].includes(saved.attribute))target=controls.find(element=>element.getAttribute(saved.attribute)===saved.value&&visible(element));
  target||=root.querySelector('#task-message-list')||root.querySelector('[data-chat-properties]')||root.querySelector('#agent-search')||root.querySelector('#agent-detail-heading')||root;
  if(!visible(target))return;if(target===root)target.tabIndex=-1;

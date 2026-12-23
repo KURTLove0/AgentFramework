@@ -18,7 +18,7 @@ function taskSearchPanel(){
  const options=scopes.map(([value,label])=>`<option value="${value}"${h.filter===value?' selected':''}>${label}</option>`).join('');
  return `<section class="task-search-panel" id="task-search-panel" role="search" aria-label="查找当前对话" ${h.open?'':'hidden'}>
   <div class="task-search-controls">
-   <label for="task-search-input"><span class="sr-only">查找文字</span>
+   <label class="task-box-search" for="task-search-input"><span class="sr-only">查找文字</span>${icon('search')}
     <input id="task-search-input" type="search" maxlength="200" value="${esc(h.query)}" placeholder="查找对话" aria-describedby="task-search-status" autocomplete="off">
    </label>
    <div class="task-search-actions">
@@ -210,22 +210,36 @@ function refreshTaskSearch({adopt=false,jump=false,target=null}={}){
  }
  paintTaskSearch(h);updateTaskSearchControls(h);if(jump)locateTaskSearch(h);
 }
+// A match may wrap or span inline elements. Keep all its fragments in view
+// when they fit, otherwise start reading at the first one.
+function taskMatchBounds(range,height,width=Infinity){
+ const parts=range.getClientRects();
+ if(parts.length<2)return parts[0];
+ const bounds=range.getBoundingClientRect();
+ return bounds.height<=height&&bounds.width<=width?bounds:parts[0];
+}
 function locateTaskSearch(h=taskSearchState(),{reveal=true}={}){
  if(!taskSearchCurrent(h)||!h.open)return;const match=h.matches[h.index],list=document.getElementById('task-message-list');if(!match)return;
  h.followMatch=true;
  const pane=match.range.startContainer.parentElement?.closest('.reply-table-scroll,pre');
  if(pane&&match.body.contains(pane)){
-  const rect=match.range.getClientRects()[0],box=pane.getBoundingClientRect();if(rect){
+  const rect=taskMatchBounds(match.range,pane.clientHeight-32,pane.clientWidth-32),box=pane.getBoundingClientRect();if(rect){
    if(rect.left<box.left+12)pane.scrollLeft+=rect.left-box.left-16;else if(rect.right>box.right-12)pane.scrollLeft+=Math.min(rect.left-box.left-16,rect.right-box.right+16);
    if(rect.top<box.top+12)pane.scrollTop+=rect.top-box.top-16;else if(rect.bottom>box.bottom-12)pane.scrollTop+=Math.min(rect.top-box.top-16,rect.bottom-box.bottom+16);
   }
  }
- const rect=match.range.getClientRects()[0],box=list.getBoundingClientRect();if(rect)list.scrollTop+=rect.top-box.top-Math.min(80,list.clientHeight*.25);
+ const panel=reveal&&!document.querySelector('dialog[open]')?document.getElementById('task-search-panel').getBoundingClientRect():null;
+ const safeTop=(document.querySelector('.topbar')?.getBoundingClientRect().bottom||0)+12;
+ const box=list.getBoundingClientRect();
+ const room=panel?Math.min(list.clientHeight,innerHeight-safeTop-(box.top-panel.top)-16):list.clientHeight;
+ const rect=taskMatchBounds(match.range,room);
+ if(rect){
+  const context=Math.min(80,list.clientHeight*.25,Math.max(0,room-rect.height));
+  list.scrollTop+=rect.top-box.top-context;
+ }
  taskChatUI.scroll.set(h.scope,{top:list.scrollTop,follow:false,signature:list.dataset.chatSignature});
- if(reveal&&!document.querySelector('dialog[open]')){
-  const panel=document.getElementById('task-search-panel').getBoundingClientRect();
-  const hit=match.range.getClientRects()[0];
-  const safeTop=(document.querySelector('.topbar')?.getBoundingClientRect().bottom||0)+12;
+ if(panel){
+  const hit=taskMatchBounds(match.range,room);
   if(hit&&(panel.top<safeTop||hit.bottom>innerHeight-12)){
    const shift=panel.top<safeTop?Math.max(panel.top-safeTop,hit.bottom-innerHeight+16):Math.min(hit.bottom-innerHeight+80,panel.top-safeTop);
    window.scrollBy({top:shift,behavior:'instant'});

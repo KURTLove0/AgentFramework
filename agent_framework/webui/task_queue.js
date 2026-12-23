@@ -292,14 +292,14 @@ const taskQueue=(()=>{
    id:c.id,key:key(c),hash:location.hash,path:'/api/tasks/'+encodeURIComponent(c.id),attempt:recover(key(c))};
   dialog.innerHTML=`<section class="structured-dialog-form">
    <div class="dialog-head">
-    <h2 id="task-queue-title" tabindex="-1">消息队列</h2>
+    <h2 class="task-box-title" id="task-queue-title" tabindex="-1">${icon('list')}消息队列</h2>
     <button type="button" class="text-button" id="task-queue-refresh">${icon('refresh')}刷新</button>
     <button type="button" class="icon-button" id="task-queue-close" aria-label="关闭消息队列">${icon('close')}</button>
    </div>
    <div id="task-queue-summary"><span id="task-queue-mode"></span><strong id="task-queue-count"></strong></div>
    <p id="task-queue-note" aria-live="polite"></p>
    <div id="task-queue-columns" hidden>
-    <div id="task-queue-list" role="group" aria-label="等待处理的消息"></div>
+    <div id="task-queue-list" data-preview-text="task-queue-text" role="group" aria-label="等待处理的消息"></div>
     <section id="task-queue-preview">
      <h3 id="task-queue-heading"></h3>
      <pre id="task-queue-text" tabindex="0" aria-label="排队消息全文"></pre>

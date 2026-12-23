@@ -129,7 +129,8 @@ function inspectorNavigation(detail){
  if(detail.run.status==='NEEDS_REVIEW')items.unshift(['review','待核对信息']);
  if(detail.run.actions.length)items.push(['actions','工具操作']);
  items.push(['audit','完整记录']);
- return `<nav class="run-inspector-navigation" aria-label="运行记录分区">${items.map(([key,label])=>`<button type="button" class="text-button" id="run-inspector-nav-${key}" data-run-inspector-jump="${key}" aria-controls="run-inspector-section-${key}">${label}</button>`).join('')}</nav>`;
+ const symbols={process:'list',evidence:'shield',review:'alert',actions:'bolt',audit:'file'};
+ return `<nav class="run-inspector-navigation" aria-label="运行记录分区">${items.map(([key,label])=>`<button type="button" class="text-button" id="run-inspector-nav-${key}" data-run-inspector-jump="${key}" aria-controls="run-inspector-section-${key}">${icon(symbols[key])}${label}</button>`).join('')}</nav>`;
 }
 function inspectorSections(detail){
  return `${renderRunReview(detail,{inspector:true})}

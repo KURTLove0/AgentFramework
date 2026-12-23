@@ -67,43 +67,209 @@ function agentArchiveControl(agent){
  const pending=agentArchivePending(agent.id);
  return `<button id="agent-archive-${esc(agent.id)}" type="button" class="${agent.archived?'button primary':'text-button agent-archive-button'}" data-archive-agent="${esc(agent.id)}" ${pending?'disabled aria-busy="true"':''}>${pending?(agent.archived?'恢复中…':'归档中…'):(agent.archived?'恢复使用':'归档智能体')}</button>`;
 }
+// Layout is a browser preference, independent of the directory's saved query.
+const agentLayoutPreference='af-agent-layout';
+let agentLayout='list';
+try{if(localStorage.getItem(agentLayoutPreference)==='grid')agentLayout='grid';}catch{}
+function agentLayoutControls(){
+ const options=[['list','列表视图'],['grid','网格视图']];
+ return `<div class="agent-layout-controls segmented-control" role="group" aria-label="智能体目录视图">
+  ${options.map(([layout,label])=>`<button type="button" id="agent-layout-${layout}" data-agent-layout="${layout}"
+   aria-label="${label}" title="${label}" aria-pressed="${agentLayout===layout}" aria-controls="agent-directory-results">${icon(layout)}</button>`).join('')}
+ </div>`;
+}
+function agentAvatar(id){
+ // The same ID always gives the same mirrored 5×5 mark, even after a rename.
+ let bits=0;
+ for(const char of String(id))bits=Math.imul(bits,31)+char.charCodeAt(0);
+ bits^=bits>>>16;
+ let path='';
+ for(let y=0;y<5;y++)for(let x=0;x<5;x++){
+  const bit=y*3+Math.min(x,4-x);
+  if((bits&(1<<bit))||(x===2&&y===2))path+=`M${5*x} ${5*y}h4v4h-4Z`;
+ }
+ return `<span class="agent-avatar" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="${path}"/></svg></span>`;
+}
+function agentDirectoryIdentity(agent){
+ const description=agent.description||agent.definition?.identity.role||'尚未添加用途描述';
+ return `<a id="agent-open-${esc(agent.id)}" class="agent-row-identity" href="${agentDirectoryHref(agent)}" aria-label="查看 ${esc(agent.name)} 的详情">
+  ${agentAvatar(agent.id)}
+  <span><span class="agent-row-title"><strong title="${esc(agent.name)}">${esc(agent.name)}</strong><span class="agent-row-version">v${esc(agent.revision)}</span></span>
+   <span class="agent-row-description">${esc(description)}</span>
+  </span>
+ </a>`;
+}
 function agentDirectoryWork(agent){
- return `<span class="agent-row-runtime">${esc(agentRuntimeLabel(agent.runtime))}</span><span class="agent-row-model">${esc(agent.runtime==='mock'?'内置规划器':agent.model||'未配置模型')}</span><span class="agent-row-domain">领域：${esc(agentDomainLabel(agent))}</span>`;
+ const model=agent.runtime==='mock'?'内置规划器':agent.model||'未配置模型';
+ return `<span class="agent-row-runtime">${esc(agentRuntimeLabel(agent.runtime))}</span><span class="agent-row-model">${esc(model)}</span>
+  <span class="agent-row-domain">领域 · ${esc(agentDomainLabel(agent))}</span>`;
+}
+function agentDirectoryActions(agent){
+ return `<div class="agent-row-actions">
+  ${agent.archived?'':`<button id="agent-new-task-${esc(agent.id)}" type="button" class="button secondary agent-row-task" data-agent-new-task="${esc(agent.id)}" aria-label="使用 ${esc(agent.name)} 创建任务">${icon('play')}<span>开始任务</span></button>`}
+  <a id="agent-inspect-${esc(agent.id)}" class="text-button agent-row-inspect" href="${agentDirectoryHref(agent)}" aria-label="打开 ${esc(agent.name)} 的详情">查看详情</a>
+ </div>`;
 }
 function agentDirectoryRow(agent){
- const role=agent.definition?.identity.role,description=agent.description||role||'尚未添加用途描述';
+ const work=agentDirectoryWork(agent),status=agentStatusBadge(agent);
  return `<tr role="row" id="agent-card-${esc(agent.id)}" class="agent-directory-row">
- <td role="cell"><a id="agent-open-${esc(agent.id)}" class="agent-row-identity" href="${agentDirectoryHref(agent)}" aria-label="查看 ${esc(agent.name)} 的详情"><span class="agent-avatar" aria-hidden="true">${icon(agent.definition?.domain_pack_ref==='knowledge-answer@1.0.0'?'book':'agent')}</span><span><span class="agent-row-title"><strong title="${esc(agent.name)}">${esc(agent.name)}</strong></span><span class="agent-row-description">${esc(description)}</span></span></a>
- <div class="agent-row-meta"><span class="agent-row-version">v${agent.revision}</span><span class="agent-row-compact-status">${agentStatusBadge(agent)}</span></div>
- <div class="agent-row-compact-work">${agentDirectoryWork(agent)}</div></td>
- <td role="cell" class="agent-col-status">${agentStatusBadge(agent)}</td>
- <td role="cell" class="agent-col-runtime">${agentDirectoryWork(agent)}</td>
- <td role="cell" class="agent-col-actions"><div class="agent-row-actions">${agent.archived?'':`<button id="agent-new-task-${esc(agent.id)}" type="button" class="button secondary agent-row-task" data-agent-new-task="${esc(agent.id)}" aria-label="使用 ${esc(agent.name)} 创建任务">${icon('play')}<span>开始任务</span></button>`}<a id="agent-inspect-${esc(agent.id)}" class="text-button agent-row-inspect" href="${agentDirectoryHref(agent)}" aria-label="打开 ${esc(agent.name)} 的详情">查看详情</a></div></td></tr>`;
+  <td role="cell">${agentDirectoryIdentity(agent)}
+   <div class="agent-row-compact-status">${status}</div>
+   <div class="agent-row-compact-work">${work}</div>
+  </td>
+  <td role="cell" class="agent-col-status">${status}</td>
+  <td role="cell" class="agent-col-runtime">${work}</td>
+  <td role="cell" class="agent-col-actions">${agentDirectoryActions(agent)}</td>
+ </tr>`;
+}
+function agentDirectoryTile(agent){
+ return `<li id="agent-card-${esc(agent.id)}" class="agent-directory-row agent-tile">
+  ${agentDirectoryIdentity(agent)}
+  <div class="agent-tile-work">${agentDirectoryWork(agent)}</div>
+  <div class="agent-tile-footer">${agentStatusBadge(agent)}
+   <div class="agent-col-actions">${agentDirectoryActions(agent)}</div>
+  </div>
+ </li>`;
 }
 function agentHasFilters(){return !!((state.agentSearch||'').trim()||(state.agentDomain&&state.agentDomain!=='all')||(state.agentRuntime&&state.agentRuntime!=='all'));}
 function agentAdvancedFilterCount(){return Number(!!(state.agentDomain&&state.agentDomain!=='all'))+Number(!!(state.agentRuntime&&state.agentRuntime!=='all'))+Number((state.agentSort||'updated')!=='updated');}
 function agentDirectoryScopes(){
  const agents=state.agents||[],available=agents.filter(a=>!a.archived).length,current=state.agentStatus||'all';
- return [['all','全部',agents.length],['available','可用',available],['archived','已归档',agents.length-available]].map(([id,label,count])=>`<button type="button" data-agent-scope="${id}" aria-pressed="${id===current}">${label}<span>${count}</span></button>`).join('');
+ return [['all','全部',agents.length],['available','可用',available],['archived','已归档',agents.length-available]].map(([id,label,count])=>`<button type="button" id="agent-scope-${id}" data-agent-scope="${id}" aria-pressed="${id===current}">${label}<span>${count}</span></button>`).join('');
 }
-function agentDirectoryResults(){
- const agents=filteredAgents();
+function agentDirectoryResults(agents){
  if(!agents.length)return `<section class="agent-directory-empty" aria-label="没有匹配的智能体">${icon('search')}<h2>${state.agentStatus==='archived'&&!agentHasFilters()?'还没有归档的智能体':'没有找到匹配的智能体'}</h2><p>${state.agentStatus==='archived'&&!agentHasFilters()?'归档后可在这里查看配置，或恢复使用。':'试试其他名称、岗位或模型，或清除条件重新查找。'}</p><button type="button" class="button secondary" data-action="clear-agent-filter">查看全部智能体</button></section>`;
- return `<table role="table" class="agent-directory-table"><caption class="sr-only">当前工作空间的智能体目录</caption><thead role="rowgroup"><tr role="row"><th scope="col">智能体</th><th scope="col" class="agent-col-status">状态</th><th scope="col" class="agent-col-runtime">执行方式与领域</th><th scope="col" class="agent-col-actions"><span class="sr-only">操作</span></th></tr></thead><tbody role="rowgroup">${agents.map(agentDirectoryRow).join('')}</tbody></table>`;
+ if(agentLayout==='grid')return `<ul role="list" class="agent-directory-grid" aria-label="当前工作空间的智能体目录">${agents.map(agentDirectoryTile).join('')}</ul>`;
+ return `<table role="table" class="agent-directory-table"><caption class="sr-only">当前工作空间的智能体目录</caption><thead role="rowgroup"><tr role="row"><th scope="col">智能体</th><th scope="col" class="agent-col-status">状态</th><th scope="col" class="agent-col-runtime">执行方式与领域</th><th scope="col" class="agent-col-actions">操作</th></tr></thead><tbody role="rowgroup">${agents.map(agentDirectoryRow).join('')}</tbody></table>`;
+}
+// All three branches are pinned to the same saved agent version.
+function agentPortrait(){
+ return `<svg viewBox="0 0 206 164" aria-hidden="true" class="agent-portrait" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <g stroke="var(--blue)" opacity=".3">
+   <ellipse cx="102" cy="129" rx="83" ry="24" stroke-dasharray="3 6"/>
+   <ellipse cx="102" cy="129" rx="68" ry="18"/>
+   <path d="M25 57h17M12 69h21M173 108h17M164 116h17M36 24v12m-6-6h12m124 5v16m-8-8h16" stroke-width="2"/>
+  </g>
+  <ellipse cx="102" cy="131" rx="41" ry="9" fill="var(--blue)" opacity=".16"/>
+  <g stroke="#136253" stroke-width="2.2">
+   <path d="M102 45V18"/><circle cx="102" cy="16" r="6" fill="#80eac1"/>
+   <path d="M69 82q0 41 13 43 22 6 40 0 12-4 13-43" fill="#80d3b6"/>
+   <path d="M72 96q1 29 14 30h24q12-1 13-28" fill="#dcfff1" stroke="none"/>
+   <rect x="44" y="56" width="116" height="29" rx="12" fill="#56bea0"/>
+   <rect x="53" y="31" width="98" height="70" rx="28" fill="#83dabb"/>
+   <rect x="54" y="32" width="88" height="64" rx="25" fill="#e2fff4" stroke="none"/>
+   <rect x="63" y="46" width="73" height="40" rx="17" fill="#133d37"/>
+   <path d="M68 61q2-10 13-10h29" opacity=".35" stroke="#90e8c4"/>
+   <path d="M85 62v8m29-8v8" stroke-width="6" stroke="#8affd3"/>
+   <path d="M96 72q4 4 8 0" stroke="#8affd3"/>
+   <path d="M68 94q-18 5-18 16a8 8 0 0 0 14 5l11-13M138 93q14-9 14-17a8 8 0 0 1 16 1q-1 15-21 28Z" fill="#b1f7dd"/>
+   <path d="M92 111h14m-14 5h8" stroke-width="2.5"/>
+  </g>
+  <circle cx="32" cy="134" r="3" fill="var(--blue)"/><circle cx="181" cy="78" r="4" fill="var(--progress)"/>
+ </svg>`;
+}
+function agentPreviewIndex(matches){
+ const saved=state.agentPreview;
+ return saved?.scope===agentDirectoryScope()?Math.max(0,matches.findIndex(agent=>agent.id===saved.id)):0;
+}
+function agentPreview(matches){
+ if(!matches.length)return '';
+ const index=agentPreviewIndex(matches),agent=matches[index];
+ const skills=agentEnabledSkillCount(agent);
+ const connections=[
+  ['terminal','执行方式',agent.runtime==='mock'?'模拟运行 · 内置规划器':agentRuntimeLabel(agent.runtime)+(agent.model?' · '+agent.model:'')],
+  ['box','处理领域',agentDomainLabel(agent)],
+  ['puzzle','启用技能',skills?skills+' 项':'暂未启用']
+ ];
+ return `<div class="agent-preview-content">
+  ${agentPortrait()}
+  <div class="agent-preview-summary">
+   <div class="agent-preview-label">配置预览<span>v${esc(agent.revision)}</span>${agentStatusBadge(agent)}</div>
+   <button type="button" id="agent-preview-locate" data-agent-locate="${esc(agent.id)}" aria-label="在目录中定位 ${esc(agent.name)}" title="在目录中定位 ${esc(agent.name)}"><span>${esc(agent.name)}</span>${icon('arrow')}</button>
+   ${matches.length>1?`<div class="agent-preview-pager">
+    <button id="agent-preview-prev" type="button" data-preview-step="-1" aria-label="预览上一个智能体">${icon('arrow')}</button>
+    <span>${index+1} / ${matches.length}</span>
+    <button id="agent-preview-next" type="button" data-preview-step="1" aria-label="预览下一个智能体">${icon('arrow')}</button>
+   </div>`:''}
+  </div>
+  <svg class="agent-preview-branches" aria-hidden="true" viewBox="0 0 100 120" preserveAspectRatio="none" fill="none" stroke="currentColor" stroke-width="1.5">
+   <path d="M0 60H100M23 60C65 60 38 20 77 20H100M23 60C65 60 38 100 77 100H100" vector-effect="non-scaling-stroke"/>
+   <circle cx="23" cy="60" r="4" fill="var(--surface)"/>
+  </svg>
+  <dl>${connections.map(([symbol,label,value])=>`<div><dt>${icon(symbol)}${label}</dt><dd title="${esc(value)}">${esc(value)}</dd></div>`).join('')}</dl>
+ </div>`;
 }
 function updateAgentDirectory(){
  const results=$('#agent-directory-results');if(!results)return;
  saveAgentDirectoryEntry(true);
- results.innerHTML=agentDirectoryResults();
- $('#agent-filter-summary').textContent=`显示 ${filteredAgents().length} / ${(state.agents||[]).length} 个智能体`;
+ const matches=filteredAgents();
+ results.innerHTML=agentDirectoryResults(matches);
+ const preview=$('#agent-preview');if(preview)preview.innerHTML=agentPreview(matches);
+ $('#agent-filter-summary').textContent=`显示 ${matches.length} / ${(state.agents||[]).length} 个智能体`;
  const scopes=$('#agent-directory-scopes');if(scopes){$$('[data-agent-scope]',scopes).forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.agentScope===(state.agentStatus||'all'))));}
  const clear=$('#agent-clear-filters');if(clear)clear.disabled=!agentHasFilters();
  const toggle=$('#agent-filter-toggle');if(toggle){const count=agentAdvancedFilterCount();toggle.setAttribute('aria-expanded',String(!!state.agentFiltersOpen));toggle.innerHTML=`${icon('sliders')}筛选与排序${count?`<span>${count}</span>`:''}`;}
 }
+function firstAgentPanel(){
+ if(readAgentDraft())return '';
+ return `<section class="agent-first-empty">
+  <div class="agent-intro"><div>
+  <h2>让第一个智能体加入工作</h2>
+  <p>选择处理领域，写下职责与工作指令。保存后就可以交办任务。</p>
+  <button id="agent-first-create" type="button" class="button primary" data-action="new-agent">${icon('plus')}创建智能体</button>
+  </div>${agentPortrait()}</div>
+  ${onboardingExamples()}
+ </section>`;
+}
+function agentDirectoryCatalog(agents){
+ const matches=filteredAgents(),domains=agentDirectoryDomains(),runtimes=[...new Set(agents.map(a=>a.runtime))];
+ const advanced=agentAdvancedFilterCount();
+ return `<section class="agent-directory-surface" aria-label="智能体目录">
+  <section id="agent-preview" aria-live="polite" aria-atomic="true" aria-label="智能体配置预览">${agentPreview(matches)}</section>
+  <div class="agent-directory-controls">
+   <div id="agent-directory-scopes" class="agent-directory-scopes segmented-control" role="group" aria-label="按智能体状态筛选">${agentDirectoryScopes()}</div>
+   <label class="filter-input agent-directory-search">${icon('search')}<span class="sr-only">搜索智能体</span>
+    <input id="agent-search" type="search" maxlength="2000" value="${esc(state.agentSearch||'')}" aria-label="搜索智能体名称、岗位、团队或模型" placeholder="搜索名称、岗位、模型…" autocomplete="off">
+   </label>
+   ${agentLayoutControls()}
+  </div>
+  <div class="agent-directory-query">
+   <span id="agent-filter-summary" role="status" aria-live="polite">显示 ${matches.length} / ${agents.length} 个智能体</span>
+   <button type="button" id="agent-filter-toggle" class="button secondary agent-filter-toggle" data-agent-filter-toggle aria-expanded="${!!state.agentFiltersOpen}" aria-controls="agent-directory-filters">${icon('sliders')}筛选与排序${advanced?`<span>${advanced}</span>`:''}</button>
+   <div id="agent-directory-filters" class="agent-directory-filters" ${state.agentFiltersOpen?'data-open="true"':''}>
+    <label><span>处理领域</span><select id="agent-domain-filter" aria-label="按智能体处理领域筛选">
+     <option value="all">全部领域</option>
+     ${state.agentDomain&&state.agentDomain!=='all'&&!domains.some(d=>d.id===state.agentDomain)?`<option value="${esc(state.agentDomain)}" selected disabled>原领域暂无智能体</option>`:''}
+     ${domains.map(d=>`<option value="${esc(d.id)}" ${state.agentDomain===d.id?'selected':''}>${esc(d.name)}</option>`).join('')}
+    </select></label>
+    <label><span>执行方式</span><select id="agent-runtime-filter" aria-label="按执行方式筛选">
+     <option value="all">全部执行方式</option>
+     ${state.agentRuntime&&state.agentRuntime!=='all'&&!runtimes.includes(state.agentRuntime)?`<option value="${esc(state.agentRuntime)}" selected disabled>原执行方式暂无智能体</option>`:''}
+     ${runtimes.map(runtime=>`<option value="${esc(runtime)}" ${state.agentRuntime===runtime?'selected':''}>${esc(agentRuntimeLabel(runtime))}</option>`).join('')}
+    </select></label>
+    <label class="agent-sort-label"><span>排序</span><select id="agent-sort" aria-label="智能体排序">
+     ${[['updated','最近更新'],['name','名称 A–Z'],['created','最早创建']].map(([id,label])=>`<option value="${id}" ${(state.agentSort||'updated')===id?'selected':''}>${label}</option>`).join('')}
+    </select></label>
+    <button type="button" id="agent-clear-filters" class="text-button" data-clear-agent-filters ${agentHasFilters()?'':'disabled'}>清除条件</button>
+   </div>
+  </div>
+  <div id="agent-directory-results">${agentDirectoryResults(matches)}</div>
+ </section>`;
+}
 function agentsPage(){
  if(state.selected)return agentDetailPage();
- const agents=state.agents||[];
- return `<div class="agent-directory-page"><div class="page-head agent-directory-head"><div><p class="eyebrow agent-eyebrow">AGENT REGISTRY</p><div class="agent-page-title"><h1>智能体</h1><span class="agent-total">${agents.length}</span></div><p>选择、检查并交办任务。每次执行都会固定当时的配置版本。</p></div><button type="button" class="button ${agents.length?'secondary':'primary'}" data-action="new-agent">${icon('plus')}创建智能体</button></div>${typeof domainAgentReturnBanner==='function'?domainAgentReturnBanner():''}${typeof agentDraftNotice==='function'?agentDraftNotice():''}${typeof agentSavedNotice==='function'?agentSavedNotice():''}<p id="agent-directory-history-note" class="field-help agent-directory-history-note" role="status" ${agentDirectoryHistoryNotice()?'':'hidden'}>${esc(agentDirectoryHistoryNotice())}</p>${agents.length?`<section class="agent-directory-surface" aria-label="智能体目录"><div class="agent-directory-controls"><div id="agent-directory-scopes" class="agent-directory-scopes" role="group" aria-label="按智能体状态筛选">${agentDirectoryScopes()}</div><label class="filter-input agent-directory-search">${icon('search')}<span class="sr-only">搜索智能体</span><input id="agent-search" type="search" maxlength="2000" value="${esc(state.agentSearch||'')}" aria-label="搜索智能体名称、岗位、团队或模型" placeholder="搜索名称、岗位、模型…" autocomplete="off"></label></div><button type="button" id="agent-filter-toggle" class="button secondary agent-filter-toggle" data-agent-filter-toggle aria-expanded="${!!state.agentFiltersOpen}" aria-controls="agent-directory-filters">${icon('sliders')}筛选与排序${agentAdvancedFilterCount()?`<span>${agentAdvancedFilterCount()}</span>`:''}</button><div id="agent-directory-filters" class="agent-directory-filters" ${state.agentFiltersOpen?'data-open="true"':''}><label><span>处理领域</span><select id="agent-domain-filter" aria-label="按智能体处理领域筛选"><option value="all">全部领域</option>${state.agentDomain&&state.agentDomain!=='all'&&!agentDirectoryDomains().some(d=>d.id===state.agentDomain)?`<option value="${esc(state.agentDomain)}" selected disabled>原领域暂无智能体</option>`:''}${agentDirectoryDomains().map(d=>`<option value="${esc(d.id)}" ${state.agentDomain===d.id?'selected':''}>${esc(d.name)}</option>`).join('')}</select></label><label><span>执行方式</span><select id="agent-runtime-filter" aria-label="按执行方式筛选"><option value="all">全部执行方式</option>${state.agentRuntime&&state.agentRuntime!=='all'&&!agents.some(a=>a.runtime===state.agentRuntime)?`<option value="${esc(state.agentRuntime)}" selected disabled>原执行方式暂无智能体</option>`:''}${[...new Set(agents.map(a=>a.runtime))].map(runtime=>`<option value="${esc(runtime)}" ${state.agentRuntime===runtime?'selected':''}>${esc(agentRuntimeLabel(runtime))}</option>`).join('')}</select></label><button type="button" id="agent-clear-filters" class="text-button" data-clear-agent-filters ${agentHasFilters()?'':'disabled'}>清除条件</button><label class="agent-sort-label"><span>排序</span><select id="agent-sort" aria-label="智能体排序">${[['updated','最近更新'],['name','名称 A–Z'],['created','最早创建']].map(([id,label])=>`<option value="${id}" ${(state.agentSort||'updated')===id?'selected':''}>${label}</option>`).join('')}</select></label></div><div class="agent-directory-footer"><span id="agent-filter-summary" role="status" aria-live="polite">显示 ${filteredAgents().length} / ${agents.length} 个智能体</span><span>选择智能体，查看职责与工作方式</span></div><div id="agent-directory-results">${agentDirectoryResults()}</div></section>`:`<section class="agent-first-empty"><span class="agent-empty-avatar">${icon('agent')}</span><h2>让第一个智能体加入工作</h2><p>按业务范围选择领域，为助理配置职责与工作指令，再交给它一个任务。</p><button type="button" class="button primary" data-action="new-agent">${icon('plus')}创建智能体</button><div class="agent-empty-steps"><span>01 · 选择用途</span><span>02 · 配置工作方式</span><span>03 · 开始任务</span></div></section>`}</div>`;
+ const agents=state.agents||[],notice=agentDirectoryHistoryNotice();
+ return `<div class="agent-directory-page">
+  <div class="page-head agent-directory-head">
+   <div><h1>智能体</h1><p>管理工作指令和执行方式。任务会保留启动时的智能体版本。</p></div>
+   <button type="button" class="button ${agents.length?'primary':'secondary'}" data-action="new-agent">${icon('plus')}创建智能体</button>
+  </div>
+  ${typeof domainAgentReturnBanner==='function'?domainAgentReturnBanner():''}
+  ${typeof agentDraftNotice==='function'?agentDraftNotice():''}
+  ${typeof agentSavedNotice==='function'?agentSavedNotice():''}
+  <p id="agent-directory-history-note" class="field-help agent-directory-history-note" role="status" ${notice?'':'hidden'}>${esc(notice)}</p>
+  ${agents.length?agentDirectoryCatalog(agents):firstAgentPanel()}
+ </div>`;
 }
 const agentDetailTabs=[['overview','概览','agent'],['instructions','工作指令','file'],['skills','技能','puzzle'],['activity','任务记录','clock']];
 function agentDetailPage(){
@@ -112,7 +278,7 @@ function agentDetailPage(){
  const saved=state.agentSavedNotice?.id===agent.id&&state.agentSavedNotice?.workspace===state.workspaceId;
  const returning=saved&&typeof taskJourney!=='undefined'&&taskJourney.returnToTask&&taskJourney.workspace===state.workspaceId;
  const tab=state.agentDetailTab||'overview',definition=agent.definition,back=state.agentListReturn?.workspace===state.workspaceId?state.agentListReturn:null;
- return `<div class="agent-detail-page"><a class="agent-back-link" id="agent-back-to-list" href="#/agents">${icon('arrow')}返回智能体${back?.query?`<span> / 返回搜索结果</span>`:''}</a><header class="agent-detail-header"><div class="agent-detail-identity"><span class="agent-avatar" aria-hidden="true">${icon(definition?.domain_pack_ref==='knowledge-answer@1.0.0'?'book':'agent')}</span><div><p class="eyebrow agent-eyebrow">AGENT PROFILE / V${agent.revision}</p><div class="agent-detail-title"><h1 id="agent-detail-heading">${esc(agent.name)}</h1>${agentStatusBadge(agent)}</div><p>${esc(agent.description||'尚未添加用途描述')}</p><div class="agent-detail-meta"><span>${esc(agentRuntimeLabel(agent.runtime))}</span><span>${esc(agent.runtime==='mock'?'内置规划器':agent.model||'未配置模型')}</span><span>${esc(agentDomainLabel(agent))}</span></div></div></div><div class="toolbar">${agent.archived?agentArchiveControl(agent):`<button type="button" id="agent-detail-edit-main-${esc(agent.id)}" class="button secondary" data-edit-agent="${esc(agent.id)}">${icon('sliders')}编辑配置</button><button type="button" id="${saved?'agent-saved-use-':'agent-new-task-'}${esc(agent.id)}" class="button primary" ${saved?'data-agent-saved-use':'data-agent-new-task'}="${esc(agent.id)}">${icon('plus')}${returning?'返回任务':'开始任务'}</button>`}</div></header>${agent.archived?'<div class="notice" role="status">此智能体已归档。历史任务与配置仍可查看，恢复后可创建新任务。</div>':''}${typeof agentDraftNotice==='function'?agentDraftNotice():''}${typeof agentSavedNotice==='function'?agentSavedNotice():''}<div class="agent-detail-layout"><details class="agent-detail-inspector" data-key="agent-inspector-${esc(agent.id)}"><summary id="agent-summary-${esc(agent.id)}">配置摘要与管理</summary><div class="agent-inspector-body"><dl>${fact('处理领域',agentDomainLabel(agent))}${agent.processing_domain?fact('领域版本','v'+agent.processing_domain.revision):''}${fact('岗位角色',definition?.identity.role||'默认岗位')}${fact('执行方式',agentRuntimeLabel(agent.runtime))}${fact('模型',agent.runtime==='mock'?'内置规划器':agent.model||'未配置')}${fact('当前版本','v'+agent.revision)}${fact('更新于',time(agent.updated_at,true))}</dl><p class="agent-version-note">新任务会固定当前配置版本。修改配置不会改变历史任务。</p><div class="agent-inspector-actions"><button type="button" class="text-button" data-compile-agent="${esc(agent.id)}">${icon('check')}检查配置</button><a class="text-button" href="#/evaluations/${encodeURIComponent(agent.id)}">${icon('shield')}查看岗位评测</a><button type="button" class="text-button" data-clone-agent="${esc(agent.id)}">${icon('copy')}复制智能体</button></div><details class="agent-detail-technical" data-key="agent-technical-${esc(agent.id)}"><summary id="agent-technical-summary-${esc(agent.id)}">更多配置</summary><dl>${fact('Agent ID',agent.id,true)}${fact('创建于',time(agent.created_at,true))}${fact('受控读取',(definition?.native_read_refs?.length||0)+' 项')}${fact('历史 MCP',(agent.mcp_servers||[]).filter(s=>s.enabled).length+' 项启用')}</dl>${(agent.mcp_servers||[]).some(s=>s.enabled)?'<p class="inline-error">历史 MCP 需迁移，请编辑配置后检查。</p>':''}</details>${!agent.archived?agentArchiveControl(agent):''}</div></details><div class="agent-detail-main"><nav class="agent-detail-tabs" role="tablist" aria-label="智能体详情">${agentDetailTabs.map(([id,label,glyph])=>`<a id="agent-detail-tab-${id}" href="${agentDirectoryHref(agent,id)}" role="tab" aria-selected="${id===tab}" aria-controls="agent-detail-panel" tabindex="${id===tab?0:-1}" data-agent-detail-tab="${id}">${icon(glyph)}${label}</a>`).join('')}</nav><section id="agent-detail-panel" role="tabpanel" aria-labelledby="agent-detail-tab-${tab}" tabindex="0">${agentDetailPanel(agent,tab)}</section></div></div></div>`;
+ return `<div class="agent-detail-page"><a class="agent-back-link" id="agent-back-to-list" href="#/agents">${icon('arrow')}返回智能体${back?.query?`<span> / 返回搜索结果</span>`:''}</a><header class="agent-detail-header"><div class="agent-detail-identity">${agentAvatar(agent.id)}<div><p class="agent-profile-version">配置 v${agent.revision}${agent.updated_at?' · 更新于 '+time(agent.updated_at):''}</p><div class="agent-detail-title"><h1 id="agent-detail-heading">${esc(agent.name)}</h1>${agentStatusBadge(agent)}</div><p>${esc(agent.description||'尚未添加用途描述')}</p><div class="agent-detail-meta"><span>${esc(agentRuntimeLabel(agent.runtime))}</span><span>${esc(agent.runtime==='mock'?'内置规划器':agent.model||'未配置模型')}</span><span>${esc(agentDomainLabel(agent))}</span></div></div></div><div class="toolbar">${agent.archived?agentArchiveControl(agent):`<button type="button" id="agent-detail-edit-main-${esc(agent.id)}" class="button secondary" data-edit-agent="${esc(agent.id)}">${icon('sliders')}编辑配置</button><button type="button" id="${saved?'agent-saved-use-':'agent-new-task-'}${esc(agent.id)}" class="button primary" ${saved?'data-agent-saved-use':'data-agent-new-task'}="${esc(agent.id)}">${icon('plus')}${returning?'返回任务':'开始任务'}</button>`}</div></header>${agent.archived?'<div class="notice" role="status">此智能体已归档。历史任务与配置仍可查看，恢复后可创建新任务。</div>':''}${typeof agentDraftNotice==='function'?agentDraftNotice():''}${typeof agentSavedNotice==='function'?agentSavedNotice():''}<div class="agent-detail-layout"><details class="agent-detail-inspector" data-key="agent-inspector-${esc(agent.id)}"><summary id="agent-summary-${esc(agent.id)}">配置摘要与管理</summary><div class="agent-inspector-body"><dl>${fact('处理领域',agentDomainLabel(agent))}${agent.processing_domain?fact('领域版本','v'+agent.processing_domain.revision):''}${fact('岗位角色',definition?.identity.role||'默认岗位')}${fact('执行方式',agentRuntimeLabel(agent.runtime))}${fact('模型',agent.runtime==='mock'?'内置规划器':agent.model||'未配置')}${fact('当前版本','v'+agent.revision)}${fact('更新于',time(agent.updated_at,true))}</dl><p class="agent-version-note">新任务会固定当前配置版本。修改配置不会改变历史任务。</p><div class="agent-inspector-actions"><button type="button" class="text-button" data-compile-agent="${esc(agent.id)}">${icon('check')}检查配置</button><a class="text-button" href="#/evaluations/${encodeURIComponent(agent.id)}">${icon('shield')}查看岗位评测</a><button type="button" class="text-button" data-clone-agent="${esc(agent.id)}">${icon('copy')}复制智能体</button></div><details class="agent-detail-technical" data-key="agent-technical-${esc(agent.id)}"><summary id="agent-technical-summary-${esc(agent.id)}">更多配置</summary><dl>${fact('Agent ID',agent.id,true)}${fact('创建于',time(agent.created_at,true))}${fact('受控读取',(definition?.native_read_refs?.length||0)+' 项')}${fact('历史 MCP',(agent.mcp_servers||[]).filter(s=>s.enabled).length+' 项启用')}</dl>${(agent.mcp_servers||[]).some(s=>s.enabled)?'<p class="inline-error">历史 MCP 需迁移，请编辑配置后检查。</p>':''}</details>${!agent.archived?agentArchiveControl(agent):''}</div></details><div class="agent-detail-main"><nav class="agent-detail-tabs" role="tablist" aria-label="智能体详情">${agentDetailTabs.map(([id,label,glyph])=>`<a id="agent-detail-tab-${id}" href="${agentDirectoryHref(agent,id)}" role="tab" aria-selected="${id===tab}" aria-controls="agent-detail-panel" tabindex="${id===tab?0:-1}" data-agent-detail-tab="${id}">${icon(glyph)}${label}</a>`).join('')}</nav><section id="agent-detail-panel" role="tabpanel" aria-labelledby="agent-detail-tab-${tab}" tabindex="0">${agentDetailPanel(agent,tab)}</section></div></div></div>`;
 }
 function captureAgentInstructionReading(){
  const block=$('.agent-instructions-content'),selection=document.getSelection(),node=block?.firstChild;
@@ -125,10 +291,13 @@ function restoreAgentInstructionReading(saved){
  if(!node||node.nodeType!==Node.TEXT_NODE||block.dataset.readingKey!==saved.key||block.textContent!==saved.text||!selection||!selection.isCollapsed)return;
  const top=window.scrollY;selection.setBaseAndExtent(node,saved.anchor,node,saved.focus);window.scrollTo({top,behavior:'instant'});
 }
+document.addEventListener('click',event=>{
+ if(event.target.closest('#agent-instruction-copy'))copyDisplayedText($('.agent-instructions-content'),'工作指令');
+});
 function agentDetailEditAction(agent,label,section,button=false){return agent.archived?'':`<button id="agent-detail-edit-${section}-${esc(agent.id)}" type="button" class="${button?'button secondary':'text-button'}" data-edit-agent="${esc(agent.id)}" data-agent-edit-section="${section}">${label}</button>`;}
 function agentDetailPanel(agent,tab){
  const definition=agent.definition;
- if(tab==='instructions')return `<section class="agent-detail-section"><div class="agent-section-heading"><div><h2>工作指令</h2><p>智能体在执行任务时遵循的工作要求。</p></div><div class="agent-instruction-actions"><button type="button" class="text-button" id="agent-instruction-history" data-instruction-open="${esc(agent.id)}" aria-haspopup="dialog">指令历史</button>${agentDetailEditAction(agent,'编辑指令','runtime')}</div></div><div class="agent-instructions-content" data-reading-key="${esc(JSON.stringify([state.meta?.tenant,state.meta?.principal,state.workspaceId,agent.id,agent.revision]))}">${esc(agent.prompt||'尚未配置工作指令')}</div></section>`;
+ if(tab==='instructions')return `<section class="agent-detail-section"><div class="agent-section-heading"><div><h2>工作指令</h2><p>${agent.prompt?Array.from(agent.prompt).length+' 个字符 · '+agent.prompt.split(/\r?\n/).length+' 行':'尚未配置工作指令'}</p></div><div class="agent-instruction-actions">${agent.prompt?`<button type="button" class="text-button" id="agent-instruction-copy">${icon('copy')}复制指令</button>`:''}<button type="button" class="text-button" id="agent-instruction-history" data-instruction-open="${esc(agent.id)}" aria-haspopup="dialog">指令历史</button>${agentDetailEditAction(agent,'编辑指令','runtime')}</div></div><div class="agent-instructions-content" data-reading-key="${esc(JSON.stringify([state.meta?.tenant,state.meta?.principal,state.workspaceId,agent.id,agent.revision]))}">${esc(agent.prompt||'尚未配置工作指令')}</div></section>`;
  if(tab==='skills'){
   const packages=(agent.skill_summaries||agent.skill_packages||[]).filter(s=>s.enabled),legacy=(agent.skills||[]).filter(s=>s.enabled);
   return `<section class="agent-detail-section"><div class="agent-section-heading"><div><h2>工作技能</h2><p>额外技能固定到发布版本，供任务按需使用。</p></div>${packages.length||legacy.length?agentDetailEditAction(agent,'配置技能','skills'):''}</div>${packages.length||legacy.length?`<div class="agent-detail-skills">${packages.map(s=>`<article><span class="agent-skill-icon">${icon('puzzle')}</span><div><h3>${esc(s.package?.name||s.skill_id)}</h3><p>固定发布版本 v${s.version}</p><p>${esc(s.package?.metadata?.description||'')}</p><details class="agent-skill-description"><summary>查看技能说明</summary><div>${esc(s.package?.body||'尚无补充说明')}</div></details></div></article>`).join('')}${legacy.map(s=>`<article><span class="agent-skill-icon">${icon('puzzle')}</span><div><h3>${esc(s.name)}</h3><p>兼容内联方法</p><details><summary>查看方法</summary><p>${esc(s.instructions)}</p></details></div></article>`).join('')}</div>`:`<div class="agent-tab-empty">${icon('puzzle')}<h3>尚未添加额外技能</h3><p>已保留${esc(agentDomainLabel(agent))}的内置方法。需要时可在配置中绑定已发布的技能。</p>${agentDetailEditAction(agent,'添加技能','skills',true)}</div>`}</section>`;
@@ -251,6 +420,8 @@ function agentConfigurationGuidance(current,next){
 }
 function refreshAgentConfiguration(){
  if(!$('#agent-config-progress')||state.agentComposing||state.composing)return;
+ const lines=$('#agent-prompt-lines'),prompt=$('#agent-prompt').value;
+ if(lines)lines.textContent=prompt?'工作指令 · '+prompt.split('\n').length+' 行':'工作指令';
  const steps=agentConfigurationSteps();if(!steps.length)return;
  refreshAgentLiveSummary();
  const mandatory=steps.filter(step=>!step.optional),ready=mandatory.filter(step=>!step.issues.length&&!step.busy).length;
@@ -491,7 +662,7 @@ $('#agent-dialog').addEventListener('close',()=>{
   render();
   if(saved.dailyAgentId){startDailyTemplate(saved.dailyAgentId);return;}
  }
- if(saved?.attribute==='data-workbench-entry'&&saved.scope===taskDialogReturnScope()&&!document.querySelector('dialog[open]'))render();
+ if(['data-workbench-entry','data-agent-example'].includes(saved?.attribute)&&saved.scope===taskDialogReturnScope()&&!document.querySelector('dialog[open]'))render();
  if(typeof restoreTaskDialogReturn==='function')restoreTaskDialogReturn(saved,$('#agent-dialog'));
 });
 window.addEventListener('pagehide',()=>finishAgentManagementOpening());
@@ -788,6 +959,30 @@ function agentRoleSummary(agent){const d=agent.definition;if(!d)return '<p class
 
 // Directory controls update results without replacing the active search field.
 document.addEventListener('click',event=>{
+ const locate=event.target.closest('#agent-preview-locate');
+ if(locate){
+  const row=document.getElementById('agent-open-'+locate.dataset.agentLocate);
+  row?.focus({preventScroll:true});
+  row?.scrollIntoView({block:'center',behavior:'instant'});
+  return;
+ }
+ const step=event.target.closest('#agent-preview [data-preview-step]');
+ if(step){
+  const matches=filteredAgents();
+  if(matches.length<2)return;
+  const index=(agentPreviewIndex(matches)+Number(step.dataset.previewStep)+matches.length)%matches.length;
+  state.agentPreview={scope:agentDirectoryScope(),id:matches[index].id};
+  $('#agent-preview').innerHTML=agentPreview(matches);
+  document.getElementById(step.id)?.focus({preventScroll:true});
+  return;
+ }
+ const layout=event.target.closest('[data-agent-layout]')?.dataset.agentLayout;
+ if(layout&&layout!==agentLayout){
+  agentLayout=layout;
+  try{localStorage.setItem(agentLayoutPreference,layout);}catch{toast('视图已切换，浏览器未能保存偏好。');}
+  for(const button of $$('[data-agent-layout]'))button.setAttribute('aria-pressed',String(button.dataset.agentLayout===layout));
+  updateAgentDirectory();
+ }
  const scope=event.target.closest('[data-agent-scope]');
  if(scope){state.agentStatus=scope.dataset.agentScope;updateAgentDirectory();}
  const filterToggle=event.target.closest('[data-agent-filter-toggle]');if(filterToggle){state.agentFiltersOpen=!state.agentFiltersOpen;saveAgentDirectoryEntry(false);state.fingerprint='';render();$('#agent-filter-toggle')?.focus({preventScroll:true});}

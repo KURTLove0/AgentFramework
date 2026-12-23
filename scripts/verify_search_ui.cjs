@@ -164,8 +164,14 @@ async function main() {
     await page.keyboard.press('Escape');
     await page.evaluate(() => {
       const label = document.createElement('label'); label.textContent = '选择测试项';
+      label.style.cssText = 'position:fixed;bottom:32px;left:25%;width:280px;z-index:10';
       const select = document.createElement('select'); select.id = 'search-test-select';
-      for (let i = 0; i < 10; i++) select.add(new Option('选项 ' + i, String(i)));
+      for (let i = 0; i < 30; i++) {
+        const option = new Option('选项 ' + i, String(i));
+        option.dataset.description = i === 1 ? '[A+B] <部门>' : '区域 ' + i;
+        option.disabled = i % 3 === 2;
+        select.add(option);
+      }
       // A normal page refresh replaces #content while the picker is in use.
       // Mount this test-only control alongside the page, like the topbar picker.
       label.append(select); document.getElementById('content').after(label); refreshFormControls();
@@ -178,9 +184,52 @@ async function main() {
     await pickerSearch.press('End');
     await pickerSearch.press('Shift+ArrowUp');
     check('搜索输入保留 Home、End 和带修饰键的编辑行为', await page.evaluate(() => pickerKeys.every(key => !key.prevented)));
+    const source = page.locator('#search-test-select'), popup = page.locator('.select-popover:visible');
+    const visibleChoice = () => pickerSearch.evaluate(input => {
+      const row = document.getElementById(input.getAttribute('aria-activedescendant'));
+      const choice = row.getBoundingClientRect(), list = row.closest('[role=listbox]').getBoundingClientRect();
+      return row.getAttribute('aria-disabled') === 'false' && getComputedStyle(row).outlineWidth === '2px' &&
+        choice.top >= list.top - 1 && choice.bottom <= list.bottom + 1 && list.top >= 0 && list.bottom <= innerHeight;
+    });
+    await pickerSearch.press('PageDown');
+    check('向下翻页跨过多行，焦点可见且没有提前提交', await visibleChoice() && await source.inputValue() === '0' &&
+      await popup.locator('.is-active').evaluate(row => Number(row.dataset.pickerIndex) > 1));
+    await pickerSearch.press('PageUp');
+    check('向上翻页能返回首项', (await pickerSearch.getAttribute('aria-activedescendant')).endsWith('-0'));
+    for (let i = 0; i < 4; i++) await pickerSearch.press('PageDown');
+    const pending = await pickerSearch.getAttribute('aria-activedescendant');
+    await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+    await page.setViewportSize({width: 1024, height: 480});
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    check('窗口变矮并放大文字后仍看得见原待选项', await visibleChoice() && await pickerSearch.getAttribute('aria-activedescendant') === pending);
+    await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
+    await page.setViewportSize({width: 1024, height: 768});
+    await pickerSearch.fill('[A+B] <部门>');
+    check('描述里的特殊字符按原文标记，向上展开的列表缩短后仍贴近控件', await popup.locator('mark').textContent() === '[A+B] <部门>' &&
+      await popup.evaluate(el => Math.abs(el.previousElementSibling.getBoundingClientRect().top - el.getBoundingClientRect().bottom - 4) <= 1));
+    await source.evaluate(select => { while (select.options.length > 5) select.remove(5); });
+    check('异步缩短列表后搜索仍可编辑', await pickerSearch.evaluate(el => el === document.activeElement && el.value === '[A+B] <部门>'));
+    await pickerSearch.press('Tab');
+    check('有匹配时可用键盘聚焦搜索栏的清除按钮', await popup.getByRole('button', {name:'清除搜索'}).evaluate(el => el === document.activeElement));
+    await source.evaluate(select => { select.options[1].dataset.description = '更新的部门'; });
+    check('目录更新使结果消失时焦点保留在搜索框，只有一个可用的清除按钮',
+      await popup.locator('.select-empty').isVisible() && await popup.getByRole('button', {name:'清除搜索'}).count() === 1 &&
+      await pickerSearch.evaluate(el => el === document.activeElement));
+    await popup.getByRole('button', {name:'清除搜索'}).click();
+    check('清除后恢复新目录，焦点返回输入框', await popup.locator('[role=option]').count() === 5 && await pickerSearch.evaluate(el => el === document.activeElement));
+    await pickerSearch.fill('更新');
+    await pickerSearch.press('Tab');
+    await page.keyboard.press('Enter');
+    check('清除匹配关键词不提交选项', await pickerSearch.inputValue() === '' && await source.inputValue() === '0');
     await pickerSearch.press('ArrowDown');
     await pickerSearch.press('Enter');
     check('搜索下拉框仍支持方向键选择与确认', await page.locator('#search-test-select').inputValue() === '1' && await page.locator('#search-test-select-picker').evaluate(el => el === document.activeElement));
+    await source.evaluate(select => select.replaceChildren());
+    await page.locator('#search-test-select-picker').click();
+    check('空目录与无匹配分开提示，空目录不提供无效清除动作',
+      await popup.locator('.select-empty').innerText().then(t => t.includes('暂时没有可选项')) &&
+      await popup.getByRole('button', {name:'清除搜索'}).count() === 0 && !await pickerSearch.isVisible());
+    await page.keyboard.press('Escape');
     await page.locator('#appearance-select-picker').click();
     const list = page.locator('.select-popover:visible [role="listbox"]');
     await list.press('End');

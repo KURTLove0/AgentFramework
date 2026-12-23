@@ -38,6 +38,8 @@
 #content .runtime-detail .tabs {align-items:stretch;flex-wrap:wrap;overflow:visible;gap:4px 10px;padding:8px var(--record-gap);border-block:1px solid var(--border)}
 #content .runtime-detail .tab {min-width:0;display:inline-flex;align-items:center;justify-content:center;gap:8px;line-height:1.5;padding:8px 14px}
 #content .runtime-detail .tab span {font-size:var(--type-help);font-variant-numeric:tabular-nums}
+#content .runtime-detail .tab svg {width:1.15em;height:1.15em;flex:none}
+@media(max-width:55rem) {#content .runtime-detail .tab svg {display:none}}
 #content .runtime-detail .tab-content {padding:var(--record-gap);min-height:0}
 #content .runtime-detail .tab-content:focus-visible {outline-offset:-5px}
 #content .runtime-detail :is(.runtime-process-heading,.report-head,.mini-heading,.check-row,.action-card summary) {flex-wrap:wrap;gap:8px 16px}
@@ -60,7 +62,10 @@
 #content .runtime-detail .run-action-label .mono {min-width:0;overflow-wrap:anywhere;color:var(--muted)}
 #content .runtime-detail .check-row>div {min-width:0;flex:1}
 #content .runtime-detail :is(.action-card,.evidence-card) pre {max-height:50vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:var(--type-help);line-height:var(--line-help)}
-#content .runtime-detail .run-report-download {display:flex;gap:8px 20px;align-items:center;flex-wrap:wrap;margin:0 0 12px}
+#content .runtime-detail .run-report-download {display:flex;gap:8px 20px;align-items:center;flex-wrap:wrap;margin:0 0 20px;padding:4px 14px;background:var(--subtle);border-radius:10px}
+#content .runtime-detail .run-report-download :is(a,button) {min-height:44px;font-size:var(--type-label)}
+#content .runtime-detail .report-head {margin-bottom:12px}
+#content .runtime-detail .report-section+.report-section {border-top:1px solid var(--border);margin-top:20px;padding-top:20px}
 #content .runtime-detail .run-report-download a {margin-left:auto;display:inline-flex;align-items:center;gap:8px;color:var(--blue)}
 #content .runtime-detail .run-report-download svg {width:18px;height:18px}
 #content .runtime-detail :is(.report-section,.report-section p,.report-section blockquote,.answer-sources blockquote) {font-size:var(--type-body);line-height:var(--line-reading);white-space:pre-wrap;overflow-wrap:anywhere}

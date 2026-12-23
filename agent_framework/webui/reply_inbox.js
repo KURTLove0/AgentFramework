@@ -86,13 +86,13 @@ function openReplyInbox(opener,saved=null){
   items:[],page,next:null,read:null,notice:'',error:'',count:null,changed:false,removal:null};
  dialog.innerHTML=`<section class="structured-dialog-form">
   <div class="dialog-head">
-   <h2 id="reply-inbox-title">回复收件箱</h2>
+   <h2 class="task-box-title" id="reply-inbox-title">${icon('inbox')}回复收件箱</h2>
    <button type="button" id="reply-inbox-library" class="text-button" aria-haspopup="dialog">${icon('bookmark')}已标记回复</button>
    <button type="button" class="icon-button" data-close aria-label="关闭回复收件箱">${icon('close')}</button>
   </div>
   <form id="reply-inbox-filter" role="search" aria-label="查找回复">
-   <input id="reply-inbox-search" type="search" maxlength="200" autocomplete="off" autofocus
-    placeholder="搜索回复正文或任务名称" aria-label="搜索回复正文或任务名称">
+   <span class="task-box-search">${icon('search')}<input id="reply-inbox-search" type="search" maxlength="200" autocomplete="off" autofocus
+    placeholder="搜索回复正文或任务名称" aria-label="搜索回复正文或任务名称"></span>
    <select id="reply-inbox-status" aria-label="阅览状态" data-no-picker>
     <option value="unread">待阅</option><option value="read">已阅</option><option value="all">全部回复</option>
    </select>
@@ -184,17 +184,18 @@ function validateInboxPage(packet,page){
 function inboxRows(r){
  const {items,page}=r;
  if(!items.length){
-  const empty=page.cursors.length?'本页已没有回复，可返回上一页。':
-   page.mark==='marked'&&page.status!=='all'&&!page.search&&page.visibility==='all'?
-   '当前阅览状态下没有已标记的回复。选择「全部回复」可查看所有标记。':page.search||page.visibility!=='all'||page.mark!=='all'?
-   '没有匹配的回复。试试其他关键词，或重置筛选。':page.status==='unread'?
-   '没有待阅回复。新完成的回复会显示在这里。':page.status==='read'?'暂无已阅回复。':'还没有已完成的回复。';
-  return `<p class="reply-library-empty">${empty}</p>`;
+  if(page.cursors.length)return taskBoxEmpty('inbox','本页已没有回复','可返回上一页。');
+  if(page.mark==='marked'&&page.status!=='all'&&!page.search&&page.visibility==='all')
+   return taskBoxEmpty('bookmark','当前阅览状态下没有已标记的回复','选择「全部回复」可查看所有标记。');
+  if(page.search||page.visibility!=='all'||page.mark!=='all')
+   return taskBoxEmpty('search','没有匹配的回复','试试其他关键词，或重置筛选。');
+  if(page.status==='unread')return taskBoxEmpty('inbox','没有待阅回复','新完成的回复会显示在这里。');
+  return taskBoxEmpty('inbox',page.status==='read'?'暂无已阅回复':'还没有已完成的回复');
  }
  return '<ol>'+items.map(row=>{
   const label=row.read?'标为待阅':'标为已阅',id=esc(row.run_id);
   return `<li data-inbox-run="${id}" class="${row.read?'is-read':'is-unread'}">
-   <button type="button" data-inbox-open="${id}" title="在对话中查看原文">
+   <button type="button" data-inbox-open="${id}" title="在对话中查看原文（↑ ↓ 切换回复）" aria-keyshortcuts="ArrowUp ArrowDown Home End">
     ${replyLibrarySummary({...row,marked_at:row.received_at},page.search)}
    </button>
    <div class="inbox-row-actions">
@@ -391,6 +392,20 @@ replyInboxDialog.addEventListener('keydown',event=>{
   event.preventDefault();
   if(!event.repeat)r.reader?r.reader.escape():dismissInboxRemoval(r);
   return;
+ }
+ // Navigate the same control in adjacent messages without marking either read.
+ const row=event.target.closest('[data-inbox-run]');
+ if(row&&!r?.reader&&!r?.removal&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey){
+  const list=row.parentElement;
+  const next={ArrowUp:row.previousElementSibling,ArrowDown:row.nextElementSibling,
+   Home:list.firstElementChild,End:list.lastElementChild}[event.key];
+  if(next!==undefined){
+   const column=Array.from(row.querySelectorAll('button')).indexOf(event.target);
+   const control=next?.querySelectorAll('button')[column]||(!next&&event.key==='ArrowUp'?$('#reply-inbox-search'):null);
+   event.preventDefault();
+   if(control&&!control.disabled)control.focus();
+   return;
+  }
  }
  if(event.target.id!=='reply-inbox-search')return;
  if(event.key==='Escape'){event.preventDefault();closeReplyInbox(true);}

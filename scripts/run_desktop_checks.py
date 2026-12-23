@@ -16,10 +16,10 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 TIMEOUT = 240
 GROUPS = {
-    'desktop': ('navigation', 'search_ui', 'help_guide', 'command_results', 'page_recovery', 'service_recovery', 'desktop_access'),
-    'workbench': ('workbench_start', 'workbench_inbox', 'workspace_ui', 'runtime_settings', 'domain_ui',
+    'desktop': ('navigation', 'search_ui', 'help_guide', 'command_results', 'page_recovery', 'service_recovery', 'desktop_access', 'hig', 'typography'),
+    'workbench': ('workbench_start', 'workbench_inbox', 'workbench_resume', 'function_pages', 'workspace_ui', 'runtime_settings', 'domain_ui',
                   'directory_recovery', 'directory_drafts', 'directory_moves'),
-    'agents': ('agent_directory', 'agent_editor', 'agent_detail', 'agent_instruction_history',
+    'agents': ('agent_directory', 'agent_layout', 'agent_editor', 'agent_detail', 'agent_instruction_history',
                'agent_instruction_faults', 'skill_directory', 'skill_editor'),
     'library': ('library_directory', 'library_inspection', 'library_editor', 'ontology_explorer', 'learning_ui'),
     'workflows': ('workflow_directory', 'workflow_editor', 'workflow_chat', 'workflow_start', 'workflow_run'),
@@ -31,7 +31,7 @@ GROUPS = {
                  'daily_draft_faults', 'daily_draft_pending', 'daily_draft_races', 'daily_draft_rebase',
                  'daily_draft_transfer', 'daily_draft_transfer_dates', 'daily_draft_transfer_files',
                  'daily_draft_transfer_pending', 'daily_draft_transfer_races', 'daily_draft_transfer_storage',
-                 'evaluation_ui', 'evaluation_actions'),
+                 'evaluation_ui', 'evaluation_actions', 'evaluation_filters'),
     'tasks': ('task_creation', 'task_preparation', 'task_recovery', 'task_recovery_faults', 'task_recovery_saves',
               'task_agent_revision', 'task_header', 'task_feedback', 'task_organization',
               'task_relations', 'task_export', 'task_reuse', 'task_source_agent', 'task_source_agent_faults'),
@@ -39,6 +39,7 @@ GROUPS = {
                 'run_agent_fork', 'run_agent_faults', 'run_action',
                 'conversation', 'conversation_search', 'draft_merge', 'draft_merge_faults', 'draft_damage',
                 'message_history', 'message_recovery', 'queue_edit'),
+    'visuals': ('workspace_visuals', 'builder_visuals', 'planning_visuals', 'resource_visuals'),
 }
 SUITES = {name: group for group, names in GROUPS.items() for name in names}
 

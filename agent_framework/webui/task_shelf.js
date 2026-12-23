@@ -70,17 +70,17 @@ const taskShelf=(()=>{
    editor:editor?taskJourney.editorSession:null,selected:null,query:'',data:null,attempt:null,mode:null};
   dialog.innerHTML=`<section class="structured-dialog-form">
    <div class="dialog-head">
-    <h2 id="task-shelf-title" tabindex="-1">任务暂存箱</h2>
+    <h2 class="task-box-title" id="task-shelf-title" tabindex="-1">${icon('file')}<span>任务暂存箱</span></h2>
     <button type="button" class="text-button" id="task-shelf-refresh">${icon('refresh')}刷新</button>
     <button type="button" class="icon-button" id="task-shelf-close" aria-label="关闭任务暂存箱">${icon('close')}</button>
    </div>
    <div id="task-shelf-directory">
     <div id="task-shelf-tools">
-     <input type="search" id="task-shelf-search" placeholder="搜索任务目标或智能体" aria-label="搜索任务目标或智能体" maxlength="200" autocomplete="off">
+     <span class="task-box-search">${icon('search')}<input type="search" id="task-shelf-search" placeholder="搜索任务目标或智能体" aria-label="搜索任务目标或智能体" maxlength="200" autocomplete="off"></span>
      <span id="task-shelf-count"></span>
     </div>
     <div id="task-shelf-columns">
-     <div id="task-shelf-list" role="group" aria-label="暂存的任务"></div>
+     <div id="task-shelf-list" data-preview-text="task-shelf-text" role="group" aria-label="暂存的任务"></div>
      <div id="task-shelf-preview">
       <h3 id="task-shelf-agent"></h3>
       <span id="task-shelf-date"></span>
@@ -156,7 +156,9 @@ const taskShelf=(()=>{
    list.append(b);
   }
   field('empty').hidden=!!r.rows.length;list.hidden=!r.rows.length;
-  field('empty').textContent=!r.data?'正在读取任务暂存箱…':items.length?'没有匹配的暂存任务。':'暂存箱为空。在「新建任务」中填写目标，点「暂存并关闭」即可放在这里。';
+  if(!r.rows.length)field('empty').innerHTML=!r.data?'正在读取任务暂存箱…':items.length?
+   taskBoxEmpty('search','没有匹配的暂存任务','请尝试其他任务目标或智能体名称。'):
+   taskBoxEmpty('file','暂存箱为空','在「新建任务」中填写目标，点「暂存并关闭」即可放在这里。');
   field('count').textContent=r.data?(r.query?'匹配 '+r.rows.length+' 条 · ':'')+'已存 '+items.length+' / 60':'';
   select(r,r.rows.find(i=>i.id===r.selected)||r.rows[0]);
   list.scrollTop=top;
@@ -164,7 +166,7 @@ const taskShelf=(()=>{
  }
  function directory(r,notice='',error=''){
   r.mode=null;
-  field('title').textContent='任务暂存箱';
+  field('title').querySelector('span').textContent='任务暂存箱';
   field('compare').replaceChildren();
   rows(r,true);
   status(notice||(r.data?.active.draft?'已有自动草稿。取回另一份时，可以把现有草稿换到暂存箱。':'暂存的设置只在当前工作空间可见。取回后仍需手动开始任务。'),error);
@@ -223,7 +225,7 @@ const taskShelf=(()=>{
  function decide(r,mode){
   const stash=mode==='stash',remove=mode==='remove',before=r.data?.active.draft;
   r.mode=mode;
-  field('title').textContent=r.copy?'暂存当前设置的副本？':stash?'暂存这份任务？':remove?'删除这份暂存？':before?'交换两份任务？':'取回这份任务？';
+  field('title').querySelector('span').textContent=r.copy?'暂存当前设置的副本？':stash?'暂存这份任务？':remove?'删除这份暂存？':before?'交换两份任务？':'取回这份任务？';
   field('note').textContent=r.copy?'原提交还需要核对。暂存后保留当前表单、自动草稿和原提交编号，不会再次提交任务。':
     stash?'只保存任务设置。取回后需要重新确认权限并手动开始。':
     remove?'删除后无法从暂存箱找回。当前自动草稿不受影响。':

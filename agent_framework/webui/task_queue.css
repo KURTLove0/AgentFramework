@@ -16,16 +16,16 @@
 #task-queue-dialog :is(button,pre):focus-visible {outline:2px solid var(--control-focus);outline-offset:2px}
 #task-queue-dialog :is(button:disabled,[aria-busy=true]) {cursor:default}
 #task-queue-dialog .dialog-head button {display:inline-flex;gap:6px;align-items:center;justify-content:center}
-#task-queue-dialog .dialog-head svg {width:1.1em;height:1.1em}
+#task-queue-dialog .dialog-head button svg {width:1.1em;height:1.1em}
 #task-queue-dialog .dialog-foot {padding:12px var(--pad)}
 #task-queue-summary,#task-queue-note,#task-queue-feedback,#task-queue-empty {padding:0 var(--pad) 12px}
 #task-queue-summary {display:flex;gap:12px;align-items:center;flex:none;font-size:var(--type-label)}
-#task-queue-summary strong {font-weight:500}
-#task-queue-mode {display:inline-flex;align-items:center;gap:8px;color:var(--green)}
+#task-queue-summary strong {font-weight:600;font-variant-numeric:tabular-nums}
+#task-queue-mode {display:inline-flex;align-items:center;gap:8px;color:var(--green);background:color-mix(in srgb,currentColor 10%,transparent);padding:2px 10px;border-radius:7px;font-weight:500}
 #task-queue-mode:empty {display:none}
 #task-queue-mode::before {content:"";width:.55em;height:.55em;background:currentColor;border-radius:50%}
 #task-queue-dialog:is([data-paused=true],[data-paused=unknown]) #task-queue-mode {color:var(--amber)}
-#task-queue-note,#task-queue-empty {margin:0;line-height:var(--line-body);font-size:var(--type-body);max-height:21dvh;overflow:auto}
+#task-queue-note,#task-queue-empty {margin:0;line-height:var(--line-body);font-size:var(--type-help);color:var(--muted);max-height:21dvh;overflow:auto}
 #task-queue-empty:not(:empty) {background:var(--subtle);padding-block:var(--pad);border-top:1px solid var(--border)}
 #task-queue-columns {
  display:grid;grid-template-columns:36% minmax(0,1fr);grid-template-rows:minmax(0,1fr);flex:1;min-height:0;
@@ -43,6 +43,8 @@
 #task-queue-list button:hover {background:var(--nav-hover)}
 #task-queue-list button[aria-pressed=true] {background:var(--blue-soft);border-color:var(--blue)}
 #task-queue-list button[aria-pressed=true] strong {color:var(--blue)}
+#task-queue-list button[aria-pressed=true] span {color:var(--blue)}
+#task-queue-list button span {font-variant-numeric:tabular-nums}
 #task-queue-list strong {font-weight:500;line-height:var(--line-body);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 #task-queue-list span,#task-queue-feedback {font-size:var(--type-help);font-weight:400;line-height:var(--line-help);color:var(--muted)}
 #task-queue-preview {display:flex;flex-direction:column;min-height:0;min-width:0;padding:16px var(--pad) 8px;gap:8px}

@@ -45,6 +45,7 @@ function updateCompactTask(){
  if(info.textContent!==guidance)info.textContent=guidance;
  const intro=$('#task-intro'),hint=agent?.runtime==='mock'?'模拟运行只演示任务流程，不会调用真实模型。':'写下目标，确认执行智能体后开始任务。';
  if(intro&&intro.textContent!==hint)intro.textContent=hint;
+ if(intro)intro.classList.toggle('mock-runtime',agent?.runtime==='mock');
  if(typeof updateFirstGoalExamples==='function')updateFirstGoalExamples();
  syncTaskAgentChange();
  if(configure){
@@ -537,7 +538,8 @@ function afterJourneyRender(focusId=null){
   }
   if(state.routePosition){
     const target=state.routePosition;state.routePosition=null;
-    if(state.selected&&['workbench','runs','workflows'].includes(state.view))$(state.view==='workflows'?'#flow-run-detail':'#run-detail')?.scrollIntoView({block:'start',behavior:'instant'});
+    if(document.activeElement?.matches('#task-chat-input,.resume-actions [data-conversation]'))document.activeElement.scrollIntoView({block:'nearest',behavior:'instant'});
+    else if(state.selected&&['workbench','runs','workflows'].includes(state.view))$(state.view==='workflows'?'#flow-run-detail':'#run-detail')?.scrollIntoView({block:'start',behavior:'instant'});
     else window.scrollTo({top:target.top,behavior:'instant'});
   }
   if(state.renderedRunTab!==state.tab){state.renderedRunTab=state.tab;if(!changed&&!matchMedia('(prefers-reduced-motion: reduce)').matches)$('#tab-content')?.animate?.([{opacity:.3,transform:'translateY(4px)'},{opacity:1,transform:'translateY(0)'}],{duration:150,easing:'ease-out'});}

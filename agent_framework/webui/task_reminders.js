@@ -102,7 +102,7 @@ const taskReminders=(()=>{
   dialog.dataset.mode=mode;
   dialog.innerHTML=`<section class="structured-dialog-form">
    <div class="dialog-head">
-    <h2 id="reminder-heading" tabindex="-1">${title}</h2>
+    <h2 class="task-box-title" id="reminder-heading" tabindex="-1">${icon('clock')}${title}</h2>
     ${actions}
     <button type="button" id="reminder-close" class="icon-button" aria-label="关闭跟进提醒">${icon('close')}</button>
    </div>${html}</section>`;
@@ -125,13 +125,13 @@ const taskReminders=(()=>{
  function directory(r,notice=''){
   mount(r,'directory','跟进提醒',`<div id="reminder-directory">
    <div class="reminder-tools">
-    <input type="search" id="reminder-search" placeholder="搜索任务、编号或备注" maxlength="200" autocomplete="off" aria-label="搜索任务、编号或备注">
+    <span class="task-box-search">${icon('search')}<input type="search" id="reminder-search" placeholder="搜索任务、编号或备注" maxlength="200" autocomplete="off" aria-label="搜索任务、编号或备注"></span>
     <div class="reminder-filters" role="group" aria-label="跟进状态">
      ${Object.keys(filters).map(key=>`<button type="button" class="text-button" data-reminder-filter="${key}">${filters[key]}</button>`).join('')}
     </div>
    </div>
    <div class="reminder-panes">
-    <div id="reminder-list" role="group" aria-label="提醒列表"></div>
+    <div id="reminder-list" data-preview-text="reminder-text" role="group" aria-label="提醒列表"></div>
     <section id="reminder-preview" aria-labelledby="reminder-name">
      <h3 id="reminder-name" tabindex="0"></h3>
      <p id="reminder-date"></p>
@@ -210,8 +210,9 @@ const taskReminders=(()=>{
   }
   list.hidden=field('preview').hidden=!items.length;
   field('empty').hidden=!!items.length;
-  field('empty').textContent=!r.ready?'正在读取提醒…':r.items.length?'没有匹配的提醒，请调整关键词或跟进状态。':
-   '还没有跟进提醒。点「新建提醒」选择任务，或在任务的「更多操作」中设置。';
+  if(!items.length)field('empty').innerHTML=!r.ready?'正在读取提醒…':r.items.length?
+   taskBoxEmpty('search','没有匹配的提醒','请调整关键词或跟进状态。'):
+   taskBoxEmpty('clock','还没有跟进提醒','点「新建提醒」选择任务，或在任务的「更多操作」中设置。');
   list.innerHTML=items.map(row=>{
    const kind=category(r,row),at=reminderTime.local(row.reminder.due_at).replace('T',' ');
    return `<button type="button" data-reminder-task="${esc(row.task_id)}" aria-controls="reminder-preview">

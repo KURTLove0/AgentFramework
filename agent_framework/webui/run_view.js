@@ -353,7 +353,7 @@ function renderRunDetail(detail){
    ${typeof runPermissionNotice==='function'?runPermissionNotice(detail):!cancellation?.pending&&r.status==='WAITING_AUTH'?runNextStep(detail):''}
    <div class="detail-main">
     <div class="tabs" role="tablist" aria-label="运行内容">${runContentTabs.map(([id,label])=>`
-     <button type="button" class="tab ${selected===id?'active':''}" role="tab" tabindex="${selected===id?0:-1}" aria-selected="${selected===id}" aria-controls="tab-content" id="tab-${id}" data-tab="${id}">${label}${id==='actions'&&r.actions.length?` <span>${r.actions.length}</span>`:''}</button>`).join('')}
+     <button type="button" class="tab ${selected===id?'active':''}" role="tab" tabindex="${selected===id?0:-1}" aria-selected="${selected===id}" aria-controls="tab-content" id="tab-${id}" data-tab="${id}">${icon(({trace:'list',report:'file',evidence:'shield',actions:'bolt'})[id])}${label}${id==='actions'&&r.actions.length?` <span>${r.actions.length}</span>`:''}</button>`).join('')}
     </div>
     <div class="tab-content" id="tab-content" tabindex="0" role="tabpanel" aria-labelledby="tab-${selected}">${panels[selected](detail)}</div>
    </div>

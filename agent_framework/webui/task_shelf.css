@@ -3,7 +3,7 @@
  font-size:var(--type-label);white-space:nowrap
 }
 #task-stash {margin-left:auto}
-#workbench-task-shelf svg,#task-shelf-dialog .dialog-head svg {width:1.1em;height:1.1em}
+#workbench-task-shelf svg,#task-shelf-dialog .dialog-head button svg {width:1.1em;height:1.1em}
 #task-shelf-dialog {
  --pad:24px;width:min(62rem,calc(100vw - 32px));max-width:1100px;overflow-wrap:anywhere;
 }
@@ -46,6 +46,13 @@
  font-size:var(--type-help);font-weight:400;line-height:var(--line-help);color:var(--muted);
 }
 #task-shelf-count,#task-shelf-list small {font-variant-numeric:tabular-nums}
+#task-shelf-count {padding:4px 10px;background:var(--subtle);border-radius:8px}
+#task-shelf-list button small {font-size:var(--type-meta)}
+#task-shelf-list button span {margin-top:3px}
+#task-shelf-preview #task-shelf-date {font-variant-numeric:tabular-nums}
+#task-shelf-dialog #task-shelf-remove {margin-right:auto}
+#task-shelf-dialog #task-shelf-remove:hover {text-decoration:underline;text-underline-offset:.2em}
+#task-shelf-compare section h3 {font-weight:600;color:var(--blue)}
 #task-shelf-preview,#task-shelf-compare section {gap:8px;padding:16px var(--pad)}
 #task-shelf-dialog h3 {margin:0;font-size:var(--type-card-title);font-weight:500;line-height:var(--line-heading)}
 #task-shelf-dialog h3,#task-shelf-date,#task-shelf-compare span {flex:none;max-height:2lh;overflow:auto}

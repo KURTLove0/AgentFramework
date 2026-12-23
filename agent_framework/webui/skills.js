@@ -13,6 +13,14 @@ function ensureSkillEditorLayout(){
  editor.insertAdjacentHTML('beforebegin','<div id="skill-editor-panes" role="tablist" aria-label="技能包文件与内容" hidden><button type="button" class="button secondary" id="skill-pane-content" data-skill-pane="content" role="tab" aria-controls="skill-editor-content">文件内容</button><button type="button" class="button secondary" id="skill-pane-files" data-skill-pane="files" role="tab" aria-controls="skill-editor-files">包内文件</button></div>');
  const controls=document.createElement('div');controls.id='skill-editor-controls';details.before(controls);controls.append(details,$('#skill-editor-panes'));
  $('.mini-heading',content).insertAdjacentHTML('beforeend','<label class="check-label skill-wrap-control"><input id="skill-file-wrap" type="checkbox" checked><span>自动换行</span></label>');
+ $('.skill-wrap-control',content).insertAdjacentHTML('beforebegin','<button type="button" class="text-button" id="skill-file-reading" aria-controls="skill-file-content" aria-pressed="false" title="在等宽字体和阅读字体之间切换">阅读字体</button>');
+ $('#skill-file-reading').addEventListener('click',()=>{
+  const field=$('#skill-file-content'),height=field.scrollHeight-field.clientHeight;
+  const fraction=height>0?field.scrollTop/height:0;
+  skillEditor.reading=!skillEditor.reading;
+  updateSkillEditorLayout();
+  field.scrollTop=fraction*(field.scrollHeight-field.clientHeight);
+ });
  $('#skill-save').insertAdjacentHTML('beforebegin','<button type="button" class="button primary" id="skill-edit-latest" hidden>编辑最新版本</button>');
  $('#skill-file-wrap').addEventListener('change',()=>{skillEditor.wrap=$('#skill-file-wrap').checked;updateSkillEditorLayout();});
  $('#skill-edit-latest').addEventListener('click',()=>openSkillEditor(skillEditor.id,'edit',null,skillEditor.onPublish));
@@ -27,6 +35,9 @@ function updateSkillEditorLayout(){
  dialog.dataset.compact=String(compact);const pane=skillEditor.pane||'content';$('#skill-editor-panes').hidden=!compact;
  for(const name of ['content','files']){const panel=$('#skill-editor-'+name),tab=$('#skill-pane-'+name),selected=pane===name;panel.hidden=compact&&!selected;tab.setAttribute('aria-selected',String(selected));tab.tabIndex=selected?0:-1;if(compact){panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby',tab.id);}else{panel.removeAttribute('role');panel.removeAttribute('aria-labelledby');}}
  $('#skill-pane-files').textContent='包内文件 · '+Object.keys(skillEditor.files).length;$('#skill-file-wrap').checked=skillEditor.wrap!==false;$('#skill-file-content').dataset.wrap=String(skillEditor.wrap!==false);
+ $('#skill-file-reading').hidden=$('#skill-file-content').hidden;
+ $('#skill-file-reading').setAttribute('aria-pressed',String(!!skillEditor.reading));
+ $('#skill-file-content').dataset.reading=String(!!skillEditor.reading);
  if(compact&&active?.closest('#skill-editor-files[hidden],#skill-editor-content[hidden]'))$('#skill-pane-'+pane).focus({preventScroll:true});
  if(!compact&&active?.closest('#skill-editor-panes'))(pane==='files'?$('#skill-file-search'):$('#skill-file-content').hidden?$('#skill-binary-info'):$('#skill-file-content')).focus({preventScroll:true});
 }
@@ -42,26 +53,85 @@ function skillsPage(){
  const all=(state.skills||[]).map(skill=>skillPendingOperations.get(skillOperationKey(skill.id))?.skill||skill);
  const query=(state.skillQuery||'').trim().toLowerCase(),filter=state.skillFilter||'all';
  const available=s=>s.versions.some(v=>v.status==='PUBLISHED')&&!s.archived;
- const items=all.filter(s=>(s.name+' '+s.metadata.description).toLowerCase().includes(query)&&(filter==='published'?available(s):filter==='draft'?s.status==='DRAFT'&&!s.archived:filter==='archived'?s.archived:true));
- return `<section id="skill-directory"><div class="page-head"><div><p class="eyebrow">AGENT SKILLS</p><h1>技能 Skills</h1><p>把可复用的方法整理为标准包，为 Agent 选择合适的工作方式。</p></div><div class="toolbar"><button class="button secondary" data-skill-import>导入 ZIP</button><button id="skill-create" class="button primary" data-skill-new>${icon('plus')}创建 Skill</button></div></div>${skillManagementBanner()}${skillFeedback()}<div class="skill-catalog-summary"><span><strong>${all.filter(s=>!s.builtin&&!s.archived).length}</strong> 自定义技能包</span><span><strong>${all.filter(available).length}</strong> 可供 Agent 选择</span><span><strong>${all.filter(s=>s.builtin).length}</strong> 系统内置</span><a href="https://agentskills.io/specification" target="_blank" rel="noopener">查看 Agent Skills 规范 ↗<span class="sr-only">，在新窗口打开</span></a></div><div id="skill-directory-controls" class="hub-search resource-toolbar" role="search" aria-label="搜索 Skills"><div class="resource-search">${icon('search')}<label class="sr-only" for="skill-search">搜索 Skill 名称或适用场景</label><input id="skill-search" type="search" value="${esc(state.skillQuery||'')}" placeholder="搜索名称或适用场景"></div><label class="skill-filter-label" for="skill-filter"><span>使用状态</span><select id="skill-filter"><option value="all">全部技能包</option><option value="published" ${filter==='published'?'selected':''}>可供 Agent 选择</option><option value="draft" ${filter==='draft'?'selected':''}>最新为草稿</option><option value="archived" ${filter==='archived'?'selected':''}>已归档</option></select></label>${query||filter!=='all'?'<button class="text-button" data-skill-clear>清除筛选</button>':''}</div><p class="resource-results" role="status">${items.length} 个技能包${query?'与搜索匹配':''}<span>已发布版本可绑定 Agent；更新后由你选择是否升级。</span></p><div class="skill-catalog" aria-label="技能包目录">${items.map(skillCard).join('')||`<section class="panel resource-empty"><span class="resource-empty-icon">${icon('puzzle')}</span><h2>${query||filter!=='all'?'没有匹配的技能包':'创建你的第一个 Skill'}</h2><p>${query||filter!=='all'?'调整关键词或状态筛选，查看当前空间的技能包。':'创建包含 SKILL.md 的标准包，或导入现有 ZIP，检查后发布给 Agent 使用。'}</p>${query||filter!=='all'?'<button class="button secondary" data-skill-clear>清除筛选</button>':'<button class="button primary" data-skill-new>创建 Skill</button>'}</section>`}</div></section>`;
+ const groups=[
+  ['all','全部技能包',()=>true],
+  ['published','可供 Agent 选择',available],
+  ['draft','最新为草稿',s=>s.status==='DRAFT'&&!s.archived],
+  ['custom','自定义技能包',s=>!s.builtin&&!s.archived],
+  ['builtin','系统内置',s=>s.builtin],
+  ['archived','已归档',s=>s.archived]
+ ];
+ const matches=(groups.find(([key])=>key===filter)||groups[0])[2];
+ const items=all.filter(s=>matches(s)&&(s.name+' '+s.metadata.description).toLowerCase().includes(query));
+ const shortcuts=['custom','published','builtin'].map(key=>{
+  const [,name,predicate]=groups.find(([value])=>value===key);
+  return `<button type="button" class="text-button" id="skill-scope-${key}" data-skill-scope="${key}" aria-pressed="${key===filter}" aria-controls="skill-filter skill-catalog"><strong>${all.filter(predicate).length}</strong> ${name}</button>`;
+ }).join('');
+ return `<section id="skill-directory"><div class="page-head"><div><p class="eyebrow">AGENT SKILLS</p><h1>技能</h1><p>管理智能体可复用的工作方法、参考文件和发布版本。</p></div><div class="toolbar"><button class="button secondary" data-skill-import>导入 ZIP</button><button id="skill-create" class="button primary" data-skill-new>${icon('plus')}创建技能包</button></div></div>${skillManagementBanner()}${skillFeedback()}<div class="skill-catalog-summary">${shortcuts}<a href="https://agentskills.io/specification" target="_blank" rel="noopener">查看 Agent Skills 规范 ↗<span class="sr-only">，在新窗口打开</span></a></div><div id="skill-directory-controls" class="hub-search resource-toolbar" role="search" aria-label="搜索 Skills"><div class="resource-search">${icon('search')}<label class="sr-only" for="skill-search">搜索 Skill 名称或适用场景</label><input id="skill-search" type="search" value="${esc(state.skillQuery||'')}" placeholder="搜索名称或适用场景"></div><label class="skill-filter-label" for="skill-filter"><span>状态与来源</span><select id="skill-filter">${groups.map(([key,label])=>`<option value="${key}" ${key===filter?'selected':''}>${label}</option>`).join('')}</select></label>${query||filter!=='all'?'<button class="text-button" data-skill-clear>清除筛选</button>':''}</div><p class="resource-results" role="status">${items.length} 个技能包${query?'与搜索匹配':''}<span>智能体使用选定的发布版本，可按需升级。</span></p><div id="skill-catalog" class="skill-catalog" aria-label="技能包目录">${items.map(skillCard).join('')||`<section class="panel resource-empty">${skillBundleArtwork(false)}<h2>${query||filter!=='all'?'没有匹配的技能包':'创建你的第一个 Skill'}</h2><p>${query||filter!=='all'?'调整关键词或状态筛选，查看当前空间的技能包。':'创建包含 SKILL.md 的标准包，或导入现有 ZIP，检查后发布给 Agent 使用。'}</p>${query||filter!=='all'?'<button class="button secondary" data-skill-clear>清除筛选</button>':'<button class="button secondary" data-skill-new>创建技能包</button>'}</section>`}</div></section>`;
 }
 function skillControlId(id,part){return 'skill-control-'+id+'-'+part;}
 function skillDescription(s){
  const original=s.metadata.description,preview=original.replace(/\s+/g,' ').trim();
  return `<p class="skill-description">${esc(preview)}</p><details class="skill-full-description" data-key="skill-description-${esc(s.id)}"><summary id="${esc(skillControlId(s.id,'description'))}">说明与完整名称</summary><p class="skill-full-name">${esc(s.name)}</p><p>${esc(original)}</p></details>`;
 }
+function skillBundleArtwork(builtin){
+ const mark=builtin?'book':'puzzle';
+ return `<svg class="skill-bundle-art" viewBox="0 0 112 104" aria-hidden="true" fill="none" stroke-linejoin="round" stroke-linecap="round">
+  <ellipse cx="55" cy="91" rx="43" ry="5" fill="currentColor" opacity=".12"/>
+  <path d="M12 81 8 33Q8 27 14 27h26l9 8h41q5 0 5 6v42H17Z" fill="currentColor"/>
+  <g transform="translate(25 16) rotate(-7)">
+   <rect width="54" height="60" rx="5" fill="var(--surface)" stroke="currentColor" stroke-width="1.7"/>
+   <path d="M9 10h23m-23 9h36M9 28h36" stroke="currentColor" stroke-width="3" opacity=".45"/>
+  </g>
+  <g transform="translate(41 19) rotate(8)">
+   <rect width="54" height="57" rx="5" fill="var(--surface)" stroke="currentColor" stroke-width="1.7"/>
+   <path d="M9 10h17m-17 9h35" stroke="currentColor" stroke-width="3" opacity=".45"/>
+  </g>
+  <path d="M13 82l9-31q1-5 7-5h69q7 0 5 7L94 83q-2 6-7 6H19q-8 0-6-7Z" fill="var(--bundle-cover)" stroke="currentColor" stroke-width="2"/>
+  <path d="${paths[mark]}" stroke="var(--bundle-symbol)" stroke-width="1.8" transform="translate(49 55) skewX(-12)"/>
+  <path d="M14 8v10m-5-5h10M99 15V9m-3 3h6" stroke="currentColor" stroke-width="2"/>
+ </svg>`;
+}
+// The catalog exposes paths and sizes for the latest version, not file bodies.
+function skillFileComposition(skill){
+ const groups=new Map();
+ let total=0;
+ for(const file of skill.files){
+  const key=file.path==='SKILL.md'?'main':file.path.startsWith('references/')?'reference':
+   file.path.startsWith('scripts/')?'script':file.path.startsWith('assets/')?'asset':'other';
+  const data=groups.get(key)||{count:0,size:0};
+  data.count++;data.size+=file.size;total+=file.size;
+  groups.set(key,data);
+ }
+ if(!total)return '';
+ const categories={main:'SKILL.md',reference:'参考资料',script:'脚本',asset:'素材',other:'其他'};
+ const size=bytes=>bytes>=1024?(bytes/1024).toFixed(1)+' KiB':bytes+' B';
+ let x=0,rects='',legend='';
+ for(const [key,label] of Object.entries(categories)){
+  const data=groups.get(key);if(!data)continue;
+  rects+=`<rect data-type="${key}" x="${x}" width="${data.size}" height="10"/>`;
+  legend+=`<li data-type="${key}">${label}${key==='main'?'':' × '+data.count}<span>${size(data.size)}</span></li>`;
+  x+=data.size;
+ }
+ return `<div class="skill-composition">
+  <div class="skill-size">v${esc(skill.version)} 文件构成<span>${size(total)}</span></div>
+  <svg aria-hidden="true" viewBox="0 0 ${total} 10" preserveAspectRatio="none">${rects}</svg>
+  <ul>${legend}</ul>
+ </div>`;
+}
 function skillCard(s){
  const published=s.versions.filter(v=>v.status==='PUBLISHED').sort((a,b)=>b.version-a.version)[0],available=Boolean(published)&&!s.archived,returning=Boolean(currentSkillManagementSession());
  const control=part=>esc(skillControlId(s.id,part)),id=esc(s.id),name=esc(s.name),pending=skillPendingOperations.has(skillOperationKey(s.id))?' disabled aria-busy="true"':'';
  const availability=s.archived?'已暂停新绑定，历史任务保留冻结版本。':available?(published.version!==s.version?'最新 v'+s.version+' · '+skillStatus[s.status]+'；可选用 v'+published.version+'。':'已发布，可绑定 Agent。'):'最新 v'+s.version+' · '+skillStatus[s.status]+'。尚无可选用的发布版本。';
  return `<article id="skill-card-${id}" tabindex="-1" aria-labelledby="${control('title')}" class="panel skill-card ${s.archived?'is-archived':''} ${state.skillFeedback?.id===s.id?'resource-highlight':''}">
-  <div class="skill-card-body"><div class="skill-card-main"><div class="skill-card-identity">${icon('puzzle')}<div><h2 id="${control('title')}">${name}</h2><small>${s.builtin?'系统内置 · 只读标准包':'当前工作空间 · 自定义包'} · ${s.files.length} 个文件</small></div></div>${skillDescription(s)}</div>
+  <div class="skill-card-body" data-origin="${s.builtin?'builtin':'custom'}">${skillBundleArtwork(s.builtin)}<div class="skill-card-main"><div class="skill-card-identity"><div><h2 id="${control('title')}">${name}</h2><small>${s.builtin?'系统内置 · 只读标准包':'当前工作空间 · 自定义包'} · ${s.files.length} 个文件</small></div></div>${skillDescription(s)}</div>
    <div class="skill-card-status"><span class="pill ${s.archived?'':available?'good':'warn'}">${s.archived?'已归档':available?'可选用 v'+published.version:s.status==='DRAFT'?'待发布':'暂无可用版本'}</span><p class="field-help skill-availability">${esc(availability)}</p>
     <span class="field-help skill-operation-progress" data-skill-progress="${id}" role="status" ${pending?'':'hidden'}>${esc(skillOperationProgress(s.id))}</span>
+    ${skillFileComposition(s)}
    </div></div>
   <div class="skill-card-footer"><details class="skill-versions" data-key="skill-versions-${id}"><summary id="${control('versions')}">版本与管理 <span class="section-count">${s.versions.length}</span></summary><p class="field-help">Agent 固定使用选定的发布版本，历史任务始终保留冻结内容。</p>
    ${s.versions.map(v=>`<div class="skill-version-row"><button id="${control('version-'+v.version)}" class="text-button" data-skill-history="${id}" data-version="${v.version}" aria-label="查看 ${name} 版本 ${v.version}，${skillStatus[v.status]}">v${v.version} · ${skillStatus[v.status]}</button><small class="mono" title="${esc(v.hash)}">${esc(v.hash.slice(0,12))}</small>${!s.builtin&&!s.archived&&v.status==='PUBLISHED'?`<button id="${control('withdraw-'+v.version)}" class="text-button danger-text" data-skill-operation="withdraw"${pending} data-skill-id="${id}" data-version="${v.version}" aria-label="撤回 ${name} 版本 ${v.version}">撤回版本</button>`:''}${returning&&!s.archived&&v.status==='PUBLISHED'?`<button id="${control('bind-'+v.version)}" class="button secondary" data-skill-bind="${id}" data-version="${v.version}" aria-label="选用 ${name} 版本 ${v.version} 并返回 Agent">选用此版本</button>`:''}</div>`).join('')}
-   <div class="skill-management-actions"><a id="${control('export')}" class="button secondary" href="${skillExportUrl(s)}" download>${icon('download')}导出 ZIP</a><button id="${control('copy')}" class="button secondary" data-skill-copy="${id}">${icon('copy')}复制为新包</button>${!s.builtin&&!s.archived?`<button id="${control('archive')}" class="text-button danger-text" data-skill-operation="archive"${pending} data-skill-id="${id}">归档技能包</button>`:''}</div></details>
+   <div class="skill-management-actions"><a id="${control('export')}" class="button secondary" href="${skillExportUrl(s)}" aria-label="导出 ZIP，${name} v${s.version}" download>${icon('download')}导出 ZIP</a><button id="${control('copy')}" class="button secondary" data-skill-copy="${id}" aria-label="复制为新包，${name} v${s.version}">${icon('copy')}复制为新包</button>${!s.builtin&&!s.archived?`<button id="${control('archive')}" class="text-button danger-text" data-skill-operation="archive"${pending} data-skill-id="${id}">归档技能包</button>`:''}</div></details>
    <div class="agent-card-actions"><button id="${control('view')}" class="button secondary" data-skill-view="${id}" aria-label="查看 ${name} 的内容与版本">查看技能</button>${s.archived&&!s.builtin?`<button id="${control('restore')}" class="button primary" data-skill-operation="restore"${pending} data-skill-id="${id}">恢复使用</button>`:''}${!s.builtin&&!s.archived?`<button id="${control('edit')}" class="button secondary" data-skill-edit="${id}" aria-label="将 ${name} 编辑为新版本">编辑新版本</button>${s.status==='DRAFT'?`<button id="${control('publish')}" class="button ${returning&&available?'secondary':'primary'}" data-skill-operation="publish"${pending} data-skill-id="${id}">发布 v${s.version}</button>`:''}`:''}${returning&&available?`<button id="${control('bind-latest')}" class="button primary" data-skill-bind="${id}" data-version="${published.version}">选用 v${published.version} 并返回 Agent</button>`:''}</div></div>
  </article>`;
 }
@@ -243,7 +313,7 @@ async function openSkillEditor(identity=null,mode='edit',version=null,onPublish=
   if(copying){const name=s.name.slice(0,54)+'-copy';s={...s,id:null,name,revision:0,version:0,status:'DRAFT',builtin:false,archived:false,versions:[],package:structuredClone(s.package)};s.package.files['SKILL.md'].content=s.package.files['SKILL.md'].content.replace(/^name:\s*.*$/m,'name: '+name);}
   skillEditor={id:s?.id||null,revision:s?.revision||0,version:s?.version||0,status:s?.status||'DRAFT',builtin:s?.builtin||false,archived:s?.archived||false,versions:s?.versions||[],readonly:mode==='view'||s?.builtin||s?.archived,path:null,fileQuery:'',filePositions:new Map(),dirty:false,onPublish,workspace,tenant,principal,returnFocus,saving:false,reviewing:false,saveAttempt:null,saveRecovery:null,
    pane:'content',wrap:true,files:s?Object.fromEntries(Object.entries(s.package.files).map(([p,v])=>[p,{encoding:v.encoding,content:v.content}])):{'SKILL.md':{encoding:'utf-8',content:skillTemplate()}}};
-  $('#skill-folder').value=s?.name||'new-skill';$('#skill-editor-title').textContent=copying?'复制 Skill':mode==='view'?'查看 Skill':identity?'编辑 Skill 新版本':'创建 Skill';$('#skill-editor-error').hidden=true;
+  $('#skill-folder').value=s?.name||'new-skill';$('#skill-editor-title').textContent=copying?'复制技能包':mode==='view'?'查看技能包':identity?'编辑技能包':'创建技能包';$('#skill-editor-error').hidden=true;
   $('#skill-validation-result').textContent=skillEditor.readonly?'正在查看已保存版本。包内容与历史任务中的冻结版本一致。':'编辑后保存为新版本草稿，审核发布后即可在 Agent 中选择。';
   $('#skill-package-settings').open=!skillEditor.id;$('#skill-resource-tools').open=false;updateSkillEditorChrome();showSkillFile('SKILL.md');if(!$('#skill-editor-dialog').open){$('#skill-editor-form>.dialog-body').scrollTop=0;$('#skill-editor-dialog').showModal();(skillEditor.id?$('#skill-file-content'):$('#skill-folder')).focus({preventScroll:true});}
   $('#skill-new-path').value='';if(copying)markSkillDirty();return skillEditor;
@@ -387,6 +457,12 @@ window.addEventListener('pagehide',()=>{cancelSkillOpening();cancelSkillResource
 document.addEventListener('click',async e=>{const find=a=>e.target.closest('[data-'+a+']');try{
  if(find('skill-return-agent')){await returnToAgentFromSkills();return;}if(find('skill-bind')){await returnToAgentFromSkills(find('skill-bind').dataset.skillBind,Number(find('skill-bind').dataset.version));return;}if(find('skill-refresh-feedback')){await refreshSkillFeedback();return;}if(find('skill-feedback-close')){const id=state.skillFeedback?.id;state.skillFeedback=null;render();const target=document.getElementById('skill-card-'+id)||$('#skill-search');target?.focus({preventScroll:true});target?.scrollIntoView({block:'nearest',behavior:'instant'});return;}if(find('skill-configure-agents')){$('#skill-editor-dialog').close();navigate('agents');return;}
  if(find('skill-clear')){state.skillQuery='';state.skillFilter='all';render();$('#skill-search')?.focus();}
+ const scope=find('skill-scope');
+ if(scope){
+  const value=scope.dataset.skillScope;
+  state.skillFilter=state.skillFilter===value?'all':value;
+  render();document.getElementById(scope.id)?.focus({preventScroll:true});return;
+ }
  if(find('skill-new'))await openSkillEditor();if(find('skill-import'))$('#skill-zip-upload').click();if(find('skill-view'))await openSkillEditor(find('skill-view').dataset.skillView,'view');if(find('skill-edit'))await openSkillEditor(find('skill-edit').dataset.skillEdit);if(find('skill-copy'))await copySkill(find('skill-copy').dataset.skillCopy);if(find('skill-history'))await openSkillEditor(find('skill-history').dataset.skillHistory,'view',Number(find('skill-history').dataset.version));const op=find('skill-operation');if(op)await confirmSkillOperation(op.dataset.skillId,op.dataset.skillOperation,Number(op.dataset.version)||null,op);
  if(find('skill-file')){showSkillFile(find('skill-file').dataset.skillFile);focusSkillFileContent();}
  if(find('skill-file-search-clear')){skillEditor.fileQuery='';renderSkillFiles();$('#skill-file-search').focus({preventScroll:true});}

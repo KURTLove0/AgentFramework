@@ -1,6 +1,6 @@
 'use strict';
 let evaluationNavigationObserver=null,evaluationNavigationNode=null;
-function evaluationSectionReturn(){return '<button type="button" class="icon-button evaluation-section-return" data-evaluation-section="evaluation-section-navigation" aria-label="返回评测页内导航" title="返回页内导航">'+icon('arrow')+'</button>';}
+function evaluationSectionReturn(section){return '<button type="button" id="evaluation-'+section+'-return" class="icon-button evaluation-section-return" data-evaluation-section="evaluation-section-navigation" aria-label="返回评测页内导航" title="返回页内导航">'+icon('arrow')+'</button>';}
 document.addEventListener('click',event=>{const button=event.target.closest('[data-evaluation-section]');if(!button||state.view!=='evaluations')return;const target=document.getElementById(button.dataset.evaluationSection);if(!target)return;target.focus({preventScroll:true});target.scrollIntoView({block:'start',behavior:'instant'});});
 function syncEvaluationHistoryNavigation(){
  const navigation=$('#evaluation-history-navigation');if(navigation===evaluationNavigationNode)return;
@@ -55,6 +55,8 @@ function changeEvaluationHistory(action,value){
  if(action==='retry'){if(h.pending)return;return loadEvaluationHistory();}
  clearTimeout(h.timer);h.timer=null;h.request++;h.promise=null;
  if(['search','period','verdict'].includes(action)){h[action]=value;h.cursor=null;h.stack=[];}
+ else if(action==='reset')Object.assign(h,{search:'',verdict:'all',period:'window',cursor:null,stack:[]});
+ else if(action==='all-time')Object.assign(h,{period:'all',cursor:null,stack:[]});
  else if(action==='next'){h.stack.push(h.cursor);h.cursor=h.data.next_cursor;}
  else if(action==='previous')h.cursor=h.stack.pop();
  else if(action==='latest'){h.cursor=null;h.stack=[];}
@@ -64,11 +66,12 @@ function changeEvaluationHistory(action,value){
   renderEvaluationHistory();h.timer=setTimeout(()=>{h.timer=null;if(h===evaluationHistoryState()&&state.view==='evaluations')loadEvaluationHistory();},260);
  }else{
   const promise=loadEvaluationHistory();
-  if(['next','previous','latest'].includes(action)&&!$$('dialog[open]').length){
+  if(['next','previous','latest','reset','all-time'].includes(action)&&!$$('dialog[open]').length){
    const route=state.routeVersion,request=h.request;
-   const reveal=()=>$('#evaluation-history-title')?.scrollIntoView?.({block:'start',behavior:'instant'});
-   $('#evaluation-history-title')?.focus({preventScroll:true});reveal();
-   promise.then(()=>{if(state.view==='evaluations'&&state.routeVersion===route&&state.evaluationHistory===h&&h.request===request&&document.activeElement?.id==='evaluation-history-title')reveal();});
+   const target=action==='reset'?'evaluation-history-search':'evaluation-history-title';
+   const reveal=()=>$('#'+target)?.scrollIntoView?.({block:action==='reset'?'nearest':'start',behavior:'instant'});
+   $('#'+target)?.focus({preventScroll:true});reveal();
+   promise.then(()=>{if(state.view==='evaluations'&&state.routeVersion===route&&state.evaluationHistory===h&&h.request===request&&document.activeElement?.id===target)reveal();});
   }
   return promise;
  }
@@ -131,16 +134,68 @@ function evaluationHistoryCard(r){
  const structural=r.assessment?.scope==='STRUCTURAL',label=r.verdict==='SIMULATED'?'离线演示不计分':r.verdict==='EXCLUDED'?'取消不计分':(structural?'结构检查 ':'业务规则检查 ')+r.score+' 分 · '+(r.verdict==='PASS'?'达标':'未达标');
  return `<article class="evaluation-history-row" data-evaluation-id="${esc(r.id)}"><div><h3><button type="button" id="${evaluationHistoryControlId(r.id)}" class="evaluation-history-title-button" data-view-evaluation="${esc(r.id)}" data-evaluation-origin="history" aria-label="查看评测明细：${esc(r.goal)}" title="${esc(r.goal)}"><span>${esc(r.goal)}</span></button></h3><p class="evaluation-history-agent field-help">${esc(r.agent_name)}</p><p class="field-help">${r.agent_revision?'Agent v'+r.agent_revision:'内置岗位'} · ${time(r.created_at,true)}</p><p class="field-help">${r.verdict==='SIMULATED'?'离线执行仅验证流程，不计入平均分。':r.verdict==='EXCLUDED'?'人工取消的任务不计入平均分。':structural?'目标达成质量尚未评估。':'依据执行时冻结的职责与客观验收规则。'}</p></div><div class="evaluation-history-actions"><span class="pill ${r.verdict==='FAIL'?'warn':r.verdict==='PASS'?'good':''}">${esc(label)}</span><a id="${evaluationHistoryControlId(r.id,'run')}" class="text-button evaluation-history-run-link" href="#/workbench/${encodeURIComponent(r.run_id)}" aria-label="查看原执行记录：${esc(r.goal)}">查看原执行记录</a></div></article>`;
 }
+function evaluationHistoryPager(h){
+ const data=h.data;
+ if(!h.stack.length&&!data?.has_more)return '';
+ return `<nav class="evaluation-history-pager" id="evaluation-history-navigation" aria-label="评测历史分页">
+   <button type="button" class="text-button" id="evaluation-history-first" data-evaluation-history="latest" ${h.pending||!h.stack.length?'disabled':''}>第一页</button>
+   <div class="evaluation-history-page-actions">
+   <button type="button" class="button secondary" id="evaluation-history-previous" data-evaluation-history="previous" ${h.pending||!h.stack.length?'disabled':''}>上一页</button><span class="evaluation-history-page-number">第 ${h.stack.length+1} 页</span>
+   <button type="button" class="button secondary" id="evaluation-history-next" data-evaluation-history="next" ${h.pending||!data?.has_more?'disabled':''}>下一页</button></div>
+ </nav>`;
+}
+function evaluationHistoryEmpty(h){
+ const data=h.data;
+ if(!data||h.pending||h.error)return '';
+ if(data.filtered_total>0||data.newer_count>0)return `<div class="empty"><h3>当前页没有记录</h3><p>${data.filtered_total>0?'评测结论或位置已变化，仍有 '+data.filtered_total+' 条匹配记录。':'有新评测，返回第一页可重新核对筛选结果。'}</p><button type="button" class="button secondary" data-evaluation-history="latest">返回第一页</button></div>`;
+ const filtered=h.search.trim()||h.verdict!=='all';
+ return `<div class="empty evaluation-history-empty">
+  <h3>${filtered?'没有符合条件的评测':h.period==='window'?'近期暂无评测':'暂无评测记录'}</h3>
+  <p>${filtered?'可以缩短关键词或更换评测结论。':h.agent?'可以切换评测对象，查看其他智能体的记录。':'可在页面上方使用“评测执行历史”，补评已结束的执行。'}</p>
+  ${h.period==='window'?'<button type="button" class="button secondary" data-evaluation-history="all-time">在全部历史中查看</button>':''}
+ </div>`;
+}
 function evaluationHistoryPanel(){
  const h=evaluationHistoryState(),data=h.data,days=state.evaluations?.policy?.window_days;
+ const filtered=h.search||h.verdict!=='all'||h.period!=='window';
  const verdicts=[['all','全部结论'],['PASS','达标'],['FAIL','未达标'],['EXCLUDED','取消不计分'],['SIMULATED','离线演示不计分']];
- const count=data?(data.reports.length?`显示 ${data.offset+1}–${data.offset+data.reports.length} / ${data.filtered_total} 条匹配；当前历史范围共 ${data.total} 次执行。`:`当前页 0 条，${data.filtered_total} 条匹配；当前历史范围共 ${data.total} 次执行。`):'';
+ const count=data?(data.reports.length?`显示 ${data.offset+1}–${data.offset+data.reports.length} / ${data.filtered_total} 条匹配`:'本页无记录')+' · 当前时间范围共 '+data.total+' 次执行':'';
  const status=h.pending?(data?'正在刷新，以下为上次读取的结果。':'正在读取评测历史…'):h.error?(data?'读取失败，以下为上次读取的结果。':'评测历史读取失败。'):data?count:'尚未读取评测历史。';
- const empty=!data||h.pending||h.error?'':data.filtered_total>0||data.newer_count>0?`<div class="empty"><h3>当前页没有记录</h3><p>${data.filtered_total>0?'评测结论或位置已变化，仍有 '+data.filtered_total+' 条匹配记录。':'有新评测，返回第一页可重新核对筛选结果。'}</p><button type="button" class="button secondary" data-evaluation-history="latest">返回第一页</button></div>`:'<div class="empty"><h3>没有符合条件的评测</h3><p>可缩短关键词、选择其他结论，或切换到全部历史。尚未评测的执行可使用页面上方的“评测执行历史”。</p></div>';
- return `<section class="panel" id="evaluation-history-panel" aria-labelledby="evaluation-history-title"><div class="panel-heading"><div><h2 id="evaluation-history-title" tabindex="-1">执行评测明细</h2><p class="field-help">选择目标查看完整明细，每次执行展示最近一次评测。历史筛选不改变上方近期评分汇总；提醒仍可打开产生时的旧评测。</p></div>${evaluationSectionReturn()}</div><div class="evaluation-history-filters"><label for="evaluation-history-search">搜索历史<input type="search" id="evaluation-history-search" maxlength="2000" value="${esc(h.search)}" placeholder="目标、岗位、运行或评测标识"></label><label for="evaluation-history-period">历史范围<select id="evaluation-history-period"><option value="window" ${h.period==='window'?'selected':''}>${days?'近 '+days+' 天执行':'近期窗口'}</option><option value="all" ${h.period==='all'?'selected':''}>全部历史</option></select></label><label for="evaluation-history-verdict">评测结论<select id="evaluation-history-verdict">${verdicts.map(([value,name])=>`<option value="${value}" ${h.verdict===value?'selected':''}>${name}</option>`).join('')}</select></label><button type="button" class="button secondary" id="evaluation-history-refresh" data-evaluation-history="retry" ${h.pending?'disabled':''}>刷新本页</button></div><p class="evaluation-history-status" role="status">${status}</p>${h.error?`<div class="evaluation-history-error"><p class="inline-error" role="alert">${esc(h.error)}</p><div class="toolbar"><button type="button" class="button secondary" id="evaluation-history-retry" data-evaluation-history="retry">重试读取</button><button type="button" class="text-button" data-evaluation-history="latest">返回最新评测</button></div></div>`:''}${data?.newer_count?`<p class="field-help">有 ${data.newer_count} 份新评测。<button type="button" class="text-button" data-evaluation-history="latest">查看最新评测</button></p>`:''}<nav class="evaluation-history-pager" id="evaluation-history-navigation" aria-label="评测历史分页"><button type="button" class="text-button" id="evaluation-history-first" data-evaluation-history="latest" ${h.pending||!h.stack.length?'disabled':''}>第一页</button><div class="evaluation-history-page-actions"><button type="button" class="button secondary" id="evaluation-history-previous" data-evaluation-history="previous" ${h.pending||!h.stack.length?'disabled':''}>上一页</button><span class="evaluation-history-page-number">第 ${h.stack.length+1} 页</span><button type="button" class="button secondary" id="evaluation-history-next" data-evaluation-history="next" ${h.pending||!data?.has_more?'disabled':''}>下一页</button></div></nav><div id="evaluation-history-rows" aria-busy="${h.pending}">${data?data.reports.map(evaluationHistoryCard).join('')||empty:''}</div></section>`;
+ return `<section class="panel" id="evaluation-history-panel" aria-labelledby="evaluation-history-title">
+  <div class="panel-heading">
+   <div><h2 id="evaluation-history-title" tabindex="-1">执行评测明细</h2><p class="field-help">选择任务目标查看最近一次评测。下方筛选只影响明细，提醒保留产生时的评测记录。</p></div>
+   ${evaluationSectionReturn('history')}
+  </div>
+  <div class="evaluation-history-filters">
+   <label for="evaluation-history-search">搜索历史<span class="evaluation-search-input">${icon('search')}<input type="search" id="evaluation-history-search" maxlength="2000" value="${esc(h.search)}" placeholder="目标、岗位、运行或评测标识"></span></label>
+   <label for="evaluation-history-period">历史范围<select id="evaluation-history-period"><option value="window" ${h.period==='window'?'selected':''}>${days?'近 '+days+' 天执行':'近期窗口'}</option><option value="all" ${h.period==='all'?'selected':''}>全部历史</option></select></label>
+   <label for="evaluation-history-verdict">评测结论<select id="evaluation-history-verdict">${verdicts.map(([value,name])=>`<option value="${value}" ${h.verdict===value?'selected':''}>${name}</option>`).join('')}</select></label>
+   <button type="button" class="button secondary" id="evaluation-history-refresh" data-evaluation-history="retry" aria-disabled="${h.pending}" aria-busy="${h.pending}">${icon('refresh')}刷新本页</button>
+  </div>
+  <div class="evaluation-history-summary">
+   <p class="evaluation-history-status" role="status">${status}</p>
+   ${filtered?'<button type="button" id="evaluation-history-reset" class="text-button" data-evaluation-history="reset">重置历史筛选</button>':''}
+  </div>
+  ${h.error?`<div class="evaluation-history-error"><p class="inline-error" role="alert">${esc(h.error)}</p><div class="toolbar"><button type="button" class="button secondary" id="evaluation-history-retry" data-evaluation-history="retry">重试读取</button><button type="button" class="text-button" data-evaluation-history="latest">返回最新评测</button></div></div>`:''}
+  ${!h.error&&data?.newer_count&&data.reports.length?`<p class="field-help">有 ${data.newer_count} 份新评测。<button type="button" class="text-button" data-evaluation-history="latest">查看最新评测</button></p>`:''}
+  ${evaluationHistoryPager(h)}
+  <div id="evaluation-history-rows" aria-busy="${h.pending}">${data?data.reports.map(evaluationHistoryCard).join('')||evaluationHistoryEmpty(h):''}</div>
+ </section>`;
 }
 document.addEventListener('input',event=>{if(event.target.id==='evaluation-history-search'&&!event.isComposing)changeEvaluationHistory('search',event.target.value);});
 document.addEventListener('compositionend',event=>{if(event.target.id==='evaluation-history-search')changeEvaluationHistory('search',event.target.value);});
+document.addEventListener('keydown',event=>{
+ if(event.target.id!=='evaluation-history-search'||event.isComposing||event.defaultPrevented||event.key!=='ArrowDown'||
+    event.ctrlKey||event.altKey||event.metaKey||event.shiftKey)return;
+ const history=evaluationHistoryState();
+ if(history.pending||history.error||history.search!==event.target.value)return;
+ const first=$('#evaluation-history-rows .evaluation-history-title-button');
+ if(first){
+  event.preventDefault();
+  first.focus({preventScroll:true});
+  first.scrollIntoView({block:'nearest',behavior:'instant'});
+ }
+});
 document.addEventListener('change',event=>{if(event.target.id==='evaluation-history-period')changeEvaluationHistory('period',event.target.value);if(event.target.id==='evaluation-history-verdict')changeEvaluationHistory('verdict',event.target.value);});
 document.addEventListener('click',event=>{const button=event.target.closest('[data-evaluation-history]');if(button)changeEvaluationHistory(button.dataset.evaluationHistory);});
 document.addEventListener('click',event=>{

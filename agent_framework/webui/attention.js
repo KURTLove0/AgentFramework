@@ -249,9 +249,12 @@ function workbenchBoard(){
  const inbox=h.tab==='inbox',active=state.runPage?.filtered_total??state.runs.length;
  const tab=(key,title,size,selected)=>`<button id="workbench-${key}" type="button" role="tab" data-board-tab="${key}" aria-controls="workbench-${key}-panel" aria-selected="${selected}" tabindex="${selected?0:-1}">${title}<span>${size??'—'}</span></button>`;
  return `<div class="workbench-board">
-  <div class="workbench-tabs" role="tablist" aria-label="工作台列表">
+  <div class="workbench-list-head">
+   <div class="workbench-tabs" role="tablist" aria-label="工作台列表">
    ${tab('inbox','待办事项',count,inbox)}
    ${tab('recent','最近运行',active,!inbox)}
+   </div>
+   <div class="workbench-utilities" role="group" aria-label="消息与提醒" data-action-group>${workbenchTools()}</div>
   </div>
   ${h.error&&!inbox?'<p class="workbench-read-error" role="status">待办读取失败，可在「待办事项」中重试。</p>':''}
   <div role="tabpanel" id="workbench-inbox-panel" aria-labelledby="workbench-inbox" ${inbox?'':'hidden'}>${inbox?attentionPanel():''}</div>

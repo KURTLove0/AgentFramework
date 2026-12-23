@@ -88,7 +88,7 @@ function evaluationAlertInbox(){
  const list=evaluationAlertInboxState(),data=list.dataCursor===list.cursor?list.data:null,counts=list.data?.counts;captureEvaluationAlertDetails(list);
  const feedback=evaluationAlertOperationNotices();
  const filters=[['open','未确认'],['acknowledged','已确认'],['all','全部']];
- const controls=filters.map(([value,name])=>'<button id="evaluation-alert-filter-'+value+'" type="button" class="button '+(list.status===value?'primary':'secondary')+'" aria-pressed="'+(list.status===value)+'" data-alert-status="'+value+'">'+name+(counts?' · '+counts[value]:'')+'</button>').join('');
+ const controls=filters.map(([value,name])=>`<button id="evaluation-alert-filter-${value}" type="button" class="button" aria-controls="evaluation-alert-rows" aria-pressed="${list.status===value}" data-alert-status="${value}">${name} <span>${counts?counts[value]:'…'}</span></button>`).join('');
  const waiting=list.pending&&(list.interactive||!data),range=waiting?'正在读取提醒…':list.error?'本页提醒读取失败':data?'第 '+(list.stack.length+1)+' 页 · 本页 '+data.alerts.length+' 条 / 共 '+counts[list.status]+' 条':'尚未读取提醒';
  const pager='<nav id="evaluation-alert-navigation" class="evaluation-alert-pager" aria-label="提醒分页"><p role="status">'+range+'</p><div class="toolbar"><button id="evaluation-alert-first" type="button" class="text-button" data-alert-page="latest" '+(!list.cursor||waiting?'disabled':'')+'>返回最新提醒</button><button id="evaluation-alert-previous" type="button" class="button secondary" data-alert-page="previous" '+(list.stack.length&&!waiting?'':'disabled')+'>上一页</button><button id="evaluation-alert-next" type="button" class="button secondary" data-alert-page="next" '+(data?.has_more&&!waiting&&!list.error?'':'disabled')+'>下一页</button></div></nav>';
  let body;
@@ -100,9 +100,17 @@ function evaluationAlertInbox(){
  else{
   const empty=list.cursor?'当前页已没有符合条件的提醒，可返回上一页或查看最新提醒。':list.status==='open'?'当前范围没有未确认提醒。已确认记录仍可查看。':'当前范围没有符合条件的提醒。';
   body=(list.pending?'<p class="evaluation-alert-state" role="status">正在同步，以下为上次读取的提醒。</p>':'')+data.alerts.map(a=>evaluationAlertCard(a,list)).join('');
-  if(!data.alerts.length)body+='<p class="evaluation-alert-state">'+empty+'</p>';
+  if(!data.alerts.length)body+='<p class="evaluation-alert-state evaluation-alert-empty">'+icon(!list.cursor&&list.status==='open'?'check':'inbox')+'<span>'+empty+'</span></p>';
  }
- return '<section id="evaluation-alert-inbox" data-alert-context="'+esc(evaluationAlertContext(list))+'" class="panel operations-alerts" aria-labelledby="evaluation-alert-title"><div class="panel-heading"><div><h2 id="evaluation-alert-title" tabindex="-1">基础标准提醒</h2><p class="field-help">确认已阅会保留评测与执行记录，不代表问题已经解决。</p></div>'+evaluationSectionReturn()+'</div><div class="evaluation-alert-filters" role="group" aria-label="按确认状态筛选提醒">'+controls+'</div>'+feedback+pager+'<div id="evaluation-alert-rows" aria-busy="'+list.pending+'">'+body+'</div></section>';
+ return `<section id="evaluation-alert-inbox" data-alert-context="${esc(evaluationAlertContext(list))}" class="panel operations-alerts" aria-labelledby="evaluation-alert-title">
+  <div class="panel-heading">
+   <div><h2 id="evaluation-alert-title" tabindex="-1">基础标准提醒</h2><p class="field-help">确认已阅会保留评测与执行记录，不代表问题已经解决。</p></div>
+   <div class="segmented-control evaluation-alert-filters" role="group" aria-label="按确认状态筛选提醒">${controls}</div>
+   ${evaluationSectionReturn('alert')}
+  </div>
+  ${feedback}${list.stack.length||data?.has_more?pager:'<p class="sr-only" role="status">'+range+'</p>'}
+  <div id="evaluation-alert-rows" aria-busy="${waiting}">${body}</div>
+ </section>`;
 }
 function evaluationAlertOperationKey(identity,scope=evaluationAlertScope()){return JSON.stringify([scope,identity]);}
 function evaluationAlertOperation(identity){return evaluationAlertOperations.get(evaluationAlertOperationKey(identity));}

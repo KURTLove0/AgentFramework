@@ -68,18 +68,42 @@ function dailyPlanReturnFocus(run){
  state.dailyPlanReturnRoute=state.routeVersion;state.routePosition={top:back.top};
  return back.control;
 }
-function dailyGoalContent(goal,plan,key,agent='',savedName=agent){
- const original=String(goal||''),view=dailyPlanView(plan);
+function dailyGoalContent(plan,item,agent){
+ const original=String(item.task.goal||''),view=dailyPlanView(plan.id),savedName=item.agent_name;
  const term=dailyTokens(view.query).find(token=>original.toLocaleLowerCase().includes(token));
  const preview=term?commandMatch(original,term)?.html:null;
- return '<strong class="daily-goal-preview">'+(preview||esc(original))+'</strong><details class="daily-goal-detail" data-key="'+esc(dailyPlanControl(plan,'goal',key))+'" data-daily-detail="'+esc(key)+'" '+(view.expanded.has(key)?'open':'')+'><summary id="'+esc(dailyPlanControl(plan,'goal',key))+'">完整目标与智能体</summary><p class="daily-goal-copy daily-reading" id="'+esc(dailyPlanControl(plan,'reading',key))+'" tabindex="0" role="region" aria-label="完整任务目标">'+esc(original)+'</p><p class="daily-reading" id="'+esc(dailyPlanControl(plan,'agent-reading',key))+'" tabindex="0" role="region" aria-label="完整智能体名称">'+esc(agent)+'</p>'+(savedName&&savedName!==agent?'<p class="daily-reading" id="'+esc(dailyPlanControl(plan,'saved-reading',key))+'" tabindex="0" role="region" aria-label="计划记录的智能体标识">'+esc(savedName)+'</p>':'')+'</details>';
+ const repeat=item.task.weekdays?.length<7?' · '+dailyRepeatLabel(item.task.weekdays):'';
+ const mode=item.task.execution_mode==='conversation'?'按目标执行':item.task.grant?'已授予草稿创建权限':'业务写入需逐项授权';
+ const id=kind=>esc(dailyPlanControl(plan.id,kind,item.id));
+ return `<strong class="daily-goal-preview">${preview||esc(original)}</strong>
+  <div class="daily-item-meta">
+   <p class="daily-agent-preview field-help">${esc(agent)}</p>
+   <p class="field-help">固定 v${esc(item.task.agent_revision)}${repeat} · ${mode}</p>
+  </div>
+  <details class="daily-goal-detail" data-key="${id('goal')}" data-daily-detail="${esc(item.id)}" ${view.expanded.has(item.id)?'open':''}>
+   <summary id="${id('goal')}">完整目标与智能体</summary>
+   <p class="daily-goal-copy daily-reading" id="${id('reading')}" tabindex="0" role="region" aria-label="完整任务目标">${esc(original)}</p>
+   <p class="daily-reading" id="${id('agent-reading')}" tabindex="0" role="region" aria-label="完整智能体名称">${esc(agent)}</p>
+   ${savedName&&savedName!==agent?`<p class="daily-reading" id="${id('saved-reading')}" tabindex="0" role="region" aria-label="计划记录的智能体标识">${esc(savedName)}</p>`:''}
+  </details>`;
 }
 function dailyItemCard(plan,item,index,labels){
  const run=item.run_id||item.existing_run_id,agentName=dailyItemAgentName(item);
  const number=/^daily-task-(\d+)$/.exec(item.id)?.[1]||index+1;
- const repeat=item.task.weekdays?.length<7?' · '+dailyRepeatLabel(item.task.weekdays):'';
  const status=item.run_id?statusPill(plan.auto_start&&plan.dispatch?.state==='PENDING'&&(item.run_status||'CREATED')==='CREATED'?'QUEUED':item.run_status||'CREATED'):'<span class="pill '+(item.status==='BLOCKED'?'warn':'')+'">'+esc(labels[item.status]||item.status)+'</span>';
- return '<section class="operations-item daily-plan-item" data-daily-item="'+esc(item.id)+'"><header class="daily-item-heading"><p class="daily-item-number">任务 '+number+'</p>'+(item.run_id?'<span class="daily-first-status">首轮 '+status+'</span>':status)+'</header><div class="daily-item-main">'+dailyGoalContent(item.task.goal,plan.id,item.id,agentName,item.agent_name)+'<p class="daily-agent-preview field-help">'+esc(agentName)+'</p><p class="field-help">固定 v'+esc(item.task.agent_revision)+repeat+(item.task.execution_mode==='conversation'?' · 按目标执行':item.task.grant?' · 已授予草稿创建权限':' · 业务写入需逐项授权')+'</p>'+(item.reason?'<p class="operations-reason" id="'+esc(dailyPlanControl(plan.id,'reason',item.id))+'" tabindex="-1">'+(item.existing_run_id?'当时的原因 · ':'')+esc(item.reason)+'</p>':'')+'</div>'+(item.status==='BLOCKED'?dailyRepairButton(plan,item):'')+(run?'<div class="daily-item-actions"><a id="'+esc(dailyPlanControl(plan.id,'link',item.id))+'" data-daily-run="'+esc(run)+'" class="button secondary" href="#/workbench/'+encodeURIComponent(run)+'">'+(item.run_id?'查看任务':'处理原任务')+'</a></div>':'')+'</section>';
+ const repair=item.status==='BLOCKED'?dailyRepairButton(plan,item):'';
+ const link=run?`<a id="${esc(dailyPlanControl(plan.id,'link',item.id))}" data-daily-run="${esc(run)}" class="button secondary" href="#/workbench/${encodeURIComponent(run)}">${item.run_id?'查看任务':'处理原任务'}</a>`:'';
+ return `<section class="operations-item daily-plan-item" data-daily-item="${esc(item.id)}">
+  <header class="daily-item-heading">
+   <p class="daily-item-number">任务 ${number}</p>
+   ${item.run_id?'<span class="daily-first-status">首轮 '+status+'</span>':status}
+  </header>
+  <div class="daily-item-main">
+   ${dailyGoalContent(plan,item,agentName)}
+   ${item.reason?`<p class="operations-reason" id="${esc(dailyPlanControl(plan.id,'reason',item.id))}" tabindex="-1">${item.existing_run_id?'当时的原因 · ':''}${esc(item.reason)}</p>`:''}
+  </div>
+  ${repair||link?'<div class="daily-item-actions">'+repair+link+'</div>':''}
+ </section>`;
 }
 function captureDailyReading(){const selection=document.getSelection();return $$('.daily-reading,.daily-plan .operations-reason[id]').filter(e=>e.checkVisibility()).map(e=>({id:e.id,text:e.textContent,top:e.scrollTop,left:e.scrollLeft,selection:!$('dialog[open]')&&selection&&!selection.isCollapsed&&selection.anchorNode===e.firstChild&&selection.focusNode===e.firstChild?[selection.anchorOffset,selection.focusOffset]:null}));}
 function restoreDailyReading(saved){for(const item of saved||[]){const e=document.getElementById(item.id);if(!e?.checkVisibility()||e.textContent!==item.text)continue;const selection=document.getSelection();if(item.selection&&!$('dialog[open]')&&selection?.isCollapsed){const top=scrollY;selection.setBaseAndExtent(e.firstChild,item.selection[0],e.firstChild,item.selection[1]);window.scrollTo({top,behavior:'instant'});}e.scrollTop=item.top;e.scrollLeft=item.left;}}
@@ -102,7 +126,7 @@ function dailyPlanItems(plan,{counts},labels){
    <div class="daily-plan-match"><p role="status">显示 ${matches.length} / ${plan.items.length} 项</p>
     ${tokens.length&&matches.length?`<button type="button" class="text-button" id="${control('locate')}" data-daily-locate="${esc(plan.id)}" aria-haspopup="dialog">定位原文</button>`:''}${clear}
    </div>
-   <div class="daily-plan-filters" role="group" aria-label="条目状态">${filters.join('')}</div>
+   <div class="daily-plan-filters" role="group" aria-label="条目状态" data-action-group>${filters.join('')}</div>
   </div>
   <div class="operations-items">${matches.length?matches.map(({item,index})=>dailyItemCard(plan,item,index,labels)).join(''):empty}</div>`;
 }
@@ -232,7 +256,7 @@ function dailyScheduleOverview(data,historical){
 function dailyTemplateStart(){
  const available=state.agents.some(agent=>!agent.archived);
  const draft=!available&&typeof readAgentDraft==='function'&&readAgentDraft();
- if(available)return '<button type="button" class="button primary" id="daily-template-start" data-operation="schedule-start">添加任务模板</button>';
+ if(available)return '<button type="button" class="button primary" id="daily-template-start" data-operation="schedule-start">'+icon('plus')+'添加任务模板</button>';
  if(draft?.invalid||draft?.identity)return '<a class="button primary" href="#/agents">查看智能体草稿</a>';
  return `<button id="daily-create-agent" data-daily-agent type="button" class="button primary" ${draft?'data-agent-draft-resume':'data-action="new-agent"'}>${draft?'继续创建智能体':'创建执行智能体'}${icon('arrow')}</button>`;
 }
@@ -249,10 +273,16 @@ function dailyNoTemplates(plan){
 function dailyTodayEmpty(data){
  const configured=data.settings.tasks.length>0;
  const text=dailyOffDay(data)?'计划会跳过今天。你仍可手动汇总工作空间中尚未结束的任务。':configured?'核对模板后生成今日计划。生成会同时汇总工作空间中尚未结束的任务。':state.agents.some(a=>!a.archived)?'选好智能体，写下每天要完成的目标。生成计划后，可以逐项核对再派发。':'先创建一个可用的智能体。保存后将回到这里填写每日目标。';
- return `<section class="panel empty daily-empty">
-  ${icon(configured?'list':'sliders')}<h2>${dailyOffDay(data)?'今天没有安排任务':configured?'今天还没有计划':'设置第一份每日计划'}</h2><p>${text}</p>
-  ${configured?'':dailyTemplateStart()}
-  ${data.plans.length?`<a href="${dailyPlanHref(data.plans[0])}" class="text-button">查看最近计划 · ${esc(data.plans[0].day)}${icon('arrow')}</a>`:''}
+ const calendar=dailyMonthPreview(data.today);
+ return `<section class="panel daily-empty">
+  <div class="daily-empty-copy">
+   ${calendar.date}
+   <h2>${dailyOffDay(data)?'今天没有安排任务':configured?'今天还没有计划':'设置第一份每日计划'}</h2>
+   <p>${text}</p>
+   ${configured?'':dailyTemplateStart()}
+   ${data.plans.length?`<a href="${dailyPlanHref(data.plans[0])}" class="text-button">查看最近计划 · ${esc(data.plans[0].day)}${icon('arrow')}</a>`:''}
+  </div>
+  ${dailyUpcomingChart(data)||calendar.month}
  </section>`;
 }
 function dailyPage(){
@@ -391,11 +421,31 @@ document.addEventListener('click',event=>{
   target?.focus({preventScroll:true});target?.scrollIntoView({block:'nearest',behavior:'instant'});
  }
 });
-function dailyPlanProgress(plan,{counts},labels){
- const total=plan.items.length;if(!total)return '';
- const entries=[['已派发',counts.DISPATCHED,'green'],[labels.READY,counts.READY,'blue'],['受阻',counts.BLOCKED,'amber'],['复用待办',counts.SKIPPED,'neutral']];
- const summary=entries.filter(([,n])=>n).map(([label,n])=>label+' '+n+' 项').join('，');
- return `<div class="daily-plan-progress" role="img" aria-label="整份计划共 ${total} 项，${summary}" title="${summary}">${statusTrack(entries,total)}</div>`;
+function dailyPlanProgress(plan,{counts,current},labels){
+ const total=plan.items.length;
+ const upcoming=current?dailyUpcomingChart(state.dailyOperations):'';
+ if(!total)return upcoming?`<div class="daily-plan-progress">${upcoming}</div>`:'';
+ const categories=['DISPATCHED','READY','SKIPPED','BLOCKED'];
+ const entries=categories.filter(key=>counts[key]>0);
+ const gap=entries.length>1?1.1:0;
+ let offset=0;
+ const segments=entries.map(key=>{
+  const length=counts[key]/total*100;
+  const arc=`<circle data-kind="${key}" cx="56" cy="56" r="47" pathLength="100"
+   stroke-dasharray="${length-gap} 100" stroke-dashoffset="${-offset}" />`;
+  offset+=length;
+  return arc;
+ });
+ return `<div class="daily-plan-progress">
+  <div class="daily-breakdown" role="group" aria-label="整份计划的派发状态">
+   <div class="daily-status-ring">
+    <svg viewBox="0 0 112 112" aria-hidden="true">${segments.join('')}</svg>
+    <div><strong>${total}</strong>项任务</div>
+   </div>
+   <ul>${categories.map(key=>`<li data-kind="${key}"${counts[key]?'':' class="is-zero"'}>${labels[key]} <b>${counts[key]}</b></li>`).join('')}</ul>
+  </div>
+  ${upcoming}
+ </div>`;
 }
 const dailyPendingPageSize=8;
 function dailyPendingResults(plan,view){
@@ -493,15 +543,160 @@ function dailyPlanCard(plan){
  </article>`;
 }
 function evaluationScoreCard(a,threshold){
- const limit=Math.max(0,Math.min(100,Number(threshold)||0)),score=typeof a.score==='number'?a.score:null,samples=Math.max(0,Number(a.sample_count)||0),failed=Math.max(0,Number(a.failed)||0),passed=Math.max(0,samples-failed),rate=samples?Math.round(passed/samples*100):null;
- const tone=score===null?'neutral':score>=limit?'good':'warn',verdict=score===null?'等待有效样本':score>=limit?'平均分达标':'平均分待提升',width=score===null?0:Math.max(0,Math.min(100,score));
- const accessible=score===null?`暂无评分，基础阈值 ${limit} 分`:`平均分 ${score} 分，基础阈值 ${limit} 分，样本达标率 ${rate}%`;
- return `<article class="panel evaluation-score" data-score-state="${tone}"><div class="evaluation-score-heading"><h2 class="evaluation-score-name">${esc(a.name)}</h2><span class="pill ${tone==='neutral'?'':tone}">${verdict}</span></div><details class="evaluation-score-identity" data-key="evaluation-score-${esc(a.agent_id)}"><summary>完整智能体名称</summary><p class="evaluation-reading" id="evaluation-score-name-${esc(a.agent_id)}" tabindex="0" role="region" aria-label="完整智能体名称">${esc(a.name)}</p></details><p class="evaluation-number">${score===null?'—':score}<small>${score===null?'暂无评分':'/ 100'}</small></p><div class="evaluation-score-summary"><span><strong>${passed}</strong>次达标</span><span><strong>${failed}</strong>次未达标</span><span><strong>${rate===null?'—':rate+'%'}</strong>样本达标率</span></div><svg class="evaluation-score-track" viewBox="0 0 100 12" preserveAspectRatio="none" role="img" aria-label="${esc(accessible)}"><title>${esc(accessible)}</title><rect class="evaluation-score-fill ${tone}" x="0" y="0" width="${width}" height="12" rx="1"></rect><line class="evaluation-score-threshold" x1="${limit}" x2="${limit}" y1="0" y2="12" vector-effect="non-scaling-stroke" aria-hidden="true"></line></svg><div class="evaluation-score-scale"><span>0 分</span><span>基础阈值 ${limit} 分</span><span>100 分</span></div><p>${samples} 次有效执行 · ${a.excluded} 次取消 · ${a.simulated||0} 次离线不计分</p><p class="field-help">检查分按冻结规则计算；结构检查分不衡量目标达成质量，具体口径见明细。</p></article>`;
+ const limit=Math.max(0,Math.min(100,Number(threshold)||0)),score=typeof a.score==='number'?a.score:null;
+ const samples=Math.max(0,Number(a.sample_count)||0),failed=Math.max(0,Number(a.failed)||0),passed=Math.max(0,samples-failed);
+ const tone=score===null?'neutral':score>=limit?'good':'warn',verdict=score===null?'暂无评分':score>=limit?'平均分达标':'平均分待提升';
+ const nameId='evaluation-score-name-'+esc(a.agent_id);
+ const heading=`<div class="evaluation-score-heading">
+  <h2 class="evaluation-score-name">${esc(a.name)}</h2><span class="pill ${tone==='neutral'?'':tone}">${verdict}</span>
+ </div>
+ <details class="evaluation-score-identity" data-key="evaluation-score-${esc(a.agent_id)}">
+  <summary id="evaluation-score-toggle-${esc(a.agent_id)}">完整智能体名称</summary>
+  <p class="evaluation-reading" id="${nameId}" tabindex="0" role="region" aria-label="完整智能体名称">${esc(a.name)}</p>
+ </details>`;
+ const exclusions=`${a.excluded} 次取消 · ${a.simulated||0} 次离线不计分`;
+ if(score===null)return `<article class="panel evaluation-score" data-score-state="neutral">
+  <div class="evaluation-score-neutral">
+   <div>${heading}</div>
+   <div><p>${exclusions}</p>
+    <p class="field-help">本期没有可计分的执行。取消和离线演示均不计入平均分或样本达标率。</p>
+   </div>
+  </div>
+ </article>`;
+ const rate=samples?Math.round(passed/samples*100):0,width=Math.max(0,Math.min(100,score));
+ const accessible=`平均分 ${score} 分，基础阈值 ${limit} 分，样本达标率 ${rate}%`;
+ return `<article class="panel evaluation-score" data-score-state="${tone}">
+  ${heading}
+  <div class="evaluation-score-result">
+   <p class="evaluation-number">${score}<small>平均分 / 100</small></p>
+   <div class="evaluation-score-summary">
+    <span><strong>${passed}</strong>次达标</span><span><strong>${failed}</strong>次未达标</span><span><strong>${rate}%</strong>样本达标率</span>
+   </div>
+  </div>
+  <svg class="evaluation-score-track" viewBox="0 0 100 12" preserveAspectRatio="none" role="img" aria-label="${esc(accessible)}">
+   <title>${esc(accessible)}</title>
+   <rect class="evaluation-score-fill ${tone}" x="0" y="0" width="${width}" height="12" rx="1"></rect>
+   <line class="evaluation-score-threshold" x1="${limit}" x2="${limit}" y1="0" y2="12" vector-effect="non-scaling-stroke" aria-hidden="true"></line>
+  </svg>
+  <div class="evaluation-score-scale"><span>0 分</span><span>基础阈值 ${limit} 分</span><span>100 分</span></div>
+  <p>${samples} 次有效执行 · ${exclusions}</p>
+  <p class="field-help">检查分按冻结规则计算。结构检查分不衡量目标达成质量，具体口径见明细。</p>
+ </article>`;
+}
+function evaluationSectionNavigation(groups){
+ const inbox=evaluationAlertInboxState(),history=evaluationHistoryState();
+ const count=(list,format)=>list.error?'读取失败':!list.data?'正在读取…':format(list.data);
+ const metric=(n,unit)=>'<strong>'+esc(n)+'</strong> '+esc(unit);
+ const links=[
+  ['alert','inbox','基础标准提醒',count(inbox,data=>metric(data.counts[inbox.status],{open:'条未确认',acknowledged:'条已确认',all:'条提醒'}[inbox.status]))],
+  ['score','shield','评分汇总',history.error?'上次读取结果':metric(groups.reduce((sum,item)=>sum+item.sample_count,0),'次计分')],
+  ['history','list','执行评测明细',count(history,data=>metric(data.filtered_total,'条匹配'))]
+ ];
+ return `<nav id="evaluation-section-navigation" aria-label="评测页内导航" tabindex="-1" data-action-group>
+  ${links.map(([key,symbol,label,value])=>`<button type="button" id="evaluation-jump-${key}" data-evaluation-section="evaluation-${key}-title" aria-controls="evaluation-${key}-title">
+   ${icon(symbol)}<span>${label}</span><small>${value}</small>${icon('arrow')}
+  </button>`).join('')}
+ </nav>`;
+}
+function evaluationPolicyDial(threshold,average){
+ // Use an open scale so 0 and 100 remain distinct at the ends of the arc.
+ const point=(value,radius)=>{
+  const radians=(150+2.4*value)*Math.PI/180;
+  return [120+Math.cos(radians)*radius,107+Math.sin(radians)*radius].map(n=>n.toFixed(2));
+ };
+ const arc=(start,end,tone)=>end>start?`<path class="${tone}" d="M${point(start,86)} A86 86 0 ${end-start>75?1:0} 1 ${point(end,86)}"/>`:'';
+ const ticks=Array.from({length:51},(_,i)=>`<path class="dial-tick" d="M${point(i*2,98)} L${point(i*2,i%5===0?106:102)}"/>`);
+ const score=average!==null;
+ const [x,y]=point(score?average:threshold,86);
+ const caption=score?'样本均分':'基础阈值';
+ return `<figure class="evaluation-dial" aria-label="${score?'样本均分 '+average+' 分，':''}基础阈值 ${threshold} 分，满分 100 分">
+  <svg viewBox="0 0 240 166" aria-hidden="true">
+   ${ticks.join('')}
+   ${arc(0,threshold,'dial-below')}${arc(threshold,100,'dial-above')}
+   <path class="dial-threshold" d="M${point(threshold,71)} L${point(threshold,99)}"/>
+   <circle class="${score?'dial-sample':'dial-setting'}" cx="${x}" cy="${y}" r="8"/>
+  </svg>
+  <figcaption><strong>${score?average:threshold}</strong>${caption}</figcaption>
+  <span aria-hidden="true">0</span><span aria-hidden="true">100</span>
+ </figure>`;
+}
+function evaluationDistribution(groups){
+ let samples=0,failed=0,excluded=0,weighted=0;
+ for(const a of groups){
+  if(Number.isFinite(a.score)&&a.sample_count){
+   samples+=a.sample_count;
+   weighted+=a.sample_count*a.score;
+   failed+=a.failed||0;
+  }
+  excluded+=(a.simulated||0)+(a.excluded||0);
+ }
+ const total=samples+excluded;
+ const entries=[['达标',samples-failed,'met'],['未达标',failed,'missed'],['取消或离线',excluded,'unscored']];
+ const visual=total?`<div class="evaluation-outcomes">
+  ${statusTrack(entries,total)}
+  <div>${entries.map(([label,n,key])=>`<span class="${key}">${label} <strong>${n}</strong></span>`).join('')}</div>
+ </div>`:'<p class="field-help">任务结束后，可用「评测执行历史」补评。离线演示和取消的任务不计分。</p>';
+ return {average:samples?Math.round(weighted/samples*10)/10:null,visual};
+}
+function evaluationOverview(data,groups){
+ const {average,visual}=evaluationDistribution(groups);
+ const options=new Map([
+  ...state.agents.map(a=>[a.id,a.name]),
+  ...data.agents.map(a=>[a.agent_id,a.name]),
+  ...(data.report_agents||[]).map(a=>[a.id,a.name]),
+  ...(state.evaluationAlertList?.data?.agents||[]).map(a=>[a.id,a.name])
+ ]);
+ return `<section class="panel operations-overview evaluation-overview" aria-label="评测范围与规则">
+  <div class="evaluation-insights">
+   ${evaluationPolicyDial(data.policy.threshold,average)}
+   <div class="evaluation-insight-copy">
+    <div class="evaluation-rule-heading">
+     <h2>近 ${data.policy.window_days} 天${average===null?' · 暂无计分样本':'执行分布'}</h2>
+     <details data-key="evaluation-rules"><summary id="evaluation-rules-summary">计分规则</summary>
+      <p class="field-help">样本均分按各智能体的计分次数加权。每次执行按当时冻结的岗位身份、职责权重、交付物与标准评测。岗位和空间阈值取较严格者，基础验收失败仍会提醒。取消和离线演示不计分，等待中的任务暂不评测。</p>
+     </details>
+    </div>
+    <p class="muted">${average===null?'仅统计已结束的执行':'基础阈值 '+data.policy.threshold+' 分'} · ${data.policy.automatic?'任务结束后自动评测':'自动评测已暂停'}</p>
+    ${visual}
+    ${evaluationHistoryState().error?'<p class="field-help" role="status">评测历史读取失败，评分汇总仍为上次读取结果。可在下方重试或返回最新评测。</p>':''}
+   </div>
+   <div class="evaluation-insight-control">
+    <label for="evaluation-agent-filter">评测对象<select id="evaluation-agent-filter" data-picker-search="true" data-picker-placeholder="搜索智能体名称">
+     <option value="">全部智能体</option>
+     ${[...options].map(([id,name])=>`<option value="${esc(id)}" ${state.selected===id?'selected':''}>${esc(name)}</option>`).join('')}
+    </select></label>
+    <p class="muted">${icon('inbox')}空间内 ${data.open_alert_count} 条未确认提醒</p>
+   </div>
+  </div>
+  ${evaluationSectionNavigation(groups)}
+ </section>`;
 }
 function evaluationsPage(){
  const data=state.evaluations;if(!data)return '<div class="page-head"><h1>岗位评测</h1></div>'+operationSettingsFeedback()+evaluationHistoryPanel();
- const chosen=state.selected,groups=data.agents.filter(a=>!chosen||a.agent_id===chosen);
- return `<div class="page-head"><div><p class="eyebrow">AGENT EVALUATION</p><h1>岗位评测</h1><p>依据执行时的身份、职责与标准评估历史，每项扣分都可以回到验收记录。</p></div><div class="toolbar"><button class="button secondary" data-operation="role-evaluation-edit" ${state.agents.some(a=>!a.archived)?'':'disabled'}>岗位评测契约</button><button class="button secondary" data-operation="policy-edit">空间评测设置</button>${evaluationEvaluateControl()}</div></div>${operationSettingsFeedback()}<p class="field-help evaluation-action-scope">历史补评覆盖当前空间近 ${data.policy.window_days} 天已结束的执行；评测对象和历史筛选只影响查看。</p>${evaluationHistoryFeedback()}<nav id="evaluation-section-navigation" aria-label="评测页内导航" tabindex="-1"><button type="button" class="button secondary" data-evaluation-section="evaluation-alert-title">基础标准提醒</button><button type="button" class="button secondary" data-evaluation-section="evaluation-score-title">评分汇总</button><button type="button" class="button secondary" data-evaluation-section="evaluation-history-title">执行评测明细</button></nav><section class="panel operations-overview"><div><h2>基础阈值 ${data.policy.threshold} 分</h2>${evaluationHistoryState().error?'<p class="field-help" role="status">评测历史读取失败，评分汇总仍为上次读取结果。可在下方重试或返回最新评测。</p>':''}<p class="muted">近 ${data.policy.window_days} 天 · ${data.policy.automatic?'任务结束后自动评测':'自动评测已暂停'} · ${data.open_alert_count} 条未确认提醒</p><p class="field-help">每次执行使用冻结的岗位身份、职责权重、交付物与标准。岗位和空间阈值取较严格者；基础验收失败仍会提醒。取消不计分，等待中的任务暂不评测。</p></div><label for="evaluation-agent-filter">评测对象<select id="evaluation-agent-filter"><option value="">全部 Agent</option>${[...new Map([...state.agents.map(a=>[a.id,a.name]),...data.agents.map(a=>[a.agent_id,a.name]),...(data.report_agents||[]).map(a=>[a.id,a.name]),...(state.evaluationAlertList?.data?.agents||[]).map(a=>[a.id,a.name])]).entries()].map(([id,name])=>`<option value="${esc(id)}" ${chosen===id?'selected':''}>${esc(name)}</option>`).join('')}</select></label></section>${evaluationAlertInbox()}<div class="evaluation-window-head"><h2 class="evaluation-window-heading" id="evaluation-score-title" tabindex="-1">近 ${data.policy.window_days} 天执行的评分汇总</h2>${evaluationSectionReturn()}</div><p class="field-help">统计截至 ${time(data.asof,true)}；新评测到达时，可在历史明细中查看最新评测。</p><div class="evaluation-grid">${groups.map(a=>evaluationScoreCard(a,data.policy.threshold)).join('')}</div>${evaluationHistoryPanel()}`;
+ const groups=data.agents.filter(a=>!state.selected||a.agent_id===state.selected);
+ return `<div class="page-head"><div><h1>岗位评测</h1>
+  <p class="evaluation-action-scope">补评当前空间近 ${data.policy.window_days} 天已结束的执行。筛选只影响查看。</p></div>
+  <div class="toolbar">
+   <button class="button secondary" data-operation="role-evaluation-edit" ${state.agents.some(a=>!a.archived)?'':'disabled'}>岗位评测契约</button>
+   <button class="button secondary" data-operation="policy-edit">空间评测设置</button>
+   ${evaluationEvaluateControl()}
+  </div>
+ </div>
+ ${operationSettingsFeedback()}${evaluationHistoryFeedback()}${evaluationOverview(data,groups)}${evaluationAlertInbox()}
+ <div class="evaluation-window-head"><div>
+  <h2 class="evaluation-window-heading" id="evaluation-score-title" tabindex="-1">近 ${data.policy.window_days} 天执行的评分汇总</h2>
+  <p class="field-help">统计截至 ${time(data.asof,true)}。${data.newer_count?'此后空间内新增 '+data.newer_count+' 份评测。<button type="button" class="text-button" id="evaluation-score-latest" data-evaluation-history="latest">查看最新评测</button>':''}</p>
+ </div>${evaluationSectionReturn('score')}</div>
+ ${groups.length?`<div class="evaluation-grid">${groups.map(a=>evaluationScoreCard(a,data.policy.threshold)).join('')}</div>`:
+ '<p class="evaluation-score-empty">当前统计范围内暂无评测。有计分记录后，这里会显示平均分和样本达标率。</p>'}
+ ${evaluationHistoryPanel()}`;
+}
+function evaluationRecordBar(score,max,threshold=null){
+ if(!Number.isFinite(score)||!Number.isFinite(max)||max<=0)return '';
+ const x=n=>Math.max(0,Math.min(100,100*n/max));
+ const marker=Number.isFinite(threshold)?`<line x1="${x(threshold)}" x2="${x(threshold)}" y1="0" y2="8" stroke-width="2" vector-effect="non-scaling-stroke"></line>`:'';
+ return `<svg aria-hidden="true" class="evaluation-record-bar" viewBox="0 0 100 8" preserveAspectRatio="none">
+  <rect width="${x(score)}" height="8"></rect>${marker}</svg>`;
 }
 function evaluationDetail(r){
  const structural=r.assessment?.scope==='STRUCTURAL'||Boolean(r.evaluation_contract?.execution_protocol_ref),simulated=r.verdict==='SIMULATED',excluded=r.verdict==='EXCLUDED';
@@ -511,9 +706,13 @@ function evaluationDetail(r){
  const reading=(key,label,text)=>'<p class="evaluation-reading" id="evaluation-record-'+key+'" tabindex="0" role="region" aria-label="'+esc(label)+'">'+esc(text)+'</p>';
  const reasons=r.reasons||[],duties=r.responsibilities||[],standards=r.standards||[];
  const goal='<p class="evaluation-record-goal">'+esc(r.goal)+'</p>'+section('source','完整目标与智能体','<p class="field-help">'+(r.agent_revision?'Agent v'+r.agent_revision:'内置岗位')+' · '+time(r.created_at,true)+'</p>'+reading('goal','完整任务目标',r.goal)+reading('agent','完整智能体名称',r.agent_name));
- const result='<header class="evaluation-record-result"><h3 id="evaluation-record-result" tabindex="-1">'+esc(label)+'</h3>'+(!simulated&&!excluded?'<p class="field-help">有效阈值 '+esc(r.effective_threshold||r.policy.threshold)+' 分</p>':'')+'</header>';
+ const threshold=simulated||excluded?null:r.effective_threshold??r.policy.threshold;
+ const result=`<header class="evaluation-record-result">
+  <h3 id="evaluation-record-result" tabindex="-1">${esc(label)}</h3>
+  ${threshold!==null?`<p class="field-help">有效阈值 ${esc(threshold)} 分</p>${evaluationRecordBar(r.score,100,threshold)}`:''}
+ </header>`;
  const why='<section class="evaluation-record-reasons" aria-labelledby="evaluation-record-reasons-title"><h3 id="evaluation-record-reasons-title">'+(simulated||excluded?'计分说明':reasons.length?'需复核的原因 · '+reasons.length+' 项':'检查结论')+'</h3>'+(reasons.length?'<div class="evaluation-reading" id="evaluation-record-reasons" tabindex="0" role="region" aria-label="完整评测原因"><ul>'+reasons.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></div>':'<p>'+(structural?'交付结构与引用检查通过，目标达成情况待专项验收。':'全部基础验收通过，岗位职责与标准均已达成。')+'</p>')+'</section>';
- const dimensions=simulated?'':section('dimensions','评分维度 · '+(r.dimensions||[]).length+' 项','<div class="evaluation-dimensions">'+(r.dimensions||[]).map(d=>'<span>'+esc(d.name)+'<strong>'+esc(d.score)+' / '+esc(d.maximum)+'</strong></span>').join('')+'</div>');
+ const dimensions=simulated?'':section('dimensions','评分维度 · '+(r.dimensions||[]).length+' 项','<div class="evaluation-dimensions">'+(r.dimensions||[]).map(d=>'<span>'+esc(d.name)+'<strong>'+esc(d.score)+' / '+esc(d.maximum)+'</strong>'+evaluationRecordBar(d.score,d.maximum)+'</span>').join('')+'</div>');
  const detail=simulated?'':section('duties','职责与交付物 · '+duties.length+' 项',duties.map(d=>'<article><h4>'+esc(structural?'交付格式与引用完整性':d.description)+'</h4><p class="field-help">'+esc(d.deliverable_ref)+(d.score!==undefined?' · 达成 '+d.score+' 分 / 要求 '+d.minimum_score+' 分 · 权重 '+d.weight:'')+'</p><ul>'+d.checks.map(c=>'<li>'+(c.passed?'通过':'未通过')+' · '+esc(checks[c.ref]||c.ref)+'：'+esc(typeof c.reason==='object'?JSON.stringify(c.reason):c.reason)+'</li>').join('')+'</ul></article>').join('')||'<p>历史任务没有冻结的职责映射，需人工复核。</p>')+section('standards','基础标准 · '+standards.length+' 项',standards.map(s=>'<p>'+esc(s.ref)+' · '+s.checks.filter(c=>c.passed).length+' / '+s.checks.length+' 通过'+(s.score!==undefined?' · 达成 '+s.score+' 分 / 要求 '+s.minimum_score+' 分 · 权重 '+s.weight:'')+'</p>').join(''))+section('identity','岗位身份与执行边界','<ul>'+(r.identity_checks||[]).map(c=>'<li>'+(c.passed?'通过':'未通过')+' · '+esc(c.name)+'</li>').join('')+'</ul>');
  const rules=section('rules','冻结规则与证据','<p class="field-help">'+explanation+'</p><dl class="facts">'+fact('岗位身份',r.identity?.role||'未记录')+(r.identity?.owner_team?fact('所属团队',r.identity.owner_team):'')+fact('评测规则',r.rubric)+(r.evaluation_contract?fact('契约版本',r.evaluation_contract.version)+fact('契约来源',r.contract_origin==='FROZEN'?'执行时冻结':'由历史冻结岗位派生'):'')+fact('证据引用',(r.evidence_refs||[]).length+' 条')+fact('快照',r.snapshot_hash||'未记录')+'</dl>');
  return '<article class="evaluation-record" data-verdict="'+esc(r.verdict)+'">'+result+goal+(simulated||excluded||structural?'<p class="field-help">'+explanation+'</p>':'')+why+dimensions+detail+rules+'</article>';
@@ -725,6 +924,7 @@ function focusDailyTemplate(index){
 }
 function refreshDailyTemplateNavigation(){
  const select=$('#daily-template-jump');if(!select)return;
+ syncDailyScheduleSummary();
  const tasks=state.dailyTaskDraft||[],overlaps=syncDailyOverlaps(tasks);
  const options='<option value="">查找或跳转到任务…</option><option value="settings">执行时间与启动设置</option>'+tasks.map((task,index)=>{
   const goal=$('#daily-goal-'+index)?.value??task.goal,title=goal.trim().replace(/\s+/g,' ');
@@ -755,6 +955,13 @@ function undoDailyTemplateRemoval(){
  const removed=state.dailyTaskRemoval;if(!canEditDailyTemplates()||!removed||state.dailyTaskDraft.length>=16)return;
  captureDailyTasks();const index=Math.min(removed.index,state.dailyTaskDraft.length);state.dailyTaskDraft.splice(index,0,structuredClone(removed.task));state.dailyTaskRemoval=null;
  renderDailyTaskFields();focusDailyTemplate(index);
+}
+function syncDailyScheduleSummary(){
+ const summary=$('#daily-schedule-options summary small');
+ if(!summary)return;
+ const enabled=$('#schedule-enabled').checked;
+ const time=$('#schedule-time').value||'待设置时间',zone=$('#schedule-zone').value.trim()||'待设置时区';
+ summary.textContent=(enabled?time+' · '+zone:'手动生成计划')+' · '+($('#schedule-autostart').checked?'派发后自动启动':'派发后手动启动');
 }
 function renderDailyTaskFields(){
  $('#daily-task-fields').innerHTML=state.dailyTaskDraft.map((t,index)=>{
@@ -811,6 +1018,7 @@ document.addEventListener('change',e=>{
 });
 document.addEventListener('input',event=>{
  if(event.target.matches?.('#schedule-zone,#daily-task-fields [data-task-field="goal"],#daily-task-fields [data-task-field="change_id"]')&&canEditDailyTemplates())refreshDailyTemplateNavigation();
+ else if(event.target.closest?.('#daily-schedule-options')&&canEditDailyTemplates())syncDailyScheduleSummary();
 });
 
 document.addEventListener('click',e=>{if(e.target.closest('#operations-dialog [data-close]')){e.preventDefault();e.stopImmediatePropagation();requestOperationClose();}},true);

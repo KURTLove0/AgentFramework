@@ -74,8 +74,8 @@ function progressItem(row,tokens,expanded){
     <div>${row.name?`<p>任务名称 · ${esc(row.name)}</p>`:''}
     <p class="progress-goal" tabindex="0" role="region" aria-label="原始目标">${esc(row.goal)}</p>
     ${original}
-    <p>原任务 · ${esc(run)} · 首轮${esc(labels[row.root_status])}</p>
-    ${turn>1?`<p>第 ${turn} 轮 · ${esc(row.active_run_id)}</p>`:''}</div>
+    <p>原任务 · <code>${esc(run)}</code> · 首轮${esc(labels[row.root_status])}</p>
+    ${turn>1?`<p>第 ${turn} 轮 · <code>${esc(row.active_run_id)}</code></p>`:''}</div>
    </details></li>`;
 }
 function progressNotice(message){
@@ -219,6 +219,7 @@ function openDailyProgress(button,back=null){
  progressField('date').textContent=plan.day;
  progressField('query').value=back?.query||'';
  progressField('source').value=back?.source||'all';
+ progressField('filters').setAttribute('data-action-group','');
  progressField('filters').innerHTML=Object.entries(progressGroups).map(([key,label])=>
   `<button class="daily-count" type="button" id="daily-progress-filter-${key}" data-progress-filter="${key}">${label} <span></span></button>`).join('');
  renderProgress(s);

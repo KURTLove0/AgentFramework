@@ -14,13 +14,15 @@
 #daily-progress-dialog button {min-height:44px;margin:0;font-size:var(--type-label);line-height:1.45;white-space:nowrap}
 #daily-progress-dialog :is(small,#daily-progress-date) {font-size:var(--type-help);color:var(--muted);line-height:var(--line-help);font-variant-numeric:tabular-nums}
 #daily-progress-dialog #daily-progress-refresh {margin-left:auto}
-.daily-progress-tools {padding:14px var(--progress-pad) 10px;border-bottom:1px solid var(--border)}
+.daily-progress-tools {padding:14px var(--progress-pad) 10px;background:var(--subtle);border-block:1px solid var(--border)}
 .daily-progress-search {display:flex;align-items:center;gap:12px}
 .daily-progress-search .filter-input {flex:1;min-width:0;min-height:44px}
 #daily-progress-dialog #daily-progress-query:focus-visible {outline:none}
 #daily-progress-dialog mark {background:var(--blue-soft);color:var(--blue);font-weight:600}
 #daily-progress-source {width:auto;max-width:36%;min-height:44px;font-size:var(--type-label);padding:6px 10px;border:1px solid var(--border-strong);border-radius:8px;background:var(--control-background);color:var(--ink)}
 #daily-progress-filters {margin:10px 0 0;gap:4px}
+#daily-progress-filters button[aria-pressed=true] {background:var(--surface);border-color:var(--border);color:var(--blue);font-weight:600}
+#daily-progress-filters button span {color:inherit;font-variant-numeric:tabular-nums}
 #daily-progress-notice {color:var(--amber);font-size:var(--type-label);line-height:1.45;overflow:auto;max-height:18dvh;padding:8px var(--progress-pad)}
 #daily-progress-results {flex:1;min-height:0;overscroll-behavior:contain;overflow:auto;padding:0 var(--progress-pad)}
 #daily-progress-results ul {margin:0;padding:0;list-style:none}
@@ -35,7 +37,9 @@
 #daily-progress-results a svg {width:1.25em;height:1.25em;flex:none;color:var(--accent)}
 #daily-progress-results a:is(:hover,:focus) {color:var(--accent)}
 #daily-progress-results summary {min-height:44px;align-content:center;width:fit-content;font-size:var(--type-label);color:var(--accent);cursor:pointer}
-#daily-progress-results details div {border-left:2px solid var(--border-strong);padding:2px 16px;margin-bottom:12px}
+#daily-progress-results details div {border-radius:var(--radius);background:var(--subtle);padding:10px 16px;margin-block:2px 12px}
+#daily-progress-results details code {color:var(--ink);font:400 var(--type-help)/1.6 var(--mono);user-select:all}
+#daily-progress-results .progress-info span {font-variant-numeric:tabular-nums}
 #daily-progress-results p {font-size:var(--type-label);margin:4px 0;color:var(--muted);line-height:var(--line-body)}
 #daily-progress-results p.progress-goal {font-size:var(--type-body);color:var(--ink);line-height:var(--line-reading);white-space:pre-wrap;max-height:32dvh;overflow:auto}
 #daily-progress-results .progress-empty {margin:32px 0;text-align:center}
@@ -50,4 +54,10 @@
  #daily-progress-filters {margin-top:6px;gap:2px}
  #daily-progress-filters button {padding:4px 8px}
  #daily-progress-results li {padding:8px 0 2px}
+}
+@media(max-width:700px) {
+ #daily-progress-dialog :is(.dialog-head,.dialog-foot,.daily-progress-search) {flex-wrap:wrap;gap:4px 8px}
+ #daily-progress-dialog .daily-progress-search .filter-input {flex-basis:100%}
+ #daily-progress-dialog #daily-progress-source {flex:1;max-width:none}
+ #daily-progress-dialog #daily-progress-close {margin-left:auto}
 }

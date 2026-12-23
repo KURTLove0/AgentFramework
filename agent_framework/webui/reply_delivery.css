@@ -73,6 +73,8 @@
  font:inherit;color:var(--ink);cursor:text;border:1px solid var(--border-strong);border-radius:8px;background:var(--surface);
 }
 .reading-sheet {max-width:52rem;margin:auto;border:1px solid var(--border);box-shadow:0 2px 6px rgb(0 0 0 / 6%)}
+.reading-sheet .reading-paper {font-family:var(--reading-font);font-size:var(--type-reading)}
+.reading-sheet .reading-paper code {font-family:var(--mono)}
 .reading-sheet:focus-visible {outline:2px solid var(--control-focus);outline-offset:2px}
 @media(max-height:650px) {
  #reply-excerpt-view>.dialog-head,#reply-excerpt-view>.dialog-foot {padding-block:8px}

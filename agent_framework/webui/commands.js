@@ -207,6 +207,7 @@ function commandActions(){
   {key:'task-shelf',title:'任务暂存箱',icon:'file',sub:'查看暂存的任务设置草稿，取回后继续编辑',fn:opener=>taskShelf.open(opener)},
   {key:'task-reminders',title:'跟进提醒',icon:'clock',sub:'查看到期任务、设置备注、批量改期或完成、导出日历 .ics',fn:opener=>taskReminders.open(opener)},
   ...Object.entries(pageNames).map(([view,title])=>({key:'nav:'+view,title,icon:({workbench:'grid',runs:'list',agents:'agent',workflows:'flow',skills:'puzzle',library:'book',daily:'clock',evaluations:'shield',workspaces:'workspace',registry:'box',domains:'box',runtimes:'bolt'})[view],fn:()=>navigate(view)})),
+  {key:'typography',title:'字体与阅读',icon:'sliders',sub:'调整界面、正文和代码字体，放大字号',fn:()=>$('#typography-button').click()},
   {key:'help',title:'使用指南',icon:'help',fn:opener=>openHelp(opener)}
  ].map(item=>({...item,key:'command:'+item.key,group:'命令',sub:item.sub||'导航与帮助'}));
 }

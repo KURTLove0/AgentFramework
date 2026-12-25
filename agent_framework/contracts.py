@@ -68,7 +68,7 @@ class TaskContract:
             identifier(self.source_run_id)
         for name in ("change_id", "tenant_id", "principal", "project_id", "environment"):
             identifier(getattr(self, name))
-        if not isinstance(self.workflow_inputs,(tuple,list)) or len(self.workflow_inputs)>11 or len(canonical(self.workflow_inputs).encode())>48000:
+        if not isinstance(self.workflow_inputs,(tuple,list)) or len(canonical(self.workflow_inputs).encode())>48000:
             raise ValueError('workflow inputs exceed scope/budget')
         for item in self.workflow_inputs:
             if not isinstance(item,dict) or set(item)!={'node_id','run_id','content_hash','artifact'} or not isinstance(item['artifact'],dict) or digest(item['artifact'])!=item['content_hash']:

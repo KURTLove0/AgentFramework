@@ -55,6 +55,23 @@ def episode_count(store,access,*,db=None):
                                   (access.tenant,access.project,access.environment,access.principal)).fetchone()[0]
 
 
+def recall_episodes(store, access, query):
+    """Do not reintroduce interpolated workflow data through historical goals.
+
+    The episode summary contains the expanded goal, without the input artifacts'
+    source checks. Keep it in the private audit history, outside model context.
+    Bound the lookup to the three matches that could be sent to the model.
+    """
+    with store.read_snapshot() as db:
+        history = episodes(store, access, query, limit=3, db=db)
+        if not history:return []
+        blocked = {row[0] for row in db.execute('''SELECT id FROM runs
+            WHERE tenant_id=? AND id IN (SELECT value FROM json_each(?))
+            AND json_array_length(state,'$.task.workflow_inputs')>0''',
+            (access.tenant, canonical([item['run_id'] for item in history])))}
+        return [item for item in history if item['run_id'] not in blocked]
+
+
 def episodes(store, access, query='', limit=12, *, db=None):
     if not isinstance(query,str) or len(query)>2000 or type(limit) is not int or not 1<=limit<=50:raise ValueError('invalid memory query')
     from .knowledge import tokens

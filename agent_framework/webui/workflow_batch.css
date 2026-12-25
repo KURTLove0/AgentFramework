@@ -1,0 +1,119 @@
+/* Keep the batch review separate from live editor state and its visual overlay. */
+#flow-batch-dialog {
+  width:min(1520px,calc(100vw - 48px));max-width:calc(100vw - 24px);
+  height:min(92dvh,calc(100dvh - 32px));max-height:calc(100dvh - 24px);
+  color:var(--ink);background:var(--surface);overflow:hidden;padding:0;
+  font-size:var(--type-label);line-height:var(--line-body);font-variant-numeric:tabular-nums;
+  overflow-wrap:anywhere;container-type:inline-size;
+}
+#flow-batch-dialog[data-state=setup] {width:min(44rem,calc(100vw - 40px));height:fit-content;max-height:90dvh}
+#flow-batch-dialog[open],#flow-batch-dialog section:not([hidden]),#flow-batch-main {
+  display:flex;min-height:0;flex-direction:column;
+}
+#flow-batch-dialog section {flex:1}
+#flow-batch-dialog :is(h2,h3,h4,p,label,select,pre) {margin:0}
+#flow-batch-dialog h2 {font-size:var(--type-subheading);margin-right:auto}
+#flow-batch-dialog :is(label,select,button,h3,h4) {font-size:var(--type-label);line-height:var(--line-body)}
+#flow-batch-dialog :is(.button,.text-button) {min-height:38px;white-space:normal}
+#flow-batch-dialog .icon-button {position:static;flex:none;width:40px;height:40px;display:grid;place-content:center}
+#flow-batch-dialog select {width:auto;max-width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis}
+#flow-batch-dialog :is(.dialog-head,footer,.batch-choose,.batch-options,.batch-progress,.batch-inspect-head,.batch-links,.batch-totals),#flow-batch-history:not([hidden]) {
+  display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;
+}
+#flow-batch-dialog .dialog-head,.batch-progress {
+  margin:0;padding:12px 20px;flex:none;border-bottom:1px solid var(--border)
+}
+#flow-batch-history {max-width:100%;min-width:0}
+#flow-batch-history label,.batch-options label,#flow-batch-dialog small {color:var(--muted)}
+#flow-batch-history select {flex:1}
+#flow-batch-dialog #flow-batch-error,.batch-warning {
+  margin:0;color:var(--red);background:var(--red-soft);padding:10px 16px;overflow:auto;max-height:22dvh
+}
+#flow-batch-setup {padding:18px 24px;gap:12px;overflow:auto}
+#flow-batch-help,#flow-batch-setup footer span {color:var(--muted)}
+.batch-choose {justify-content:space-between}
+#flow-batch-choices {border-block:1px solid var(--border);min-height:68px;overflow:auto;overscroll-behavior:contain}
+#flow-batch-choices p {padding:16px 0}
+#flow-batch-choices label {
+  display:flex;padding:14px 8px;align-items:center;gap:12px;cursor:pointer;border-bottom:1px solid var(--border)
+}
+#flow-batch-choices label:last-child {border:0}
+#flow-batch-choices label:hover {background:var(--subtle)}
+#flow-batch-dialog input[type=checkbox] {margin:0;flex:none}
+#flow-batch-choices label span:first-of-type,#flow-batch-setup footer span {flex:1;min-width:0}
+#flow-batch-choices small,#flow-batch-dialog [data-batch-node] small {display:block;margin-top:3px;font-size:var(--type-help)}
+#flow-batch-choices label span:last-child,#flow-batch-setup footer span {font-size:var(--type-help);color:var(--muted)}
+#flow-batch-dialog footer {padding-top:6px}
+.batch-progress {padding-block:8px;min-height:56px}
+#flow-batch-progress {margin-right:auto}
+.batch-layout {display:grid;grid-template-columns:clamp(210px,20%,300px) minmax(0,1fr) clamp(290px,32%,510px);min-height:0;flex:1}
+.batch-layout>* {min-width:0;min-height:0}
+#flow-batch-groups,#flow-batch-nodes,[data-batch-inspect] {overflow:auto;overscroll-behavior:contain;scroll-padding:8px}
+#flow-batch-groups {padding:12px;background:var(--subtle);border-right:1px solid var(--border)}
+#flow-batch-dialog #flow-batch-groups .batch-summary {color:var(--muted)}
+#flow-batch-dialog :is([data-batch-group],[data-batch-node]) {
+  display:grid;gap:6px;width:100%;height:auto;border:0;background:none;color:var(--ink);
+  text-align:left;border-radius:8px;padding:14px 12px;white-space:normal;overflow-wrap:anywhere;cursor:pointer
+}
+#flow-batch-groups [data-batch-group]+[data-batch-group] {margin-top:4px}
+#flow-batch-dialog [data-batch-group] span,#flow-batch-dialog [data-batch-group] small {color:var(--muted);font-size:var(--type-help)}
+#flow-batch-dialog [data-batch-group][data-status=SUCCEEDED] b {color:var(--accent)}
+#flow-batch-dialog [data-batch-group]:is([data-status=ERROR],[data-status=FAILED]) :is(b,small),
+#flow-batch-dialog [data-batch-node][data-failed] span:first-child small {color:var(--red)}
+#flow-batch-dialog :is([data-batch-group],[data-batch-node]):hover {background:var(--hover,var(--subtle))}
+#flow-batch-dialog :is([data-batch-group],[data-batch-node])[aria-pressed=true] {
+  background:var(--blue-soft);outline:1px solid var(--blue);outline-offset:-1px;
+}
+#flow-batch-dialog :is([data-batch-group],[data-batch-node]):focus-visible {outline:2px solid var(--blue);outline-offset:2px}
+#flow-batch-dialog[data-state=running] .batch-options {display:none}
+#flow-batch-dialog[data-state=running] [data-batch-group] {opacity:1;cursor:default}
+#flow-batch-main {padding:16px 18px;gap:14px;overflow:auto}
+.batch-options select {flex:1 1 9rem}
+.batch-options label:last-child {display:flex;align-items:center;gap:7px}
+.batch-totals {justify-content:space-between}
+.batch-totals strong {font-size:var(--type-subheading)}
+.batch-links {color:var(--muted);margin-top:6px}
+.batch-delta {font-weight:500;white-space:nowrap;color:var(--muted);font-size:var(--type-help)}
+.batch-delta::before {content:'('}
+.batch-delta::after {content:')'}
+#flow-batch-compare .batch-warning {margin-top:8px}
+#flow-batch-nodes {min-height:8rem;border-top:1px solid var(--border);padding:0 3px 4px;scroll-padding-top:64px}
+.batch-columns,#flow-batch-dialog [data-batch-node] {display:grid;grid-template-columns:1.15fr 1fr 1fr;align-items:start;gap:12px;padding:12px}
+.batch-columns {position:sticky;top:0;background:var(--surface);color:var(--muted);font-size:var(--type-help)}
+#flow-batch-dialog [data-batch-node] {border-radius:6px;border-block-start:1px solid var(--border);margin-bottom:2px}
+#flow-batch-dialog [data-batch-node]>* {min-width:0}
+#flow-batch-dialog [data-batch-node]>span:first-child small {color:var(--blue)}
+.batch-cell b {font-weight:500;display:block}
+#flow-batch-nodes>p {padding:12px;color:var(--muted)}
+#flow-batch-dialog [data-batch-inspect] {padding:16px 20px;border-left:1px solid var(--border);user-select:text}
+.batch-inspect-head {justify-content:space-between}
+#flow-batch-dialog [data-batch-inspect] p {margin-top:8px}
+#flow-batch-dialog [data-batch-inspect] h4 {margin:22px 0 8px}
+.batch-change {padding:12px 0;border-block-start:1px solid var(--border)}
+.batch-change code {color:var(--blue);font-size:var(--type-label)}
+.batch-change>div {display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:baseline;margin-top:6px}
+.batch-change span {font-size:var(--type-help);color:var(--muted)}
+#flow-batch-dialog [data-batch-inspect] pre {
+  font:var(--type-help)/1.6 ui-monospace,SFMono-Regular,monospace;padding:8px 10px;max-height:32dvh;
+  overflow:auto;border:0;border-radius:6px;color:var(--ink);background:var(--subtle);white-space:pre-wrap;overflow-wrap:anywhere;user-select:text
+}
+#flow-batch-dialog .batch-change>div:last-child pre {background:var(--blue-soft)}
+#flow-batch-dialog summary {cursor:pointer;padding:8px 0;white-space:normal}
+@container (max-width:72rem) {
+  .batch-layout {grid-template-columns:minmax(185px,26%) minmax(0,1fr);grid-template-rows:minmax(0,1.2fr) minmax(0,1fr)}
+  #flow-batch-groups {grid-row:1/3}
+  #flow-batch-dialog [data-batch-inspect] {border:0;border-top:1px solid var(--border)}
+}
+@container (max-width:45rem) {
+  #flow-batch-dialog .dialog-head,.batch-progress {padding:6px 12px;gap:4px 10px}
+  #flow-batch-history label {display:none}
+  #flow-batch-history {max-width:45%}
+  .batch-layout {display:flex;flex-direction:column;overflow:auto}
+  .batch-layout>* {flex:none}
+  #flow-batch-groups {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-height:26dvh;border:0;border-bottom:1px solid var(--border)}
+  #flow-batch-dialog #flow-batch-groups [data-batch-group] {margin:0;padding:6px 10px;gap:2px}
+  #flow-batch-groups .batch-summary {display:none}
+  #flow-batch-dialog [data-batch-node],.batch-columns {padding:10px 6px;gap:8px}
+  #flow-batch-nodes {max-height:50dvh}
+  #flow-batch-dialog [data-batch-inspect],#flow-batch-main {overflow:visible}
+}

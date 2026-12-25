@@ -19,7 +19,16 @@ function flowSaveMessage(error){return ['TypeError','SyntaxError','TimeoutError'
 function flowSaveResolved(editor){return Boolean(editor.issue?.receipt||editor.attempt?.rejected&&!editor.attempt?.uncertain);}
 function flowSaveDescription(value,label){
  if(!value)return '';
- return `<details><summary>${esc(label)} · ${esc(value.name)}${value.revision?' · '+(label==='本页修改'?'基于 ':'')+'v'+value.revision:''}</summary><p>${esc(value.description||'未填写说明')}</p><ol>${value.nodes.map(n=>`<li><strong>${esc(n.name)}</strong><p>${esc(n.goal)}</p><p>智能体：${esc((state.agents||[]).find(a=>a.id===n.agent_id)?.name||(value.agent_drafts||[]).find(a=>a.id===n.agent_id)?.name||n.agent_id)} · v${n.agent_revision}；依赖：${esc(n.depends_on.map(id=>value.nodes.find(v=>v.id===id)?.name||id).join('、')||'无')}</p><p>${esc(flowConditionText(n,value.nodes))}${n.join?'；汇合：'+esc(n.join):''}${n.retrieval?'；检索：'+esc(JSON.stringify(n.retrieval)):''}</p></li>`).join('')}</ol>${(value.agent_drafts||[]).map(a=>`<details><summary>新智能体：${esc(a.name)}</summary><p>${esc(a.description)}</p><pre>${esc(a.prompt)}</pre></details>`).join('')}</details>`;
+ const routes=flowRouteLabels(value.nodes);
+ return `<details><summary>${esc(label)} · ${esc(value.name)}${value.revision?' · '+(label==='本页修改'?'基于 ':'')+'v'+value.revision:''}</summary><p>${esc(value.description||'未填写说明')}</p><ol>${value.nodes.map(n=>{
+  const branch=n.type==='if',builtin=flowBuiltinLabel(n);
+  const binding=builtin||'智能体：'+((state.agents||[]).find(a=>a.id===n.agent_id)?.name||(value.agent_drafts||[]).find(a=>a.id===n.agent_id)?.name||n.agent_id)+' · v'+n.agent_revision;
+  return `<li><strong>${esc(n.name)}</strong>${builtin?'':`<p>${esc(n.goal)}</p>`}
+    <p>${esc(binding)} · 输入：${esc(routes.inputs(n))}</p>
+    ${n.condition?`<p>${esc(flowConditionText(n,value.nodes))}</p>`:''}
+    ${n.retrieval?`<p>知识检索 · 最多 ${esc(n.retrieval.top_k)} 条 · ${esc(n.retrieval.query)}</p>`:''}
+    ${branch?`<p>${esc(routes.outputs(n))}</p>`:''}</li>`;
+ }).join('')}</ol>${(value.agent_drafts||[]).map(a=>`<details><summary>新智能体：${esc(a.name)}</summary><p>${esc(a.description)}</p><pre>${esc(a.prompt)}</pre></details>`).join('')}</details>`;
 }
 function flowSaveChangedDrafts(editor){
  const originals=editor.attempt?.payload.agent_drafts||[];
@@ -35,26 +44,39 @@ function renderFlowSaveRecovery(){
 function flowSaveFocus(){const box=$('#flow-save-recovery');if(box&&!box.hidden){box.focus({preventScroll:true});box.scrollIntoView({block:'nearest'});}}
 async function flowSaveFinish(editor,saved){
  if(!flowSaveCurrent(editor))return;
+ // Older recovery records may predate atomic binding, or the first run
+ // may have been started after an uncertain save attempt.
+ let unlinked=false;
+ if(!editor.attempt.identity&&editor.design.hasHistory&&!editor.attempt.historyId){
+   try{await api('/api/workflow-executions/bind',{history_id:editor.design.historyId,workflow_id:saved.id});}
+   catch{unlinked=true;}
+   if(!flowSaveCurrent(editor))return;
+ }
  flowSaveLayout(saved);flowEditorMarkSaved();if(typeof completeFlowDraft==='function')completeFlowDraft(editor);flowSaveUnlock(editor);$('#flow-editor-dialog').close();
- const feedback=flowRememberMutation('workflow',saved,editor.workspace,'工作流已保存，可在目录中创建运行');
+ const feedback=flowRememberMutation('workflow',saved,editor.workspace,unlinked?'工作流已保存。草稿运行未能关联，可在工作流首页的执行历史中查看。':'工作流已保存，可在目录中创建运行');
  await flowRefreshAfterMutation(feedback);
 }
 async function saveFlowEditor(retryOriginal=false){
  const editor=flowSaveEditor;if(!editor||editor.busy||flowEditorSaving)return;
+ if(flowDebug?.pinSaving){flowDesignMessage('正在保存固定数据，完成后即可保存工作流。');return;}
  if(!flowSaveCurrent(editor)){flowInlineError('#flow-editor-error',Error('工作空间或页面已变化，请重新打开工作流编辑器。'));return;}
  if(editor.issue?.receipt||editor.issue?.latest&&flowSaveResolved(editor)||editor.attempt?.rejected){flowSaveFocus();return;}
  if(editor.attempt&&JSON.stringify(flowSavePayload(false))!==editor.attempt.snapshot&&!retryOriginal){
   editor.issue={message:'本页内容已改变。请先核对上次结果，或使用原内容重试；本页后续修改会保留。'};renderFlowSaveRecovery();flowSaveFocus();return;
  }
  if(!editor.attempt){
-  try{const payload=flowSavePayload();editor.attempt={key:'save-'+crypto.randomUUID(),identity:$('#flow-editor-form').dataset.id,payload:structuredClone(payload),snapshot:JSON.stringify(payload)};}
+  try{
+   const payload=flowSavePayload(),identity=flowForm.dataset.id;
+   const historyId=!identity&&editor.design.hasHistory?editor.design.historyId:null;
+   editor.attempt={key:'save-'+crypto.randomUUID(),identity,historyId,payload:structuredClone(payload),snapshot:JSON.stringify(payload)};
+  }
   catch(error){flowInlineError('#flow-editor-error',error);return;}
  }
  if(typeof persistFlowDraft==='function')persistFlowDraft();
  const attempt=editor.attempt,wasUncertain=attempt.uncertain,restore=flowButtonBusy($('button[type="submit"]',$('#flow-editor-form')),'正在保存…');
  editor.restore=restore;editor.busy=true;flowEditorSetSaving(true);$('#flow-editor-error').hidden=true;renderFlowSaveRecovery();
  try{
-  const body={...attempt.payload,request_id:attempt.key};
+  const body={...attempt.payload,request_id:attempt.key,...(attempt.historyId?{history_id:attempt.historyId}:{})};
   const saved=await api('/api/workflows'+(attempt.identity?'/'+encodeURIComponent(attempt.identity):''),body,15000,true,{workspace:editor.workspace,payload:JSON.stringify(body)});
   if(!flowSaveCurrent(editor))return;
   if(!saved?.id||!Number.isInteger(saved.revision)||!Array.isArray(saved.nodes))throw Error('保存回执不完整，请核对原保存结果。');
@@ -129,9 +151,12 @@ async function resolveFlowSave(action){
   flowSaveReuseDrafts(editor);
   flowDesign.undo=null;flowDesign.connecting=null;
   const form=$('#flow-editor-form');form.dataset.id=action==='copy'?'':latest.id;form.dataset.revision=action==='copy'?0:latest.revision;
-  if(action==='copy'){$('#flow-name').value=($('#flow-name').value+'（副本）').slice(0,100);$('#flow-editor-title').textContent='另存工作流';}
+  if(action==='copy'){flowDesign.historyId='canvas-'+crypto.randomUUID();flowDesign.hasHistory=false;flowDebugReset();$('#flow-name').value=($('#flow-name').value+'（副本）').slice(0,100);$('#flow-editor-title').textContent='另存工作流';}
   editor.attempt=null;editor.issue=null;$('#flow-editor-error').hidden=true;
-  flowEditorSetSaving(false);renderFlowDesign();flowDesignMessage(action==='copy'?'本页修改已准备为新流程。检查名称和智能体后，点击保存。':'本页修改已保留。保存将以核对时的版本为基础，替换该版本的流程内容；请检查后点击保存。');
+  flowEditorSetSaving(false);renderFlowDesign();
+  if(action==='keep')await flowPinsLoad(flowDebug);
+  if(!flowSaveCurrent(editor))return;
+  flowDesignMessage(action==='copy'?'本页修改已准备为新流程。检查名称和智能体后，点击保存。':'本页修改已保留。保存将以核对时的版本为基础，替换该版本的流程内容；请检查后点击保存。');
  }catch(error){if(flowSaveCurrent(editor))editor.issue.message='暂时无法读取智能体目录，本页修改未改变。'+flowSaveMessage(error);}
  finally{if(editor===flowSaveEditor&&editor.design===flowDesign){editor.busy=false;flowEditorSetSaving(false);renderFlowSaveRecovery();if(flowSaveCurrent(editor)){if(typeof persistFlowDraft==='function')persistFlowDraft();if(editor.issue)flowSaveFocus();else $('#flow-name').focus();}}}
 }

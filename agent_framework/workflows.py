@@ -1,5 +1,6 @@
 """Durable Agent DAGs; a deterministic child identity closes the submit/link crash gap."""
 from copy import deepcopy
+from graphlib import TopologicalSorter
 import json
 import logging
 import threading
@@ -11,8 +12,12 @@ from .contracts import Budget,TaskContract,canonical,digest,identifier,PolicyDen
 from .definitions import AgentCompiler,domain_for
 from .runtime import Runtime,CrashInjected
 from .runtime_config import ConfigConflict
-from .workflow_rules import validate_options,matches
+from .knowledge import Library
+from .workflow_data import merge,retrieve,retrieval_sources,verified_retrieval
+from .workflow_rules import ROUTING_VERSION,active_parents,expand_value,matches,validate_graph,validate_options
 from .workflow_agents import prepare_drafts,check_sources
+from .workflow_pins import record_agents
+from .workflow_execution_history import bind_in_transaction
 from .workspaces import assert_workspace_active
 
 FLOW_TERMINAL={'SUCCEEDED','FAILED','NEEDS_REVIEW','CANCELLED','EXPIRED'}
@@ -47,42 +52,94 @@ def event(db,tenant,run,kind,data):
     db.execute('INSERT INTO workflow_events VALUES(?,?,?,?)',(tenant,run,seq,canonical({'seq':seq,'time':time.time(),'kind':kind,'data':data})))
 
 
+def routing_decision(condition,output,*,routing_version=ROUTING_VERSION):
+    return {'condition':condition,'source_hash':output['content_hash'] if output else digest({}),
+            'matched':output is not None and matches(condition,output['artifact'],routing_version=routing_version)}
+
+
+def resolved_condition(node,graph,states,outputs):
+    condition=node['condition']
+    value=expand_value(condition['value'],node,graph,states,outputs,comparison=True)
+    if value==condition['value']:return condition
+    resolved={**condition,'value':value}
+    # A search with no hits can expand to an empty string. In particular,
+    # never let an empty contains-keyword silently turn into a match.
+    validate_options({'depends_on':node['depends_on'],'condition':resolved})
+    return resolved
+
+
+def resolved_retrieval(node,graph,states,outputs):
+    config=node.get('retrieval')
+    if not config:return None
+    query=expand_value(config['query'],node,graph,states,outputs)
+    return {**config,'query':query}
+
+
+def route_node(node,incoming,graph,states,outputs,*,routing_version=ROUTING_VERSION):
+    """Resolve a ready node's join rule and condition for runs and editor previews."""
+    parents=node['depends_on']
+    active=not parents or (bool(incoming) if node.get('join')=='any' else len(incoming)==len(parents))
+    condition=node.get('condition');decision=None
+    if active and condition:
+        source=condition['source']
+        output=outputs[source] if source in incoming else None
+        if output:condition=resolved_condition(node,graph,states,outputs)
+        decision=routing_decision(condition,output,routing_version=routing_version)
+        # A false IF decision succeeds on the false port. Legacy conditions gate the Agent itself.
+        if node.get('type')!='if':active=decision['matched']
+    return active,decision
+
+
+def require_workflow_consent(profiles,data):
+    if any(p['runtime']!='mock' for p in profiles.values()) and not data.get('consent'):raise PolicyDenied('真实智能体节点需要允许模型处理本流程上下文')
+    if any(((p.get('definition') or {}).get('native_read_refs') or any(m['enabled'] for m in p['mcp_servers'])) for p in profiles.values()) and not data.get('mcp_consent'):raise PolicyDenied('工作流需要受控 MCP 读取许可')
+
+
 class Workflows:
     def __init__(self,app):
         self.app=app;self.store=app.runtime().store;schema(self.store)
         self.scope=(app.tenant,app.workspace['id'])
 
-    def validate(self,data,draft_profiles=None):
+    @staticmethod
+    def validate_structure(data):
         if not isinstance(data,dict) or not {'name','description','nodes'}<=set(data) or set(data)-{'name','description','nodes','agent_drafts'}:raise ValueError('工作流需要名称、说明和节点')
-        drafts=data.get('agent_drafts',[])
-        if draft_profiles is None:drafts,draft_profiles,_,_=prepare_drafts(self.app,drafts)
         result={'name':text(data['name'],'工作流名称',100),'description':text(data['description'],'工作流说明',1000,empty=True),'nodes':deepcopy(data['nodes'])}
+        validate_graph(result['nodes'])
+        return result
+
+    def validate_bindings(self,result,drafts,draft_profiles,*,active_nodes=None):
+        """All bindings stay scoped. Only a partial canvas preview may skip compilation."""
         nodes=result['nodes']
-        if not isinstance(nodes,list) or not 1<=len(nodes)<=12:raise ValueError('工作流需要 1–12 个 Agent 节点')
-        ids=set()
+        draft_ids={d['id'] for d in drafts}
+        if draft_ids-{n.get('agent_id') for n in nodes}:raise ValueError('新智能体必须绑定至少一个流程节点')
+        profiles={};checked=set()
         for n in nodes:
-            required={'id','name','agent_id','agent_revision','goal','depends_on'}
-            if not isinstance(n,dict) or not required<=set(n) or set(n)-required-{'condition','join','retrieval'}:raise ValueError('节点必须指定 Agent 版本、目标及依赖')
-            identifier(n['id']);identifier(n['agent_id']);n['name']=text(n['name'],'节点名称',100);n['goal']=text(n['goal'],'节点目标',2000)
-            if n['id'] in ids:raise ValueError('节点 ID 不能重复')
-            ids.add(n['id'])
-            p=draft_profiles.get(n['agent_id']) or self.app.agents.get(n['agent_id'])
+            if 'agent_id' not in n:continue
+            key=n['agent_id']
+            if active_nodes is not None and n['id'] not in active_nodes:
+                if type(n['agent_revision']) is not int or n['agent_revision']<1:raise ValueError('节点 Agent 版本无效')
+                if key not in draft_ids and key not in profiles and key not in checked:
+                    self.app.agents.get(key)
+                    checked.add(key)
+                continue
+            p=profiles.get(key) or draft_profiles.get(key) or self.app.agents.get(key)
             if type(n['agent_revision']) is not int or p['revision']!=n['agent_revision']:raise ConfigConflict('节点 Agent 已更新，请重新选择当前版本')
+            if key in profiles:continue
             if p['archived']:raise ValueError('节点 Agent 已归档')
             self.app.agents.assert_skills_available(p)
             AgentCompiler().compile(p)
-            if not isinstance(n['depends_on'],list) or len(n['depends_on'])>11 or len(n['depends_on'])!=len(set(n['depends_on'])):raise ValueError('节点依赖无效')
-            validate_options(n)
-        for n in nodes:
-            if set(n['depends_on'])-ids or n['id'] in n['depends_on']:raise ValueError('依赖须引用其他已存在的节点')
-        done=set()
-        while len(done)<len(nodes):
-            ready=[n['id'] for n in nodes if n['id'] not in done and set(n['depends_on'])<=done]
-            if not ready:raise ValueError('工作流存在循环依赖')
-            done.update(ready)
-        if set(draft_profiles)-{n['agent_id'] for n in nodes}:raise ValueError('新智能体必须绑定至少一个流程节点')
+            profiles[key]=p
+        if draft_profiles.keys()-profiles.keys():raise ValueError('新智能体必须绑定至少一个流程节点')
         if drafts:result['agent_drafts']=deepcopy(drafts)
         if len(canonical(result).encode())>48000:raise ValueError('工作流过大')
+        return profiles
+
+    def validate(self,data,draft_profiles=None,*,with_profiles=False):
+        result=self.validate_structure(data)
+        drafts=data.get('agent_drafts',[])
+        if draft_profiles is None:drafts,draft_profiles,_,_=prepare_drafts(self.app,drafts)
+        profiles=self.validate_bindings(result,drafts,draft_profiles)
+        if with_profiles:return result,profiles
         return result
 
     def list(self):
@@ -106,7 +163,10 @@ class Workflows:
         return self._row(row)
 
     def save(self,data,identity=None):
-        if not isinstance(data,dict) or not {'name','description','nodes','revision'}<=set(data) or set(data)-{'name','description','nodes','revision','agent_drafts','request_id'}:raise ValueError('工作流字段无效')
+        if not isinstance(data,dict) or not {'name','description','nodes','revision'}<=set(data) or set(data)-{'name','description','nodes','revision','agent_drafts','request_id','history_id'}:raise ValueError('工作流字段无效')
+        history_id=identifier(data['history_id']) if 'history_id' in data else None
+        if history_id and (identity or 'request_id' not in data):
+            raise ValueError('仅新建工作流时可凭保存请求标识关联画布草稿')
         revision=data['revision'];key=data.get('request_id');request_hash=digest({'identity':identity,'data':{k:v for k,v in data.items() if k!='request_id'}})
         def receipt(db):
             if key is None:return None
@@ -116,7 +176,7 @@ class Workflows:
         with self.store.connect() as db:prior=receipt(db)
         if prior:return prior
         drafts,profiles,sources,config_revision=prepare_drafts(self.app,data.get('agent_drafts',[]))
-        definition={k:v for k,v in data.items() if k not in ('revision','request_id')}
+        definition={k:v for k,v in data.items() if k not in ('revision','request_id','history_id')}
         if drafts:definition['agent_drafts']=drafts
         body=self.validate(definition,profiles)
         if drafts and key is None:raise ValueError('创建流程智能体需要保存请求标识')
@@ -130,7 +190,7 @@ class Workflows:
             if prior:return prior
             check_sources(db,self.app,sources,config_revision)
             for node in body['nodes']:
-                if node['agent_id'] in profiles:continue
+                if 'agent_id' not in node or node['agent_id'] in profiles:continue
                 current=db.execute('SELECT revision,archived FROM agent_profiles WHERE tenant=? AND workspace_id=? AND id=?',(*self.scope,node['agent_id'])).fetchone()
                 if not current or current['archived'] or current['revision']!=node['agent_revision']:raise ConfigConflict('节点 Agent 已更新或停用，请重新选择')
             row=db.execute('SELECT * FROM workflows WHERE tenant=? AND id=?',(self.app.tenant,identity)).fetchone()
@@ -141,9 +201,12 @@ class Workflows:
                 value={k:v for k,v in profile.items() if k not in ('id','revision','archived')}
                 db.execute('INSERT INTO agent_profiles(tenant,id,revision,data,created,updated,archived,workspace_id) VALUES(?,?,?,?,?,?,?,?)',
                     (self.app.tenant,mapping[alias],1,canonical(value),now,now,0,self.app.workspace['id']))
-            for node in body['nodes']:node['agent_id']=mapping.get(node['agent_id'],node['agent_id'])
+            if mapping:record_agents(db,self.app,identity,revision+1,body['nodes'],mapping)
+            for node in body['nodes']:
+                if node.get('agent_id') in mapping:node['agent_id']=mapping[node['agent_id']]
             body.pop('agent_drafts',None)
             db.execute('INSERT OR REPLACE INTO workflows VALUES(?,?,?,?,?,?,?,?)',(*self.scope,identity,revision+1,canonical(body),row['archived'] if row else 0,row['created'] if row else now,now))
+            if history_id:bind_in_transaction(db,self.app,history_id,identity)
             response={**body,'id':identity,'revision':revision+1,'archived':bool(row['archived']) if row else False,'created_at':row['created'] if row else now,'updated_at':now}
             if key is not None:db.execute('INSERT INTO workflow_saves VALUES(?,?,?,?,?,?)',(*self.scope,self.app.principal,key,request_hash,canonical(response)))
         return response
@@ -183,23 +246,24 @@ class Workflows:
         if w['archived']:raise ValueError('工作流已归档')
         if type(data.get('revision')) is not int or w['revision']!=data['revision']:raise ConfigConflict('工作流已更新，请重新审查')
         definition=self.validate({k:w[k] for k in ('name','description','nodes')})
-        profiles={n['id']:self.app.agents.get(n['agent_id']) for n in w['nodes']}
-        if any(profiles[n['id']]['revision']!=n['agent_revision'] for n in w['nodes']):raise ConfigConflict('节点 Agent 在启动期间已更新，请重新审查')
+        agents=[n for n in w['nodes'] if 'agent_id' in n]
+        profiles={n['id']:self.app.agents.get(n['agent_id']) for n in agents}
+        if any(profiles[n['id']]['revision']!=n['agent_revision'] for n in agents):raise ConfigConflict('节点 Agent 在启动期间已更新，请重新审查')
         if data.get('execution_mode') not in (None,'direct'):raise ValueError('工作流执行方式无效')
         if not isinstance(data.get('scenarios',{}),dict):raise ValueError('故障场景必须为节点配置对象')
         direct=data.get('execution_mode')=='direct' or all((p.get('definition') or {}).get('domain_pack_ref')=='general-assistant@1.0.0' for p in profiles.values())
         if direct and (data.get('grant') or any(s!='normal' for s in data.get('scenarios',{}).values())):raise ValueError('按目标执行的工作流不接受预先写入授权或故障场景')
         modes={n:'direct' if direct or (p.get('definition') or {}).get('domain_pack_ref')=='general-assistant@1.0.0' else None for n,p in profiles.items()}
         compiled_profiles={n:AgentCompiler().compile(p,execution_mode=modes[n]) for n,p in profiles.items()}
-        if any(p['runtime']!='mock' for p in profiles.values()) and not data.get('consent'):raise PolicyDenied('真实智能体节点需要允许模型处理本流程上下文')
-        if any(((p.get('definition') or {}).get('native_read_refs') or any(m['enabled'] for m in p['mcp_servers'])) for p in profiles.values()) and not data.get('mcp_consent'):raise PolicyDenied('工作流需要受控 MCP 读取许可')
+        require_workflow_consent(profiles,data)
         max_wall=data.get('max_wall_seconds',1800);Budget(max_wall_seconds=max_wall)
         scenarios=data.get('scenarios',{})
         if not isinstance(scenarios,dict) or set(scenarios)-profiles.keys():raise ValueError('故障场景必须引用工作流节点')
         from .definitions import domain_runtime_settings
         for n,p in profiles.items():
             if scenarios.get(n,'normal') not in domain_runtime_settings(compiled_profiles[n]['domain_pack']['ref'])['scenarios']:raise ValueError('节点领域不支持此故障场景')
-        frozen={'definition':definition,'profiles':profiles,'compiled':compiled_profiles,'workflow_id':identity,'revision':w['revision']}
+        frozen={'definition':definition,'profiles':profiles,'compiled':compiled_profiles,'workflow_id':identity,
+                'revision':w['revision'],'workflow_sources_version':2,'workflow_routing_version':ROUTING_VERSION}
         if any(modes.values()):frozen['execution_modes']=modes
         state={'id':run,'workspace_id':self.scope[1],'project_id':self.app.workspace['project_id'],'principal':self.app.principal,'workflow_id':identity,'name':w['name'],
                'snapshot':frozen,'snapshot_hash':digest(frozen),'created_at':time.time(),'deadline':time.time()+max_wall,'status':'CREATED','request_hash':request_hash,
@@ -280,6 +344,67 @@ class Workflows:
         with self.store.connect() as db:ids=[r[0] for r in db.execute('SELECT id FROM workflow_runs WHERE tenant=? AND workspace=? AND principal=? ORDER BY rowid DESC LIMIT 100',(*self.scope,self.app.principal))]
         return [self.run(i) for i in ids]
 
+    def _agent_sources(self,child,library,db,*,pins=None):
+        """Check the accepted turn, even when the model did not cite its knowledge."""
+        from .reply_quote import _sources
+        self.app.assert_run_access(child)
+        if child['status']!='SUCCEEDED':raise PolicyDenied('执行结果未通过复核')
+        sources={(s['asset_ref'],s['content_hash']) for s in _sources(self.store,db,child)}
+        if pins is not None:pins.update(sources)
+        access=self.app.library_access(child['task']['project_id'])
+        # Selected preferences and private context can be withdrawn independently.
+        # They must not be presented as knowledge citations to another task.
+        for record in self.store.contexts(self.app.tenant,child['run_id'],db=db):
+            for pin in record['selected']:
+                if pin['kind'] in ('KNOWLEDGE','EPISODE'):continue
+                asset=library.get(access,pin['ref'],db=db)
+                if (asset['status']!='PUBLISHED' or asset['content_hash']!=pin['content_hash']
+                        or not asset['effective_at']<=time.time()<asset['effective_until']):
+                    raise PolicyDenied('任务资料已变化')
+                if pins is not None:pins.add((pin['ref'],pin['content_hash']))
+        return sources
+
+    def visible_run(self,state,events=(),*,source_pins=None):
+        """Redact a fresh API read, leaving the durable audit/recovery state intact."""
+        graph={n['id']:n for n in state['snapshot']['definition']['nodes']}
+        results=state['nodes']
+        searches=[n for n in graph.values() if n.get('type')=='retrieval' and results[n['id']]['status']=='SUCCEEDED']
+        agents=[n for n in graph.values() if 'agent_id' in n and results[n['id']]['status']=='SUCCEEDED']
+        if not searches and not agents:return state
+        library=Library(self.store)
+        access=self.app.library_access(state['project_id'])
+        hidden=set()
+        with self.store.read_snapshot() as db:
+            for node in agents:
+                key=node['id']
+                item=results[key]
+                try:
+                    child=self.store.load(self.app.tenant,item.get('output_run_id') or item['run_id'],db=db)
+                    pins=source_pins.setdefault(key,set()) if source_pins is not None else None
+                    self._agent_sources(child,library,db,pins=pins)
+                except (KeyError,ValueError,TypeError,PolicyDenied):
+                    hidden.add(key)
+        for node in searches:
+            item=results[node['id']]
+            output=item.get('output')
+            if (not verified_retrieval(library,access,output,node['retrieval'])
+                    or digest(output)!=item.get('output_hash')):
+                hidden.add(node['id'])
+        if not hidden:return state
+        # An excerpt may have propagated through an IF, a merge, a resolved
+        # goal, a query, or the condition recorded in a routing event.
+        for key in TopologicalSorter({k:n['depends_on'] for k,n in graph.items()}).static_order():
+            if hidden.intersection(active_parents(graph[key],results)):hidden.add(key)
+        for key in hidden:
+            item=results[key]
+            for field in ('output','output_hash','resolved_query','resolved_goal','routing'):
+                item.pop(field,None)
+            item.update(inputs=[],output_unavailable=True)
+        for record in events:
+            key=record['data'].get('node_id')
+            if key in hidden:record['data']={'node_id':key,'output_unavailable':True}
+        return state
+
     def events(self,identity):
         self.run(identity)
         with self.store.connect() as db:return [json.loads(r[0]) for r in db.execute('SELECT data FROM workflow_events WHERE tenant=? AND run_id=? ORDER BY seq',(self.app.tenant,identity))]
@@ -299,6 +424,7 @@ class Workflows:
         run_id=root['run_id']
         if (child['task'].get('source_run_id')!=run_id or (child['task'].get('conversation_context') or {}).get('task_id')!=run_id
             or digest(child['snapshot'].get('agent_profile'))!=digest(root['snapshot'].get('agent_profile'))
+            or (child['snapshot'].get('context_policy') or {}).get('workflow_sources')!=(root['snapshot'].get('context_policy') or {}).get('workflow_sources')
             or digest(child['task'].get('workflow_inputs',[]))!=digest(root['task'].get('workflow_inputs',[]))
             or child['task'].get('retrieval')!=root['task'].get('retrieval')):
             raise PolicyDenied('workflow conversation binding mismatch')
@@ -388,10 +514,60 @@ class Workflows:
         checks=domain_for(child['snapshot']).task_checks(child,self.store.evidence(child),self.store)
         return bool(checks) and all(c['passed'] for c in checks.values())
 
+    def _verified_outputs(self,state,graph,knowledge,agent_sources):
+        # Rebuild from accepted tasks on every turn, including after recovery.
+        # IF nodes have no child task; never trust a persisted branch decision
+        # or a cached input in place of the verified source artifact.
+        states=state['nodes'];outputs={}
+        for key,node in graph.items():
+            item=states[key]
+            if item['status']!='SUCCEEDED':continue
+            if 'agent_id' in node:
+                child=self.accepted_child(item)
+                if not self._verified(child):return None
+                try:
+                    with self.store.read_snapshot() as db:
+                        agent_sources[key]=self._agent_sources(child,knowledge[0],db)
+                except (KeyError,ValueError,TypeError,PolicyDenied):
+                    return None
+                outputs[key]={'run_id':child['run_id'],'content_hash':digest(child['report']),'artifact':child['report']}
+                continue
+            incoming=active_parents(node,states)
+            if node['depends_on'] and (not incoming or (node.get('join')!='any' and incoming!=node['depends_on'])):
+                return None
+            if node['type']=='if':
+                condition=resolved_condition(node,graph,states,outputs)
+                source=outputs[condition['source']]
+                version=state['snapshot'].get('workflow_routing_version',1)
+                if item.get('routing')!=routing_decision(condition,source,routing_version=version):return None
+                outputs[key]=source
+                continue
+            result=item.get('output')
+            if node['type']=='retrieval':
+                config=resolved_retrieval(node,graph,states,outputs)
+                if item.get('resolved_query',node['retrieval']['query'])!=config['query']:return None
+                if not verified_retrieval(*knowledge,result,config):return None
+            elif result!=merge(incoming,outputs):return None
+            if digest(result)!=item.get('output_hash'):return None
+            outputs[key]={'run_id':state['id'],'content_hash':item['output_hash'],'artifact':result}
+        return outputs
+
+    def _unsubmitted(self,item):
+        """An intent may be durable even though the child task was never created."""
+        if item['status']!='PENDING' or not item['run_id']:return False
+        try:self.store.load(self.app.tenant,item['run_id'])
+        except KeyError:
+            item['run_id']=None
+            return True
+        return False
+
     def _stop_children(self,state):
         review=False
         for item in state['nodes'].values():
             if item['run_id'] and item['status']!='SUCCEEDED':
+                if self._unsubmitted(item):
+                    item['status']='CANCELLED'
+                    continue
                 child=self.current_child(item['run_id']);self.app.assert_run_access(child)
                 # Stop-only recovery reconciles uncertain effects without cognition or new dispatches.
                 if child['status'] not in FLOW_TERMINAL:
@@ -402,14 +578,39 @@ class Workflows:
         return review
 
     def execute(self,identity,pause_after=None):
-        state=self.run(identity)
-        if state['status'] in FLOW_TERMINAL:return state
         owner=uuid4().hex;lease_seconds=15
         with self.store.transaction() as db:
+            # Load and claim under one lock. Another worker may have completed
+            # or paused this same run while this request waited for the writer.
+            state=self.run(identity,db=db)
+            if state['status'] in FLOW_TERMINAL:return state
             cur=db.execute('UPDATE workflow_runs SET owner=?,lease_until=? WHERE tenant=? AND id=? AND (owner IS NULL OR lease_until<=?)',(owner,time.time()+lease_seconds,self.app.tenant,identity,time.time()))
             if cur.rowcount!=1:raise LeaseBusy('工作流仍由其他执行器持有')
             request=db.execute('SELECT generation,reason,requested FROM workflow_dispatches WHERE tenant=? AND run_id=?',(self.app.tenant,identity)).fetchone()
             generation=request['generation'] if request else None
+        # Measure only active work. Nodes yield at checkpoints and may
+        # resume in a different process after authorization or a reply.
+        clock=None
+        def checkpoint(kind,details=None):
+            nonlocal clock
+            if clock is not None:
+                key,started,prior=clock
+                if kind!='node.skipped':
+                    state['nodes'][key]['duration_ms']=prior+round((time.monotonic()-started)*1000)
+                if kind in ('workflow.error','workflow.node_failed','node.interrupted'):
+                    state['failed_node_id']=key
+                    details={'node_id':key,**(details or {})}
+                    if kind=='workflow.error':
+                        item=state['nodes'][key]
+                        self._unsubmitted(item)
+                        if item['status']=='PENDING':item['status']='FAILED'
+                if kind not in ('node.intent','node.submitted'):
+                    clock=None
+            if state['status'] in FLOW_TERMINAL:
+                state['finished_at']=time.time()
+            self._save(state,owner,kind,details)
+
+        state.pop('failed_node_id',None)
         finished=False
         def finish():
             nonlocal finished
@@ -421,72 +622,101 @@ class Workflows:
                 with self.store.transaction() as db:db.execute('UPDATE workflow_runs SET lease_until=? WHERE tenant=? AND id=? AND owner=?',(time.time()+lease_seconds,self.app.tenant,identity,owner))
         thread=threading.Thread(target=heartbeat,daemon=True);thread.start();ticks=0
         try:
-            state['status']='RUNNING';state['last_error']=None;self._save(state,owner,'workflow.resumed')
+            state['status']='RUNNING';state['last_error']=None;checkpoint('workflow.resumed')
+            nodes=state['snapshot']['definition']['nodes']
+            by_id={n['id']:n for n in nodes}
+            if state['nodes'].keys()!=by_id.keys():raise PolicyDenied('workflow node state binding mismatch')
+            order=TopologicalSorter({n['id']:n['depends_on'] for n in nodes}).static_order()
+            graph={key:by_id[key] for key in order}
+            knowledge=(Library(self.store),self.app.library_access(state['project_id']))
             while True:
                 job_cancel=self.app.jobs.get(identity,{}).get('cancel')
                 cancelled=self.run(identity)['cancel_requested'] or bool(job_cancel and job_cancel.is_set());expired=time.time()>=state['deadline']
-                nodes=state['snapshot']['definition']['nodes']
-                if set(state['nodes'])!={n['id'] for n in nodes}:raise PolicyDenied('workflow node state binding mismatch')
                 for n in nodes:
                     linked=state['nodes'][n['id']]['run_id']
-                    if linked and linked!='run-'+digest([identity,n['id']])[:16]:raise PolicyDenied('workflow child identity mismatch')
+                    if linked and ('agent_id' not in n or linked!='run-'+digest([identity,n['id']])[:16]):raise PolicyDenied('workflow child identity mismatch')
                 # Current source checks apply before completed outputs can feed another Agent.
-                for n in nodes:
-                    item=state['nodes'][n['id']]
-                    if item['status']=='SUCCEEDED' and not self._verified(self.accepted_child(item)):
-                        self._stop_children(state)
-                        state['status']='NEEDS_REVIEW';state['last_error']='上游节点结果不再满足独立验收';self._save(state,owner,'workflow.source_invalidated');return finish()
+                agent_sources={}
+                outputs=self._verified_outputs(state,graph,knowledge,agent_sources)
+                if outputs is None:
+                    self._stop_children(state)
+                    state['status']='NEEDS_REVIEW';state['last_error']='上游节点结果不再满足独立验收';checkpoint('workflow.source_invalidated');return finish()
                 if cancelled or expired:
                     review=self._stop_children(state)
-                    state['status']='NEEDS_REVIEW' if review else 'CANCELLED' if cancelled else 'EXPIRED';self._save(state,owner,'workflow.stopped');return finish()
-                ready=None;skipped=False
+                    state['status']='NEEDS_REVIEW' if review else 'CANCELLED' if cancelled else 'EXPIRED';checkpoint('workflow.stopped');return finish()
+                ready=None;progressed=False
                 for n in nodes:
                     item=state['nodes'][n['id']]
                     if item['status'] in ('SUCCEEDED','SKIPPED'):continue
                     parents=[state['nodes'][d]['status'] for d in n['depends_on']]
                     if any(s not in ('SUCCEEDED','SKIPPED') for s in parents):continue
-                    active=not parents or (any(s=='SUCCEEDED' for s in parents) if n.get('join','all')=='any' else all(s=='SUCCEEDED' for s in parents))
-                    condition=n.get('condition');decision=None
-                    if active and condition:
-                        source=state['nodes'][condition['source']]
-                        report=self.accepted_child(source)['report'] if source['status']=='SUCCEEDED' else {}
-                        active=source['status']=='SUCCEEDED' and matches(condition,report)
-                        decision={'condition':condition,'source_hash':digest(report),'matched':active}
+                    clock=(n['id'],time.monotonic(),item.get('duration_ms',0))
+                    incoming=active_parents(n,state['nodes'])
+                    active,decision=route_node(n,incoming,graph,state['nodes'],outputs,
+                                               routing_version=state['snapshot'].get('workflow_routing_version',1))
+                    if active and n.get('type')=='if':
+                        source=n['condition']['source'];output=outputs[source]
+                        item.update(status='SUCCEEDED',routing=decision,inputs=[{'node_id':source,**output}])
+                        outputs[n['id']]=output
+                        progressed=True
+                        checkpoint('node.routed',{'node_id':n['id'],'routing':decision})
+                        continue
                     if not active:
                         if item['run_id']:raise PolicyDenied('previously dispatched node cannot become skipped')
                         item.update(status='SKIPPED',routing=decision or {'reason':'upstream-skipped'})
-                        skipped=True
-                        self._save(state,owner,'node.skipped',{'node_id':n['id'],'routing':item['routing']})
+                        progressed=True
+                        checkpoint('node.skipped',{'node_id':n['id'],'routing':item['routing']})
                         continue
                     item['routing']=decision or {'reason':'dependencies-satisfied'};ready=n;break
                 if not ready:
-                    if skipped:continue
+                    if progressed:continue
                     if any(i['status'] not in ('SUCCEEDED','SKIPPED') for i in state['nodes'].values()):raise PolicyDenied('workflow has unresolved dependencies')
-                    state['status']='SUCCEEDED';self._save(state,owner,'workflow.verified');return finish()
-                node=ready;item=state['nodes'][node['id']];p=state['snapshot']['profiles'][node['id']]
+                    state['status']='SUCCEEDED';checkpoint('workflow.verified');return finish()
+                node=ready;item=state['nodes'][node['id']]
+                retrieval=resolved_retrieval(node,graph,state['nodes'],outputs)
+                if retrieval and retrieval!=node['retrieval']:item['resolved_query']=retrieval['query']
+                inputs=[{'node_id':parent,**outputs[parent]} for parent in incoming]
+                if node.get('type') in ('retrieval','merge'):
+                    result=retrieve(*knowledge,retrieval) if node['type']=='retrieval' else merge(incoming,outputs)
+                    item.update(status='SUCCEEDED',inputs=inputs,output=result,output_hash=digest(result))
+                    checkpoint('node.'+node['type'],{'node_id':node['id'],'count':result['count'],'output_hash':item['output_hash']})
+                    ticks+=1
+                    if pause_after and ticks>=pause_after:
+                        state['status']='PAUSED';checkpoint('workflow.paused');return finish()
+                    continue
+                goal=expand_value(node['goal'],node,graph,state['nodes'],outputs)
+                if goal!=node['goal']:item['resolved_goal']=goal
+                sources=retrieval_sources(node,graph,state['nodes'],outputs)
+                if state['snapshot'].get('workflow_sources_version')==2 and agent_sources:
+                    # A downstream goal, tool input or follow-up can contain a
+                    # paraphrase of any active ancestor's uncited knowledge.
+                    # Keep existing runs bound to their original child snapshots.
+                    from .workflow_rules import ancestors
+                    inherited={(s['ref'],s['content_hash']) for s in sources}
+                    for parent in ancestors(node,graph,state['nodes']):
+                        inherited.update(agent_sources.get(parent,()))
+                    sources=[dict(ref=ref,content_hash=content_hash) for ref,content_hash in sorted(inherited)]
+                p=state['snapshot']['profiles'][node['id']]
                 planner=self.app.agents.planner(p);runtime=self.app.runtime(planner)
                 child_id=item['run_id'] or 'run-'+digest([identity,node['id']])[:16]
                 item['run_id']=child_id
-                inputs=[]
-                for parent in node['depends_on']:
-                    if state['nodes'][parent]['status']=='SKIPPED':continue
-                    prior=self.accepted_child(state['nodes'][parent])
-                    inputs.append({'node_id':parent,'run_id':prior['run_id'],'content_hash':digest(prior['report']),'artifact':prior['report']})
                 item['inputs']=inputs
-                self._save(state,owner,'node.intent',{'node_id':node['id'],'run_id':child_id,'input_hashes':[i['content_hash'] for i in inputs]})
+                checkpoint('node.intent',{'node_id':node['id'],'run_id':child_id,'input_hashes':[i['content_hash'] for i in inputs]})
                 try:child=self.store.load(self.app.tenant,child_id)
                 except KeyError:
-                    task=TaskContract(project_id=state['project_id'],tenant_id=self.app.tenant,principal=self.app.principal,change_id=state['change_id'],goal=node['goal'],
+                    task=TaskContract(project_id=state['project_id'],tenant_id=self.app.tenant,principal=self.app.principal,change_id=state['change_id'],goal=goal,
                                       agent_ref=agent_ref(p),domain_pack_ref=state['snapshot']['compiled'][node['id']]['domain_pack']['ref'],workflow_inputs=tuple(inputs),
                                       execution_mode=state['snapshot'].get('execution_modes',{}).get(node['id']),
-                                      retrieval=node.get('retrieval'),
+                                      retrieval=retrieval,
                                       budget=Budget(max_wall_seconds=max(1,min(600,state['deadline']-time.time()))))
-                    child=runtime.submit(task,scenario=state['scenarios'].get(node['id'],'normal'),grant=state['grant'],agent_profile=p,run_id=child_id)
-                    self._save(state,owner,'node.submitted',{'node_id':node['id'],'run_id':child_id})
+                    child=runtime.submit(task,scenario=state['scenarios'].get(node['id'],'normal'),grant=state['grant'],
+                                         agent_profile=p,run_id=child_id,workflow_sources=sources)
+                    checkpoint('node.submitted',{'node_id':node['id'],'run_id':child_id})
                 if (child['task']['principal']!=self.app.principal or child['task']['project_id']!=state['project_id']
-                        or child['task']['goal']!=node['goal'] or child['task']['change_id']!=state['change_id']
+                        or child['task']['goal']!=goal or child['task']['change_id']!=state['change_id']
                         or digest(child['task'].get('workflow_inputs',[]))!=digest(inputs)
-                        or child['task'].get('retrieval')!=node.get('retrieval')
+                        or child['task'].get('retrieval')!=retrieval
+                        or (child['snapshot'].get('context_policy') or {}).get('workflow_sources',[])!=sources
                         or child['snapshot']['compiled_agent']['hash']!=state['snapshot']['compiled'][node['id']]['hash']):
                     raise PolicyDenied('child task binding mismatch')
                 effective=self.current_child(child_id)
@@ -495,13 +725,13 @@ class Workflows:
                     item['status']='INTERRUPTED' if cancellation['error'] else 'CANCELLING'
                     state['status']='INTERRUPTED' if cancellation['error'] else 'WAITING_INPUT'
                     state['last_error']='节点停止处理受阻，请打开原任务重试停止。' if cancellation['error'] else '节点正在停止，已有结果与记录保留。'
-                    self._save(state,owner,'node.cancellation_pending',{'node_id':node['id'],'run_id':effective['run_id']});return finish()
+                    checkpoint('node.cancellation_pending',{'node_id':node['id'],'run_id':effective['run_id']});return finish()
                 interruption=effective.get('interruption')
                 if interruption and not (request and request['reason'] in {'resume','grant'} and request['requested']>=interruption['at']):
                     item['status']='INTERRUPTED';state['status']='INTERRUPTED';state['last_error']=interruption['message']
-                    self._save(state,owner,'node.interrupted',{'node_id':node['id'],'run_id':effective['run_id'],'code':interruption['code']});return finish()
+                    checkpoint('node.interrupted',{'node_id':node['id'],'run_id':effective['run_id'],'code':interruption['code']});return finish()
                 if (self.app.job(effective['run_id']) or {}).get('active') or self.app.lease(effective['run_id'])['active']:
-                    state['status']='WAITING_INPUT';state['last_error']='节点正在处理补充信息，完成后将继续工作流。';self._save(state,owner,'workflow.conversation_pending');return finish()
+                    state['status']='WAITING_INPUT';state['last_error']='节点正在处理补充信息，完成后将继续工作流。';checkpoint('workflow.conversation_pending');return finish()
                 runtime=self.app.runtime()
                 cancel_state={'at':0,'value':False}
                 def child_cancelled():
@@ -513,21 +743,21 @@ class Workflows:
                 runtime.cancel_requested=child_cancelled
                 try:child=runtime.run(effective['run_id'],self.app.tenant,pause_after=1)
                 except CrashInjected:
-                    item['status']='INTERRUPTED';state['status']='INTERRUPTED';state['last_error']='节点写入后中断；租约到期后恢复原任务核对。';self._save(state,owner,'node.interrupted');return finish()
+                    item['status']='INTERRUPTED';state['status']='INTERRUPTED';state['last_error']='节点写入后中断；租约到期后恢复原任务核对。';checkpoint('node.interrupted');return finish()
                 item['status']=child['status'];ticks+=1
                 if child['status']=='SUCCEEDED':item['output_run_id']=child['run_id']
                 if child_cancelled():
-                    review=self._stop_children(state);state['status']='NEEDS_REVIEW' if review else 'CANCELLED';self._save(state,owner,'workflow.stopped');return finish()
+                    review=self._stop_children(state);state['status']='NEEDS_REVIEW' if review else 'CANCELLED';checkpoint('workflow.stopped');return finish()
                 if child['status'] in ('WAITING_AUTH','WAITING_INPUT'):
-                    state['status']=child['status'];self._save(state,owner,'workflow.waiting',{'node_id':node['id'],'status':child['status']});return finish()
+                    state['status']=child['status'];checkpoint('workflow.waiting',{'node_id':node['id'],'status':child['status']});return finish()
                 if child['status'] in FLOW_TERMINAL and (child['status']!='SUCCEEDED' or not self._verified(child)):
-                    state['status']='WAITING_INPUT' if child['task'].get('execution_mode') in ('direct','conversation') and child['status'] in ('FAILED','EXPIRED','CANCELLED') else 'NEEDS_REVIEW' if child['status'] in ('NEEDS_REVIEW','SUCCEEDED') else child['status'];state['last_error']='节点未完成，请打开节点任务补充或重试。完成后将继续流程。' if state['status']=='WAITING_INPUT' else '节点未通过验收，依赖节点不会执行。';self._save(state,owner,'workflow.node_failed',{'node_id':node['id']});return finish()
-                self._save(state,owner,'node.checkpoint',{'node_id':node['id'],'status':child['status']})
+                    state['status']='WAITING_INPUT' if child['task'].get('execution_mode') in ('direct','conversation') and child['status'] in ('FAILED','EXPIRED','CANCELLED') else 'NEEDS_REVIEW' if child['status'] in ('NEEDS_REVIEW','SUCCEEDED') else child['status'];state['last_error']='节点未完成，请打开节点任务补充或重试。完成后将继续流程。' if state['status']=='WAITING_INPUT' else '节点未通过验收，依赖节点不会执行。';checkpoint('workflow.node_failed',{'node_id':node['id']});return finish()
+                checkpoint('node.checkpoint',{'node_id':node['id'],'status':child['status']})
                 if pause_after and ticks>=pause_after:
-                    state['status']='PAUSED';self._save(state,owner,'workflow.paused');return finish()
+                    state['status']='PAUSED';checkpoint('workflow.paused');return finish()
         except (LeaseBusy,LeaseLost):raise
         except Exception as exc:
-            state['status']='NEEDS_REVIEW';state['last_error']=str(exc)[:500];self._save(state,owner,'workflow.error');return finish()
+            state['status']='NEEDS_REVIEW';state['last_error']=str(exc)[:500];checkpoint('workflow.error');return finish()
         finally:
             stop.set();thread.join(5)
             with self.store.transaction() as db:

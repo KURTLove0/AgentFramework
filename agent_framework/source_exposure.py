@@ -14,6 +14,8 @@ def exposed_sources(store,db,tenant,project,manifests):
     for identity,records in manifests.items():
         try:
             for record in records:
+                if 'workflow_sources' in record:
+                    result[identity]['sources'].extend(compact_citations(record['workflow_sources']))
                 for selected in record.get('selected',[]):
                     if selected['kind']=='KNOWLEDGE':
                         result[identity]['sources'].extend(compact_citations([{'asset_ref':selected['ref'],'content_hash':selected['content_hash']}]))

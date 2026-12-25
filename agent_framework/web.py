@@ -105,6 +105,12 @@ class Application:
         self._closed = threading.Event()
         from .workflows import schema as workflow_schema
         workflow_schema(self.runtime().store)
+        from .workflow_debug import WorkflowDebug
+        self.workflow_debug = WorkflowDebug()
+        from .workflow_execution_history import schema as execution_history_schema
+        execution_history_schema(self.control_store)
+        from .workflow_pins import schema as workflow_pins_schema
+        workflow_pins_schema(self.control_store)
         from .workspace_scheduler import schema as scheduler_schema
         scheduler_schema(self.runtime().store)
         self.scheduler_stop = threading.Event()
@@ -216,8 +222,10 @@ class Application:
 
     def flow_detail(self,identity):
         flows=self.workflows();state=flows.run(identity);children={}
+        events=[e for e in flows.events(identity) if e['seq']<=state['revision']]
+        flows.visible_run(state,events)
         for node,item in state['nodes'].items():
-            if item['run_id']:
+            if item['run_id'] and not item.get('output_unavailable'):
                 try:
                     child=flows.accepted_child(item) if item['status']=='SUCCEEDED' else flows.current_child(item['run_id']);self.assert_run_access(child)
                     pending=next((a for a in child['actions'] if a['status']=='PREPARED' and a['tool_ref']=='report.draft.create@1.0.0'),None)
@@ -226,7 +234,7 @@ class Application:
                                     'draft_count':len(self.runtime().external.stats(self.tenant,child['run_id'])['drafts']),
                                     'pending':pending,'proposal_token':flows.grant_token(identity,node,child,pending) if pending else None}
                 except KeyError:pass
-        return {'run':state,'children':children,'events':flows.events(identity),'job':self.job(identity),'queue':self.flow_queue(state,flows)}
+        return {'run':state,'children':children,'events':events,'job':self.job(identity),'queue':self.flow_queue(state,flows)}
 
     def flow_queue(self,state,flows=None):
         if state['status'] in TERMINAL:return None
@@ -239,7 +247,7 @@ class Application:
 
     def flow_runs(self):
         flows=self.workflows()
-        return [{**state,'queue':self.flow_queue(state,flows)} for state in flows.runs()]
+        return [{**flows.visible_run(state),'queue':self.flow_queue(state,flows)} for state in flows.runs()]
 
     def schedule_flow(self,identity):
         with self.lock:
@@ -1040,7 +1048,7 @@ class Handler(BaseHTTPRequestHandler):
     @staticmethod
     def is_stop_request(path):
         parts=path.strip('/').split('/')
-        return (len(parts)==4 and parts[:2] in (['api','runs'],['api','workflow-runs']) and parts[3]=='cancel'
+        return (len(parts)==4 and parts[:2] in (['api','runs'],['api','workflow-runs'],['api','workflow-debug']) and parts[3]=='cancel'
                 or len(parts)==6 and parts[:2]==['api','tasks'] and parts[3]=='messages' and parts[5]=='cancel')
 
     @staticmethod
@@ -1053,6 +1061,17 @@ class Handler(BaseHTTPRequestHandler):
             raise APIError(400,'请求正文长度不明确，请使用单个 Content-Length')
         length=int(lengths[0]) if lengths else 0
         limit=1_500_000 if path.startswith('/api/skills') or path.startswith('/api/agents') else 500000 if path.startswith(('/api/learning-proposals','/api/ontologies','/api/ontology-validate')) else 65536
+        if path in ('/api/workflow-pins', '/api/workflow-pins/sets', '/api/workflow-pins/sets/apply'):
+            # Allow an edited JSON object or the current canvas bindings and versions.
+            limit = 200000
+        if path in ('/api/workflow-pins/sets/assertions', '/api/workflow-pins/sets/expected'):
+            # Rule documents or selected paths and the canvas bindings may
+            # have expanded JSON escapes on the wire.
+            limit = 500000
+        if path == '/api/workflow-debug':
+            # A complete canvas can include a layout coordinate for each node,
+            # in addition to the separately validated 48 KB workflow definition.
+            limit = 200000
         if path == '/api/prompt-templates':
             limit = 200000  # A 16,000-character body may use JSON surrogate pairs.
         if path == '/api/workspace-schedule':
@@ -1131,7 +1150,7 @@ class Handler(BaseHTTPRequestHandler):
                        (len(parts)==4 and parts[:2]==['api','runs'] and parts[-1] in ('citation-source','source-agent','agent-comparison')))
         reminder_read = (parts[:2]==['api','task-reminders'] or
                          (len(parts)==4 and parts[:2]==['api','tasks'] and parts[-1]=='reminder'))
-        personal_read = (parts[:2] in (['api','reply-lists'],['api','task-shelf']) or
+        personal_read = (parts[:2] in (['api','reply-lists'],['api','task-shelf'],['api','workflow-debug'],['api','workflow-executions'],['api','workflow-pins']) or
                          parts in (['api','daily-plans'],['api','daily-plan-report']) or
                          (len(parts)==3 and parts[:2]==['api','daily-plans'] and
                           'adjacent' in parse_qs(urlsplit(self.path).query,keep_blank_values=True)) or
@@ -1492,6 +1511,22 @@ class Handler(BaseHTTPRequestHandler):
                       "/workflows.js": ("workflows.js", "text/javascript; charset=utf-8"),
                       "/workflow_chat_request.js": ("workflow_chat_request.js", "text/javascript; charset=utf-8"),
                       "/workflow_designer.js": ("workflow_designer.js", "text/javascript; charset=utf-8"),
+                      "/workflow_variables.js": ("workflow_variables.js", "text/javascript; charset=utf-8"),
+                      "/workflow_debug.js": ("workflow_debug.js", "text/javascript; charset=utf-8"),
+                      "/workflow_pins.js": ("workflow_pins.js", "text/javascript; charset=utf-8"),
+                      "/workflow_pin_sets.js": ("workflow_pin_sets.js", "text/javascript; charset=utf-8"),
+                      "/workflow_comparison.js": ("workflow_comparison.js", "text/javascript; charset=utf-8"),
+                      "/workflow_batch.js": ("workflow_batch.js", "text/javascript; charset=utf-8"),
+                      "/workflow_batch.css": ("workflow_batch.css", "text/css; charset=utf-8"),
+                      "/workflow_assertions.js": ("workflow_assertions.js", "text/javascript; charset=utf-8"),
+                      "/workflow_assertions.css": ("workflow_assertions.css", "text/css; charset=utf-8"),
+                      "/workflow_expected_fields.js": ("workflow_expected_fields.js", "text/javascript; charset=utf-8"),
+                      "/workflow_expected.js": ("workflow_expected.js", "text/javascript; charset=utf-8"),
+                      "/workflow_expected.css": ("workflow_expected.css", "text/css; charset=utf-8"),
+                      "/workflow_pins.css": ("workflow_pins.css", "text/css; charset=utf-8"),
+                      "/workflow_execution.js": ("workflow_execution.js", "text/javascript; charset=utf-8"),
+                      "/workflow_replay.js": ("workflow_replay.js", "text/javascript; charset=utf-8"),
+                      "/workflow_replay.css": ("workflow_replay.css", "text/css; charset=utf-8"),
                       "/workflow_save.js": ("workflow_save.js", "text/javascript; charset=utf-8"),
                       "/workflow_draft.js": ("workflow_draft.js", "text/javascript; charset=utf-8"),
                       "/workflow_start.js": ("workflow_start.js", "text/javascript; charset=utf-8"),
@@ -1848,6 +1883,62 @@ class Handler(BaseHTTPRequestHandler):
                 if mutation and op in ('publish','withdraw','archive','restore'):
                     if set(data)!={'revision','version'}:raise ValueError('Skill 操作需要 revision 和 version')
                     return self.reply(200,registry.lifecycle(identity,data['revision'],op,data['version']))
+            if receipt_path[:2]==['api','workflow-pins']:
+                from . import workflow_pins
+                params=parse_qs(urlsplit(self.path).query,keep_blank_values=True)
+                if mutation:
+                    if params:raise ValueError('修改固定数据不接受查询参数')
+                    if len(receipt_path)==2:return self.reply(200,workflow_pins.save(app,data))
+                    action = {
+                        ('delete',): workflow_pins.delete,
+                        ('history',): workflow_pins.import_history,
+                        ('sets',): workflow_pins.save_set,
+                        ('sets','assertions'): workflow_pins.save_assertions,
+                        ('sets','expected'): workflow_pins.save_expected,
+                        ('sets','apply'): workflow_pins.apply_set,
+                        ('sets','delete'): workflow_pins.delete_set,
+                    }.get(tuple(receipt_path[2:]))
+                    if action:return self.reply(200,action(app,data))
+                elif (len(receipt_path)==2 and set(params) in ({'workflow_id'},{'history_id'})
+                      and all(len(v)==1 for v in params.values())):
+                    return self.reply(200,workflow_pins.list_pins(app,**{k:identifier(v[0]) for k,v in params.items()}))
+                raise ValueError('请指定固定数据所属的工作流或草稿')
+            if receipt_path[:2]==['api','workflow-executions']:
+                params=parse_qs(urlsplit(self.path).query,keep_blank_values=True)
+                if mutation:
+                    if params:raise ValueError('修改执行历史不接受查询参数')
+                    if receipt_path[2:]==['bind'] and set(data)=={'history_id','workflow_id'}:
+                        return self.reply(200,app.workflow_debug.bind(app,identifier(data['history_id']),identifier(data['workflow_id'])))
+                    if len(receipt_path)==4 and receipt_path[3]=='delete' and not data:
+                        return self.reply(200,app.workflow_debug.delete(app,identifier(receipt_path[2])))
+                    raise ValueError('执行历史操作无效')
+                if any(len(v)!=1 for v in params.values()):raise ValueError('执行历史查询参数重复')
+                source=params.pop('source',['canvas'])[0]
+                if source not in ('canvas','formal'):raise ValueError('执行来源无效')
+                if source=='formal':
+                    from .workflow_run_replay import list_formal, replay_formal
+                if len(receipt_path)==3 and not params:
+                    key=identifier(receipt_path[2])
+                    return self.reply(200,replay_formal(app,key) if source=='formal' else app.workflow_debug.detail(app,key))
+                if len(receipt_path)!=2 or set(params)-{'workflow_id','history_id','cursor','limit'}:
+                    raise ValueError('执行历史查询参数无效')
+                if 'history_id' in params and (source=='formal' or 'workflow_id' in params):
+                    raise ValueError('请选择一个工作流或画布草稿')
+                workflow_id=identifier(params['workflow_id'][0]) if 'workflow_id' in params else None
+                limit=params.get('limit',['30'])[0]
+                if not limit.isdecimal() or not 1<=int(limit)<=100:raise ValueError('每页可查看 1 至 100 次执行')
+                options=dict(limit=int(limit),cursor=params.get('cursor',[None])[0])
+                if source=='formal':return self.reply(200,list_formal(app,workflow_id,**options))
+                history_id=identifier(params['history_id'][0]) if 'history_id' in params else None
+                return self.reply(200,app.workflow_debug.history(app,workflow_id=workflow_id,history_id=history_id,**options))
+            if path=='/api/workflow-debug' and mutation:
+                return self.reply(202,app.workflow_debug.start(app,data))
+            if receipt_path[:2]==['api','workflow-debug']:
+                if len(receipt_path)==3 and not mutation:
+                    return self.reply(200,app.workflow_debug.get(app,receipt_path[2]))
+                if len(receipt_path)==4 and receipt_path[3]=='cancel' and mutation:
+                    if data:raise ValueError('停止调试不接受额外字段')
+                    return self.reply(200,app.workflow_debug.get(app,receipt_path[2],cancel=True))
             if path=='/api/workflows':
                 if not mutation and query.get('view')==['definitions']:return self.reply(200,{'workflows':app.workflows().list()})
                 return self.reply(201,app.workflows().save(data)) if mutation else self.reply(200,{'workflows':app.workflows().list(),'runs':app.flow_runs()})

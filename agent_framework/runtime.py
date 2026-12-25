@@ -96,7 +96,7 @@ class Runtime:
     def is_write(state, action):
         return resolve_capability(state['snapshot'], action['tool_ref'])['effect'] == 'WRITE'
 
-    def submit(self, task=None, scenario="normal", grant=True, agent_profile=None, run_id=None, *, on_created=None):
+    def submit(self, task=None, scenario="normal", grant=True, agent_profile=None, run_id=None, *, on_created=None, workflow_sources=()):
         task = task or TaskContract()
         if agent_profile:
             from .agents import agent_ref
@@ -122,6 +122,8 @@ class Runtime:
         from .knowledge import Library
         snapshot.pop('hash')
         snapshot['context_policy'] = Library(self.store).binding(task.to_dict(), snapshot['compiled_agent']['definition']['knowledge_spaces'], snapshot['compiled_agent']['definition']['standard_refs'])
+        if workflow_sources:
+            snapshot['context_policy']['workflow_sources']=list(workflow_sources)
         snapshot['hash'] = digest(snapshot)
         return self.store.create(task, snapshot, scenario, grant=grant and task.execution_mode is None and scenario != "denied", run_id=run_id,on_created=on_created)
 

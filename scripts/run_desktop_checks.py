@@ -22,7 +22,7 @@ GROUPS = {
     'agents': ('agent_directory', 'agent_layout', 'agent_editor', 'agent_detail', 'agent_instruction_history',
                'agent_instruction_faults', 'skill_directory', 'skill_editor'),
     'library': ('library_directory', 'library_inspection', 'library_editor', 'ontology_explorer', 'learning_ui'),
-    'workflows': ('workflow_directory', 'workflow_editor', 'workflow_chat', 'workflow_start', 'workflow_run'),
+    'workflows': ('workflow_directory', 'workflow_editor', 'workflow_drag', 'workflow_chat', 'workflow_start', 'workflow_run'),
     'planning': ('daily_ui', 'daily_weekdays', 'daily_overlap', 'daily_dates', 'daily_history', 'daily_archive', 'daily_archive_faults', 'daily_matches',
                  'daily_progress', 'daily_progress_faults', 'daily_report', 'daily_report_table', 'daily_report_faults',
                  'daily_preview', 'daily_preview_faults', 'daily_repair', 'daily_repair_preview',

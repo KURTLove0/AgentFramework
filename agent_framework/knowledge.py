@@ -360,13 +360,16 @@ class Library:
         if not binding:return []
         if binding.get('ref')!=CONTEXT_REF:raise KnowledgeUnavailable('unavailable frozen context policy')
         now=time.time();assets=[];access=Access.task(state['task'])
-        for requirement in binding['required_assets']:
+        # Workflow excerpts must still be readable on a retry or a follow-up.
+        # Validating them must not add their full text to model context.
+        required=binding['required_assets']
+        for index,requirement in enumerate(required+binding.get('workflow_sources',[])):
             try:asset=self.get(access,requirement['ref'])
             except KeyError:raise KnowledgeUnavailable('required knowledge is no longer accessible')
             if (asset['content_hash']!=requirement['content_hash'] or asset['status']!='PUBLISHED'
                     or not asset['effective_at']<=now<asset['effective_until']):
                 raise KnowledgeUnavailable('required knowledge withdrawn, expired or changed: '+requirement['ref'])
-            assets.append(asset)
+            if index<len(required):assets.append(asset)
         return assets
 
     def search(self, access, query='', *, spaces=(SPACE,), limit=12, for_context=False):

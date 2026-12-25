@@ -11,6 +11,7 @@ const paths = {
  monitor:'M3 4h18v13H3z M12 17v3 M8 20h8',
  chevron:'M6 9l6 6 6-6',
  pencil:'M15 5l4 4M4 20l4-1L21 6l-4-4L4 15l-1 6z',
+ pin:'m14 3 7 7-2 2-1-1-5 5v4l-9-9h4l5-5-1-1zM8 16l-5 5',
  bookmark:'M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4z',
  orbit:'M8 4H4v4 M16 4h4v4 M20 16v4h-4 M8 20H4v-4 M8 8h8v8H8z M12 4v4 M12 16v4 M4 12h4 M16 12h4',
  agent:'M9 3h6 M12 3v3 M5 8h14v12H5z M2 12h3 M19 12h3 M9 12h.01 M15 12h.01 M9 16h6',

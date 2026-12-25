@@ -173,6 +173,50 @@ function flowExecutionHelp(detail){
   if(detail.queue?.state==='QUEUED')return detail.queue.reason==='grant'?'授权已保存，正在排队继续流程，无需重复授权。':'执行请求已保存，正在排队。可离开页面，服务运行时会自动继续。';
   return flowStatusHelp[detail.run.status]||'选择节点任务查看执行详情。';
 }
+// Legacy Agent nodes can also have retrieval, condition or join settings.
+function flowBuiltinLabel(node){
+ if(node.type==='if')return '条件分支';
+ if(node.type==='retrieval')return '知识检索';
+ if(node.type==='merge')return '分支汇合';
+ return '';
+}
+// The edge belongs to the downstream node. Index it once so every read-only
+// view can name both a branch's destinations and the port feeding each input.
+function flowRouteLabels(nodes){
+ const names=new Map(nodes.map(n=>[n.id,n.name])),branches=new Map();
+ for(const node of nodes){
+  for(const [id,port] of Object.entries(node.input_ports||{})){
+   if(!branches.has(id))branches.set(id,{true:[],false:[]});
+   branches.get(id)[port].push(node.name||node.id);
+  }
+ }
+ return {
+  inputs(node){
+   if(!node.depends_on.length)return '流程输入';
+   const labels=node.depends_on.map(id=>{
+    const port=node.input_ports?.[id];
+    return (names.get(id)||id)+(port==='true'?' (True)':port==='false'?' (False)':'');
+   });
+   return labels.join('、')+(node.type==='if'?'':node.join==='any'?' · 任一上游成功后汇合':' · 全部上游成功后继续');
+  },
+  outputs(node,matched){
+   const targets=branches.get(node.id),ports=typeof matched==='boolean'?[matched]:[true,false];
+   return ports.map(port=>(port?'True':'False')+' → '+(targets?.[port].join('、')||'未连接')).join(' · ');
+  }
+ };
+}
+function flowNodeReview(node,nodes,routes,prefix){
+ const branch=node.type==='if',builtin=flowBuiltinLabel(node);
+ const summary=branch?'条件与去向':node.type==='retrieval'?'查询与输入':node.type==='merge'?'汇合方式与输入':'目标与输入';
+ return `<details><summary id="${prefix}-node-${esc(node.id)}">${summary}</summary><p>${esc(node.name)}</p>
+  ${builtin?'':`<p class="${prefix==='flow-start'?'flow-start-node-goal':'flow-proposal-goal'}">${esc(node.goal)}</p>`}
+  <p class="field-help">输入：${esc(routes.inputs(node))}</p>
+  ${node.join==='any'?'<p class="field-help">等待所有上游结束，被跳过的分支不创建任务。</p>':''}
+  ${node.condition?`<p class="field-help">${esc(flowConditionText(node,nodes))}</p>`:''}
+  ${branch?`<p class="field-help">${esc(routes.outputs(node))}</p>`:''}
+  ${node.retrieval?`<p class="field-help">知识检索 · 最多 ${node.retrieval.top_k} 条 · ${esc(node.retrieval.query)}</p>`:''}
+ </details>`;
+}
 function flowDirectoryBinding(node){
  const agent=(state.agents||[]).find(a=>a.id===node.agent_id);
  if(!agent)return `<p class="flow-node-binding is-unavailable">绑定的智能体已不可用：${esc(node.agent_id)}（v${node.agent_revision}）</p>`;
@@ -180,15 +224,27 @@ function flowDirectoryBinding(node){
  return `<p class="flow-node-binding ${agent.archived||changed?'is-unavailable':''}">智能体：${esc(agent.name)}${notice}</p>`;
 }
 function flowGraph(nodes,results={},drafts=[],directoryControl=null){
-  const names=Object.fromEntries(nodes.map(n=>[n.id,n.name]));
-  return `<ol class="flow-graph" aria-label="Agent 节点与依赖">${nodes.map((n,index)=>{
-    const result=results[n.id];
-    return `<li${directoryControl?` id="${directoryControl('step-'+index)}-detail" tabindex="-1"`:''}><div class="mini-heading"><strong>${esc(n.name)}</strong>${result?flowPill(result.status):'<span class="pill">'+(drafts.some(a=>a.id===n.agent_id)?'新智能体 · 待创建':'Agent v'+n.agent_revision)+'</span>'}</div>${directoryControl?flowDirectoryBinding(n):''}<p>${esc(n.goal)}</p><small>输入：${n.depends_on.length?n.depends_on.map(id=>esc(names[id]||id)).join('、'):'流程输入'}${n.depends_on.length?' · '+(n.join==='any'?'任一上游成功后汇合':'全部上游成功后继续'):''}</small>${n.retrieval?`<p class="flow-config-summary">知识检索 · 最多 ${n.retrieval.top_k} 条 · ${esc(n.retrieval.query)}</p>`:''}${n.condition?`<p class="flow-config-summary">${esc(flowConditionText(n,nodes))}</p>`:''}${n.join==='any'?'<p class="field-help">等待所有上游结束，被跳过的分支不创建任务。</p>':''}${result?.status==='SKIPPED'?'<p class="field-help">未满足路由条件，未创建 Agent 任务。</p>':''}${result?.checks?`<p class="flow-proof">独立验收 ${Object.values(result.checks).filter(c=>c.passed).length} / ${result.required_check_count} · 草稿 ${result.draft_count} 份</p>`:''}${result?.run_id?`<p><a href="#/workbench/${esc(result.run_id)}">查看此节点的任务与证据</a></p>`:''}<details class="flow-node-identity"><summary>节点标识</summary><small class="mono">${esc(n.id)} · ${esc(n.agent_id)}</small></details></li>`;
+  const routes=flowRouteLabels(nodes);
+  return `<ol class="flow-graph" aria-label="工作流节点与依赖">${nodes.map((n,index)=>{
+    const result=Object.hasOwn(results,n.id)?results[n.id]:null,branch=n.type==='if',builtin=flowBuiltinLabel(n);
+    const badge=builtin||(drafts.some(a=>a.id===n.agent_id)?'新智能体 · 待创建':'Agent v'+n.agent_revision);
+    return `<li${directoryControl?` id="${directoryControl('step-'+index)}-detail" tabindex="-1"`:''}>
+      <div class="mini-heading"><strong>${esc(n.name)}</strong>${result?flowPill(result.status):'<span class="pill">'+esc(badge)+'</span>'}</div>
+      ${directoryControl&&!builtin?flowDirectoryBinding(n):''}${builtin?'':`<p>${esc(n.goal)}</p>`}
+      <small>输入：${esc(routes.inputs(n))}</small>
+      ${n.retrieval?`<p class="flow-config-summary">知识检索 · 最多 ${n.retrieval.top_k} 条 · ${esc(n.retrieval.query)}</p>`:''}
+      ${n.condition?`<p class="flow-config-summary">${esc(flowConditionText(n,nodes))}</p>`:''}
+      ${branch?`<p class="flow-config-summary">${esc(routes.outputs(n,result?.routing?.matched))}</p>`:''}
+      ${n.join==='any'?'<p class="field-help">等待所有上游结束，被跳过的分支不创建任务。</p>':''}
+      ${result?.status==='SKIPPED'?'<p class="field-help">未满足路由条件，未创建 Agent 任务。</p>':''}
+      ${result?.checks?`<p class="flow-proof">独立验收 ${Object.values(result.checks).filter(c=>c.passed).length} / ${result.required_check_count} · 草稿 ${result.draft_count} 份</p>`:''}
+      ${result?.run_id?`<p><a href="#/workbench/${esc(result.run_id)}">查看此节点的任务与证据</a></p>`:''}
+      <details class="flow-node-identity"><summary>节点标识</summary><small class="mono">${esc(n.id)}${builtin?'':' · '+esc(n.agent_id)}</small></details></li>`;
   }).join('')}</ol>`;
 }
-function flowNeedsReview(workflow){return workflow.nodes.some(node=>!(state.agents||[]).some(agent=>!agent.archived&&agent.id===node.agent_id&&agent.revision===node.agent_revision));}
+function flowNeedsReview(workflow){return workflow.nodes.some(node=>!flowBuiltinLabel(node)&&!(state.agents||[]).some(agent=>!agent.archived&&agent.id===node.agent_id&&agent.revision===node.agent_revision));}
 function flowPageHeader(available){
- return `<div class="page-head"><div><p class="eyebrow">AGENT WORKFLOWS</p><h1>工作流</h1><p>将知识检索、Agent 执行与结果验收连接成可恢复的流程。</p></div><div class="toolbar">${available.length?`<button class="button secondary" id="flow-chat-new" data-flow-chat>${icon('file')}对话设计</button>`:''}<button class="button primary" data-flow-new>${icon('plus')}可视化创建</button></div></div>`;
+ return `<div class="page-head"><div><p class="eyebrow">AGENT WORKFLOWS</p><h1>工作流</h1><p>将知识检索、Agent 执行与结果验收连接成可恢复的流程。</p></div><div class="toolbar"><button class="button secondary" data-flow-history-open="all" aria-haspopup="dialog">${icon('clock')}执行历史</button>${available.length?`<button class="button secondary" id="flow-chat-new" data-flow-chat>${icon('file')}对话设计</button>`:''}<button class="button primary" data-flow-new>${icon('plus')}可视化创建</button></div></div>`;
 }
 function flowDirectoryState(){
  const scope=JSON.stringify([state.workspaceId,state.meta?.tenant,state.meta?.principal]);
@@ -213,7 +269,7 @@ function deferFlowDirectoryRender(){
 }
 function flowDirectoryItems(workflows){
  const h=flowDirectoryState(),query=h.search.trim().toLocaleLowerCase(),agents=new Map((state.agents||[]).map(agent=>[agent.id,agent.name]));
- return workflows.filter(w=>(h.status==='active'?!w.archived:h.status==='review'?!w.archived&&flowNeedsReview(w):h.status==='archived'?w.archived:true)&&(!query||[w.id,w.name,w.description,...w.nodes.flatMap(node=>[node.name,node.agent_id,agents.get(node.agent_id)||''])].join(' ').toLocaleLowerCase().includes(query))).sort((a,b)=>h.sort==='name'?a.name.localeCompare(b.name,'zh-CN',{numeric:true,sensitivity:'base'})||a.id.localeCompare(b.id):(Number(b.updated_at)||0)-(Number(a.updated_at)||0)||a.id.localeCompare(b.id));
+ return workflows.filter(w=>(h.status==='active'?!w.archived:h.status==='review'?!w.archived&&flowNeedsReview(w):h.status==='archived'?w.archived:true)&&(!query||[w.id,w.name,w.description,...w.nodes.flatMap(node=>[node.name,flowBuiltinLabel(node),node.agent_id,agents.get(node.agent_id)||''])].join(' ').toLocaleLowerCase().includes(query))).sort((a,b)=>h.sort==='name'?a.name.localeCompare(b.name,'zh-CN',{numeric:true,sensitivity:'base'})||a.id.localeCompare(b.id):(Number(b.updated_at)||0)-(Number(a.updated_at)||0)||a.id.localeCompare(b.id));
 }
 function flowDirectoryControl(id,part){return 'flow-control-'+id+'-'+part;}
 function flowDirectoryDescription(w){
@@ -240,7 +296,8 @@ function flowDependencyPreview(workflow,control){
  for(const node of nodes){
   const end=positions.get(node.id);
   for(const id of node.depends_on){
-   const start=positions.get(id),x=start.x+89,y=start.y,tx=end.x+11,ty=end.y;
+   const port=node.input_ports?.[id],offset=port==='true'?-12:port==='false'?12:0;
+   const start=positions.get(id),x=start.x+89,y=start.y+offset,tx=end.x+11,ty=end.y;
    const path=tx-x<100?`M${x} ${y} C${x+12} ${y} ${tx-12} ${ty} ${tx} ${ty}`:
     `M${x} ${y} Q${x+8} ${y} ${x+8} ${y-10} V8 H${tx-8} V${ty-10} Q${tx-8} ${ty} ${tx} ${ty}`;
    paths.push(`<path d="${path}" vector-effect="non-scaling-stroke"/>`);
@@ -248,9 +305,11 @@ function flowDependencyPreview(workflow,control){
  }
  const agents=new Map((state.agents||[]).map(agent=>[agent.id,agent]));
  const step=({node,index})=>{
-  const agent=agents.get(node.agent_id),stale=!workflow.archived&&(!agent||agent.archived||agent.revision!==node.agent_revision);
-  const symbol=stale?'alert':node.condition?'flow':node.retrieval?'book':'agent';
-  const hint=stale?'需更新配置':node.condition?'条件分支':node.retrieval?'知识检索':agent?.name||'智能体';
+  const agent=agents.get(node.agent_id),stale=!flowBuiltinLabel(node)&&!workflow.archived&&(!agent||agent.archived||agent.revision!==node.agent_revision);
+  const symbol=stale?'alert':node.condition?'flow':node.retrieval?'book':node.type==='merge'?'layers':'agent';
+  const ports=new Set(Object.values(node.input_ports||{}));
+  const route=ports.size===1?(ports.has('true')?'True · ':'False · '):'';
+  const hint=route+(stale?'需更新配置':node.condition?'条件分支':node.retrieval?'知识检索':flowBuiltinLabel(node)||agent?.name||'智能体');
   return `<button type="button" id="${control('step-'+index)}" class="flow-preview-step" data-flow-step-index="${index}" data-symbol="${symbol}" data-incoming="${node.depends_on.length>0}" title="查看节点 · ${esc(node.name)}" aria-label="查看节点 ${index+1}，${esc(node.name)}，${esc(hint)}">
    ${icon(symbol)}<span><strong>${esc(node.name)}</strong><small>${esc(hint)}</small></span>
   </button>`;
@@ -303,7 +362,7 @@ function flowDefinitionCard(w){
  const review=!w.archived&&flowNeedsReview(w),control=part=>esc(flowDirectoryControl(w.id,part)),id=esc(w.id),name=esc(w.name);
  return `<article class="panel flow-card flow-directory-card" id="flow-definition-${id}" tabindex="-1" aria-labelledby="${control('title')}">
  <div class="mini-heading"><h2 id="${control('title')}" title="${name}">${name}</h2><span class="pill ${review?'warn':''}">${w.archived?'已归档':review?'需更新配置':'可用'}</span></div>
- ${flowDirectoryDescription(w)}<div class="flow-card-summary"><span>v${w.revision}</span><span>${w.nodes.length} 个智能体节点</span>${w.nodes.some(n=>n.retrieval)?`<span>${w.nodes.filter(n=>n.retrieval).length} 个知识检索</span>`:''}${w.nodes.some(n=>n.condition)?`<span>${w.nodes.filter(n=>n.condition).length} 个条件分支</span>`:''}${w.updated_at?`<span>更新于 ${time(w.updated_at)}</span>`:''}</div>
+ ${flowDirectoryDescription(w)}<div class="flow-card-summary"><span>v${w.revision}</span><span>${w.nodes.length} 个节点</span>${w.nodes.some(n=>n.retrieval)?`<span>${w.nodes.filter(n=>n.retrieval).length} 个知识检索</span>`:''}${w.nodes.some(n=>n.condition)?`<span>${w.nodes.filter(n=>n.condition).length} 个条件分支</span>`:''}${w.nodes.some(n=>n.type==='merge')?`<span>${w.nodes.filter(n=>n.type==='merge').length} 个分支汇合</span>`:''}${w.updated_at?`<span>更新于 ${time(w.updated_at)}</span>`:''}</div>
  ${flowDependencyPreview(w,control)}
  ${review?'<p class="field-help flow-directory-review">节点绑定的智能体版本已更新或停用，展开可核对具体节点。</p>':''}
  <div class="flow-directory-footer"><details class="flow-card-details" data-key="flow-definition-${id}"><summary id="${control('nodes')}">查看说明与节点</summary>
@@ -315,7 +374,7 @@ function flowDefinitions(data,available){
  const review=data.workflows.filter(w=>!w.archived&&flowNeedsReview(w)).length;
  const filters=`<div class="flow-directory-filters" role="search" aria-label="查找工作流"><label for="flow-directory-search">搜索工作流<input id="flow-directory-search" type="search" maxlength="2000" placeholder="名称、说明、节点或智能体" value="${esc(h.search)}"></label><label for="flow-directory-status">流程状态<select id="flow-directory-status">${[['all','全部流程'],['active','未归档'],['review','需更新配置'],['archived','已归档']].map(([value,label])=>`<option value="${value}" ${h.status===value?'selected':''}>${label}</option>`).join('')}</select></label><label for="flow-directory-sort">排序<select id="flow-directory-sort">${[['updated','最近更新'],['name','名称']].map(([value,label])=>`<option value="${value}" ${h.sort===value?'selected':''}>${label}</option>`).join('')}</select></label>${filtered?'<button type="button" class="text-button" data-flow-directory-clear>清除筛选</button>':''}</div><div class="flow-directory-results"><p class="flow-directory-count" role="status">显示 ${items.length} / ${data.workflows.length} 个流程</p>
  ${review||h.status==='review'?`<button type="button" id="flow-review-filter" class="text-button" aria-pressed="${h.status==='review'}">${icon('sliders')}仅看需更新配置的流程 · ${review}</button>`:''}</div>`;
- const empty=filtered?'<section class="panel empty flow-empty-state"><h2>没有匹配的流程</h2><p>试试其他关键词，或清除使用状态筛选。</p><button type="button" class="button secondary" data-flow-directory-clear>清除筛选</button></section>':`<section class="panel empty flow-empty-state flow-first-use"><div><h2>让智能体协同完成工作</h2><p>${available.length?'在画布上连接任务，或用对话描述流程。每个节点由智能体执行，结果单独验收。':'从画布创建工作流，可直接为节点配置专用智能体，保存时一起创建。'}</p><div class="toolbar"><button class="button secondary" data-flow-new>创建第一个工作流</button>${available.length?'<button class="button secondary" id="flow-chat-empty" data-flow-chat>通过对话设计</button>':''}</div></div>${flowFirstDiagram()}</section>`;
+ const empty=filtered?'<section class="panel empty flow-empty-state"><h2>没有匹配的流程</h2><p>试试其他关键词，或清除使用状态筛选。</p><button type="button" class="button secondary" data-flow-directory-clear>清除筛选</button></section>':`<section class="panel empty flow-empty-state flow-first-use"><div><h2>从画布开始编排工作流</h2><p>知识检索、条件分支和分支汇合可以独立运行。${available.length?'还可以接入智能体，或通过对话设计流程。':'需要智能体时，可以在画布中创建。'}</p><div class="toolbar"><button class="button secondary" data-flow-new>创建第一个工作流</button>${available.length?'<button class="button secondary" id="flow-chat-empty" data-flow-chat>通过对话设计</button>':''}</div></div>${flowFirstDiagram()}</section>`;
  return `${data.workflows.length||filtered?filters:''}<section class="workflow-catalog" aria-label="工作流目录">${items.map(flowDefinitionCard).join('')||empty}</section>${state.flowChats?.length?`<details class="panel registry-skill flow-conversations" data-key="workflow-design-conversations"><summary>设计对话 <span class="pill">${(state.flowChats||[]).length}</span></summary>${(state.flowChats||[]).map(c=>`<button class="flow-run-row" id="flow-chat-link-${esc(c.id)}" data-open-flow-chat="${esc(c.id)}" aria-label="继续设计对话：${esc(c.preview)}"><span><strong>${esc(c.preview)}</strong><small>${runtimeLabel(c.runtime)} · ${time(c.updated_at)}</small></span><span>继续对话 ${icon('arrow')}</span></button>`).join('')}</details>`:''}`;
 }
 function updateFlowDirectory(field,value){
@@ -370,20 +429,44 @@ function flowRunProgress(nodes,results,detail){
  const terminal=['SUCCEEDED','FAILED','NEEDS_REVIEW','CANCELLED','EXPIRED'].includes(detail.run.status);
  return `<div class="flow-run-progress" id="flow-run-progress" tabindex="-1"><div role="status" aria-atomic="true"><strong>共 ${nodes.length} 个节点</strong><div class="flow-run-counts">${[...counts].map(([status,count])=>`<span>${status==='PENDING'&&terminal?'未执行':esc(flowLabels[status]||status)} ${count}</span>`).join('')}</div><p class="field-help">${esc(flowExecutionHelp(detail))}</p></div></div>`;
 }
+function flowRunBinding(node,result,profile,routes){
+ const builtin=flowBuiltinLabel(node);
+ if(!builtin)return (profile?.name?'智能体：'+profile.name:'智能体编号：'+node.agent_id)+' · 配置 v'+node.agent_revision+(node.depends_on.length?' · '+node.depends_on.length+' 个上游节点':' · 入口节点');
+ const matched=result.routing?.matched;
+ if(node.type==='if'&&typeof matched==='boolean')return builtin+' · '+routes.outputs(node,matched);
+ const count=result.output?.count;
+ if(!Number.isInteger(count))return builtin;
+ return builtin+' · '+(node.type==='retrieval'?'命中 '+count+' 条':'汇合 '+count+' 个结果');
+}
+// Use the values actually returned by the run, without re-evaluating templates.
+function flowRunOutput(node,result){
+ const output=result.output;
+ if(!output||typeof output.content!=='string')return '';
+ const content=output.content||(node.type==='retrieval'&&output.count===0?'未检索到匹配资料。':'输出正文为空。');
+ return `<h4>输出正文</h4><p class="flow-run-output">${esc(content)}</p>`;
+}
 function flowRunNodeList(run,nodes,results){
- const names=Object.fromEntries(nodes.map(n=>[n.id,n.name])),terminal=['SUCCEEDED','FAILED','NEEDS_REVIEW','CANCELLED','EXPIRED'].includes(run.status);
+ const routes=flowRouteLabels(nodes),terminal=['SUCCEEDED','FAILED','NEEDS_REVIEW','CANCELLED','EXPIRED'].includes(run.status);
  return `<ol class="flow-run-nodes" aria-label="节点执行进度">${nodes.map((node,index)=>{
   const result=results[node.id]||{},status=result.status||'PENDING',profile=run.snapshot.profiles?.[node.id],key=esc(run.id+'-'+node.id);
+  const branch=node.type==='if',builtin=flowBuiltinLabel(node),binding=flowRunBinding(node,result,profile,routes);
+  const summary=branch?'条件与去向':builtin?'输出与配置':'目标、配置与路由';
+  const unavailable=result.output_unavailable?'<p class="field-help">上游知识来源已失效或不可访问，相关输出已隐藏。</p>':'';
+  const actual=result.routing?.condition;
   return `<li id="flow-node-${key}"><div class="flow-run-node-heading"><span class="flow-run-node-number" aria-hidden="true">${index+1}</span><h3>${esc(node.name)}</h3>${status==='PENDING'&&terminal?'<span class="pill">未执行</span>':flowPill(status)}</div>
-   <p class="flow-run-node-meta">${profile?.name?'智能体：'+esc(profile.name):'智能体编号：'+esc(node.agent_id)} · 配置 v${node.agent_revision}${node.depends_on.length?' · '+node.depends_on.length+' 个上游节点':' · 入口节点'}</p>
+   <p class="flow-run-node-meta">${esc(binding)}</p>
    ${result.checks?`<p class="flow-run-node-meta">独立验收 ${Object.values(result.checks).filter(c=>c.passed).length} / ${result.required_check_count} · 草稿 ${result.draft_count} 份</p>`:''}
    <div class="flow-run-node-actions">${result.run_id?`<a id="flow-node-task-${key}" class="button secondary" href="#/workbench/${encodeURIComponent(result.run_id)}">${status==='SUCCEEDED'?'查看节点结果':'打开节点任务'}</a>`:''}
-   <details class="flow-run-node-details" data-key="flow-node-info-${key}"><summary id="flow-node-info-${key}">目标、配置与路由</summary>
-    <h4>节点名称</h4><p>${esc(node.name)}</p><h4>执行目标</h4><p class="flow-run-node-goal">${esc(node.goal)}</p>
-    <h4>输入与路由</h4><p>${node.depends_on.length?node.depends_on.map(id=>esc(names[id]||id)).join('、')+' · '+(node.join==='any'?'任一上游成功后汇合':'全部上游成功后继续'):'流程输入'}</p>
+   <details class="flow-run-node-details" data-key="flow-node-info-${key}"><summary id="flow-node-info-${key}">${summary}</summary>
+    <h4>节点名称</h4><p>${esc(node.name)}</p>${unavailable}${builtin?flowRunOutput(node,result):`<h4>执行目标</h4><p class="flow-run-node-goal">${esc(node.goal)}</p>`}
+    ${typeof result.resolved_goal==='string'?`<h4>实际执行目标</h4><p class="flow-run-resolved-goal">${esc(result.resolved_goal)}</p>`:''}
+    <h4>输入与路由</h4><p>${esc(routes.inputs(node))}</p>
     ${node.condition?`<p>${esc(flowConditionText(node,nodes))}</p>`:''}${node.retrieval?`<p>知识检索 · 最多 ${node.retrieval.top_k} 条 · ${esc(node.retrieval.query)}</p>`:''}
-    ${status==='SKIPPED'?'<p class="field-help">未满足路由条件，未创建节点任务。</p>':''}
-    <p class="flow-run-node-identifiers">节点编号：${esc(node.id)}<br>智能体编号：${esc(node.agent_id)}${profile?.runtime?'<br>执行方式：'+esc(agentRuntimeLabel(profile.runtime)):''}</p>
+    ${typeof result.resolved_query==='string'?`<h4>实际检索词</h4><p class="flow-run-resolved-query">${esc(result.resolved_query)}</p>`:''}
+    ${actual&&actual.value!==node.condition?.value?`<h4>实际比较值</h4><p class="flow-run-resolved-value">${esc(actual.value)}</p>`:''}
+    ${branch?`<p>${esc(routes.outputs(node))}</p>`:''}
+    ${status==='SKIPPED'?`<p class="field-help">${builtin?'上游路径未命中，已跳过此节点。':'未满足路由条件，未创建节点任务。'}</p>`:''}
+    <p class="flow-run-node-identifiers">节点编号：${esc(node.id)}${builtin?'':'<br>智能体编号：'+esc(node.agent_id)}${profile?.runtime?'<br>执行方式：'+esc(agentRuntimeLabel(profile.runtime)):''}</p>
    </details></div></li>`;
  }).join('')}</ol>`;
 }
@@ -396,7 +479,7 @@ function flowRunDetail(d){
   const r=d.run,done=['SUCCEEDED','FAILED','NEEDS_REVIEW','CANCELLED','EXPIRED'].includes(r.status),queued=d.queue?.state==='QUEUED',busy=d.job?.active||r.lease_active||queued,nodes=r.snapshot.definition.nodes,error=d.queue?.error||r.last_error,authorized=d.queue?.reason==='grant';
   const results=Object.fromEntries(Object.entries(r.nodes).map(([id,n])=>[id,{...d.children[id],...n}]));
   for(const [id,item] of Object.entries(results))if(authorized&&item.status==='WAITING_AUTH'&&d.children[id]?.pending)item.status=d.queue.state==='ERROR'?'QUEUE_ERROR':d.queue.state==='RUNNING'?'RUNNING':'QUEUED';
-  return `<section class="panel registry-skill" id="flow-run-detail" aria-labelledby="flow-run-title"><div class="panel-heading"><div><h2 id="flow-run-title">${esc(r.name)}</h2><small>${time(r.created_at)}</small></div><div class="toolbar">${flowPill(flowDisplayStatus(r,d.queue))}${!done?`<button class="button secondary" id="flow-control-resume" data-resume-flow="${esc(r.id)}" ${busy||flowControlBlocked(r.id,'resume')?'disabled':''}>${r.cancel_requested?(busy?'正在取消…':'重试取消'):queued?'正在排队…':busy?'正在执行…':'继续 / 恢复'}</button><button class="text-button" id="flow-control-cancel" data-cancel-flow="${esc(r.id)}" ${r.cancel_requested||flowControlBlocked(r.id,'cancel')?'disabled':''}>${r.cancel_requested?'正在取消…':'取消运行'}</button>`:''}</div></div>${flowRunProgress(nodes,results,d)}${flowControlFeedback(r.id)}${error?`<p class="inline-error" role="status">${esc(error)}</p>`:''}${Object.entries(d.children).filter(([id,c])=>r.nodes[id]?.status==='WAITING_AUTH'&&c.pending).map(([id,c])=>`<section class="flow-auth" aria-labelledby="flow-auth-title-${esc(id)}"><h3 id="flow-auth-title-${esc(id)}">${esc(nodes.find(n=>n.id===id)?.name||id)} ${r.cancel_requested?'取消请求已保存':authorized?'授权请求已保存':'等待写入授权'}</h3><p class="field-help">${r.cancel_requested?'取消请求已保存，当前不接受新授权。':authorized?'已保存对下方提案的授权请求。':'仅授权下方具体提案。'}项目 ${esc(r.project_id)} · 变更 ${esc(r.change_id)} · test 环境</p><details data-key="flow-proposal-${esc(r.id)}-${esc(id)}-${esc(c.proposal_token||'')}"><summary id="flow-proposal-${esc(id)}">审查写入提案与参数</summary><pre tabindex="0" aria-label="当前待授权提案">${json(c.pending)}</pre></details><button id="flow-grant-${esc(id)}" class="button primary" data-proposal-token="${esc(c.proposal_token||'')}" data-grant-flow="${esc(r.id)}" data-node="${esc(id)}" ${busy||authorized||r.cancel_requested||done||!c.proposal_token||flowControlBlocked(r.id,'grant')||flowGrantBlocked(r.id,id)?'disabled':''}>${r.cancel_requested?'授权已停用':authorized?'授权已保存':'授权此提案并继续'}</button>${flowGrantFeedback(r.id,id)}</section>`).join('')}${flowRunAttention(r,nodes,results)}${flowRunNodeList(r,nodes,results)}<details class="evidence-card" data-key="flow-audit-${esc(r.id)}"><summary id="flow-audit-summary-${esc(r.id)}">流程快照、输入与审计证据</summary><pre tabindex="0" aria-label="工作流完整审计证据">${json({run_id:r.id,snapshot_hash:r.snapshot_hash,nodes:r.nodes,children:d.children,events:d.events})}</pre></details></section>`;
+  return `<section class="panel registry-skill" id="flow-run-detail" aria-labelledby="flow-run-title"><div class="panel-heading"><div><h2 id="flow-run-title">${esc(r.name)}</h2><small>${time(r.created_at)}</small></div><div class="toolbar">${flowPill(flowDisplayStatus(r,d.queue))}<button class="button secondary" data-flow-history-open="formal" data-replay-id="${esc(r.id)}" data-workflow-id="${esc(r.workflow_id)}">${icon('clock')}画布回放</button>${!done?`<button class="button secondary" id="flow-control-resume" data-resume-flow="${esc(r.id)}" ${busy||flowControlBlocked(r.id,'resume')?'disabled':''}>${r.cancel_requested?(busy?'正在取消…':'重试取消'):queued?'正在排队…':busy?'正在执行…':'继续 / 恢复'}</button><button class="text-button" id="flow-control-cancel" data-cancel-flow="${esc(r.id)}" ${r.cancel_requested||flowControlBlocked(r.id,'cancel')?'disabled':''}>${r.cancel_requested?'正在取消…':'取消运行'}</button>`:''}</div></div>${flowRunProgress(nodes,results,d)}${flowControlFeedback(r.id)}${error?`<p class="inline-error" role="status">${esc(error)}</p>`:''}${Object.entries(d.children).filter(([id,c])=>r.nodes[id]?.status==='WAITING_AUTH'&&c.pending).map(([id,c])=>`<section class="flow-auth" aria-labelledby="flow-auth-title-${esc(id)}"><h3 id="flow-auth-title-${esc(id)}">${esc(nodes.find(n=>n.id===id)?.name||id)} ${r.cancel_requested?'取消请求已保存':authorized?'授权请求已保存':'等待写入授权'}</h3><p class="field-help">${r.cancel_requested?'取消请求已保存，当前不接受新授权。':authorized?'已保存对下方提案的授权请求。':'仅授权下方具体提案。'}项目 ${esc(r.project_id)} · 变更 ${esc(r.change_id)} · test 环境</p><details data-key="flow-proposal-${esc(r.id)}-${esc(id)}-${esc(c.proposal_token||'')}"><summary id="flow-proposal-${esc(id)}">审查写入提案与参数</summary><pre tabindex="0" aria-label="当前待授权提案">${json(c.pending)}</pre></details><button id="flow-grant-${esc(id)}" class="button primary" data-proposal-token="${esc(c.proposal_token||'')}" data-grant-flow="${esc(r.id)}" data-node="${esc(id)}" ${busy||authorized||r.cancel_requested||done||!c.proposal_token||flowControlBlocked(r.id,'grant')||flowGrantBlocked(r.id,id)?'disabled':''}>${r.cancel_requested?'授权已停用':authorized?'授权已保存':'授权此提案并继续'}</button>${flowGrantFeedback(r.id,id)}</section>`).join('')}${flowRunAttention(r,nodes,results)}${flowRunNodeList(r,nodes,results)}<details class="evidence-card" data-key="flow-audit-${esc(r.id)}"><summary id="flow-audit-summary-${esc(r.id)}">流程快照、输入与审计证据</summary><pre tabindex="0" aria-label="工作流完整审计证据">${json({run_id:r.id,snapshot_hash:r.snapshot_hash,nodes:r.nodes,children:d.children,events:d.events})}</pre></details></section>`;
 }
 function openFlowEditor(w=null){openVisualFlowEditor(w);}
 function flowInlineError(id,error){const box=$(id);box.textContent=error.message||String(error);if(id==='#flow-editor-error'&&$('[aria-invalid="true"]',$('#flow-inspector')))box.insertAdjacentHTML('beforeend',' <button type="button" class="text-button" data-flow-focus-invalid>前往需修改的字段</button>');box.hidden=false;box.tabIndex=-1;box.focus({preventScroll:true});box.scrollIntoView({block:'nearest'});}
@@ -423,8 +506,12 @@ function flowDraftProposalSummary(proposal){
   return `<details class="flow-draft-summary"><summary>审查 ${drafts.length} 个新智能体 · 保存时创建</summary>${drafts.map(d=>`<article><h4>${esc(d.name)}</h4><p>${esc(d.description)}</p><p class="field-help">模型设置来源：${esc((state.agents||[]).find(a=>a.id===d.source_agent_id)?.name||'项目默认运行时')}</p><details><summary>执行指令</summary><p class="flow-agent-prompt">${esc(d.prompt)}</p></details></article>`).join('')}</details>`;
 }
 function flowChatProposalNodes(proposal){
- const names=Object.fromEntries(proposal.nodes.map(node=>[node.id,node.name]));
- return `<ol class="flow-proposal-nodes" aria-label="提案执行节点">${proposal.nodes.map((node,index)=>{const draft=proposal.agent_drafts?.find(d=>d.id===node.agent_id),agent=draft||(state.agents||[]).find(a=>a.id===node.agent_id);return `<li><h4>${index+1}. ${esc(node.name)}</h4><p class="flow-proposal-binding">${esc(agent?.name||node.agent_id)} · ${draft?'保存时创建':'配置 v'+node.agent_revision}</p><details><summary id="flow-proposal-node-${esc(node.id)}">目标与输入</summary><p>${esc(node.name)}</p><p class="flow-proposal-goal">${esc(node.goal)}</p><p class="field-help">输入：${node.depends_on.length?node.depends_on.map(id=>esc(names[id]||id)).join('、')+' · '+(node.join==='any'?'任一上游成功后汇合':'全部上游成功后继续'):'流程输入'}</p>${node.join==='any'?'<p class="field-help">等待所有上游结束，被跳过的分支不创建任务。</p>':''}${node.condition?`<p class="field-help">${esc(flowConditionText(node,proposal.nodes))}</p>`:''}${node.retrieval?`<p class="field-help">知识检索 · 最多 ${node.retrieval.top_k} 条 · ${esc(node.retrieval.query)}</p>`:''}</details></li>`;}).join('')}</ol>`;
+ const routes=flowRouteLabels(proposal.nodes);
+ return `<ol class="flow-proposal-nodes" aria-label="提案执行节点">${proposal.nodes.map((node,index)=>{
+  const draft=proposal.agent_drafts?.find(d=>d.id===node.agent_id),agent=draft||(state.agents||[]).find(a=>a.id===node.agent_id);
+  const binding=flowBuiltinLabel(node)||((agent?.name||node.agent_id)+' · '+(draft?'保存时创建':'配置 v'+node.agent_revision));
+  return `<li><h4>${index+1}. ${esc(node.name)}</h4><p class="flow-proposal-binding">${esc(binding)}</p>${flowNodeReview(node,proposal.nodes,routes,'flow-proposal')}</li>`;
+ }).join('')}</ol>`;
 }
 function showFlowChat(chat){
   const previous=state.flowChat,region=$('#flow-chat-reading'),same=previous?.id===chat.id,append=same&&previous.messages.length<=chat.messages.length&&previous.messages.every((m,i)=>m.role===chat.messages[i].role&&m.text===chat.messages[i].text),follow=!same||region.scrollHeight-region.scrollTop-region.clientHeight<40,top=region.scrollTop;
@@ -443,7 +530,10 @@ function flowStartReadiness(workflow,agents,hub,hubError){
   if(agent.runtime!=='mock'){if(!agent.model)items.push({status:'error',text:agent.name+' 尚未配置模型。'});items.push({status:'pending',text:agent.name+' 的账号与模型权限将在执行时确认。'});}
   const missing=(agent.definition?.native_read_refs||[]).some(ref=>!state.meta?.capability_contracts?.[ref]);if(missing)items.push({status:'error',text:agent.name+' 的受控读取能力需要更新。'});
  }
- if(workflow.nodes.some(n=>n.retrieval)){
+ if(workflow.nodes.some(n=>n.type==='retrieval')){
+  items.push({status:'pass',text:'知识检索只读取当前空间可见的已发布资料。无命中时返回 0 条结果，流程继续。'});
+ }
+ if(workflow.nodes.some(n=>n.retrieval&&!flowBuiltinLabel(n))){
   if(hubError)items.push({status:'error',text:'无法核对知识来源：'+hubError});
   else{
    const now=Date.now()/1000,assets=hub?.knowledge||[],available=assets.filter(a=>a.status==='PUBLISHED'&&(a.effective_at||0)<=now&&(a.effective_until||Infinity)>now);

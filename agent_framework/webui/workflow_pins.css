@@ -1,0 +1,71 @@
+/* Manual test data has a distinct marker, independent of execution status. */
+#flow-editor-form #flow-pin-actions:not([hidden]) {margin:8px 12px 0;padding:6px 10px 9px;display:flex;align-items:center;gap:0 10px;flex-wrap:wrap;background:var(--subtle);border:1px solid var(--border);border-radius:10px}
+#flow-editor-form #flow-pin-actions:has([data-flow-pin-label]:not([hidden])) {background:var(--blue-soft)}
+#flow-pin-actions [data-flow-pin-label],#flow-pin-actions [data-flow-pin] {display:inline-flex;align-items:center;gap:5px;color:var(--blue);font-size:var(--type-help)}
+#flow-pin-actions [data-flow-pin-label] {margin-inline-end:auto}
+#flow-pin-actions svg {width:16px;height:16px}
+#flow-pin-actions small {color:var(--muted);flex-basis:100%;overflow-wrap:anywhere}
+#flow-pin-error {color:var(--red);margin:8px 14px;font-size:var(--type-help)}
+#flow-pin-load-error {overflow-wrap:anywhere}
+#flow-editor-form .flow-node-result[data-flow-pinned] {background:var(--blue-soft);color:var(--blue)}
+#flow-editor-form .flow-node-result[data-flow-pinned]::before {display:none}
+#flow-editor-form .flow-node-result[data-flow-pinned] [data-flow-result-label] {display:inline-flex;gap:5px;align-items:center}
+.flow-node-result[data-flow-pinned] svg {height:15px;width:15px;stroke-width:2}
+#flow-editor-form .flow-node-result[data-flow-pinned][data-status=FAILED] {color:var(--red);background:var(--red-soft)}
+#flow-canvas .flow-canvas-node[data-flow-pinned][data-status=SUCCEEDED]:not(.selected,.invalid,.connect-target) {border-color:var(--blue)}
+#flow-pin-dialog {width:min(48rem,calc(100vw - 48px));max-width:calc(100vw - 48px);max-height:92dvh;padding:0;color:var(--ink);background:var(--surface)}
+#flow-pin-form {display:flex;flex-direction:column;min-height:0;max-height:92dvh}
+#flow-pin-form .dialog-head,#flow-pin-form .dialog-foot {display:flex;gap:12px;margin:0;padding:16px 22px;align-items:center;flex-wrap:wrap}
+#flow-pin-form .dialog-head {justify-content:space-between;border-bottom:1px solid var(--border)}
+#flow-pin-form .dialog-head>div {min-width:0;flex:1}
+#flow-pin-form .dialog-head h2 {margin:0}
+#flow-pin-form .dialog-body {overflow:auto;padding:16px 22px;min-height:0;overscroll-behavior:contain}
+#flow-pin-form :is(p,.text-button) {font-size:var(--type-help);line-height:var(--line-help)}
+#flow-pin-form p {margin:0;color:var(--muted);overflow-wrap:anywhere}
+#flow-pin-form #flow-pin-name {white-space:nowrap;text-overflow:ellipsis;overflow:hidden;margin-top:4px}
+.flow-pin-tools {display:flex;gap:4px 16px;flex-wrap:wrap;align-items:center;margin-top:8px}
+#flow-pin-form .flow-pin-tools label {margin:0 auto 0 0;font-size:var(--type-label)}
+#flow-pin-form .flow-pin-tools .text-button {min-height:38px;padding-inline:0}
+#flow-pin-form #flow-pin-json {display:block;width:100%;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:var(--type-label);line-height:1.55;min-height:8rem;height:clamp(8rem,42dvh,32rem);max-height:60dvh;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:2;resize:vertical;padding:14px;background:var(--subtle);color:var(--ink)}
+#flow-pin-form #flow-pin-tip {margin-top:10px}
+#flow-pin-form #flow-pin-json-error {margin-top:10px;color:var(--red)}
+#flow-pin-form .dialog-foot {border-top:1px solid var(--border);justify-content:flex-end}
+
+/* Keep the set picker available while inspecting any downstream node. */
+#flow-editor-form #flow-set-bar:not([hidden]) {display:flex;align-items:center;gap:8px;flex-wrap:nowrap;padding:4px 0 6px;margin:0 0 6px;border-bottom:1px solid var(--border)}
+#flow-editor-form #flow-set-bar label {color:var(--muted);font-size:var(--type-help);margin:0;flex:none}
+#flow-editor-form #flow-set-picker {min-width:4rem;flex:1;width:0;min-height:36px;font-size:var(--type-help);text-overflow:ellipsis;margin:0;padding-block:4px}
+#flow-editor-form [data-flow-set-manage] {flex:none}
+.flow-debug-head {container-type:inline-size}
+@container (max-width:16rem) {
+  #flow-editor-form #flow-set-bar:not([hidden]) {display:grid;grid-template-columns:1fr auto;gap:4px}
+  #flow-editor-form #flow-set-picker {grid-area:2 / 1 / 3 / -1;width:100%}
+}
+#flow-replay-pin {flex:none}
+#flow-replay-pin .button {display:flex;gap:6px;align-items:center;justify-content:center;width:100%}
+#flow-replay-pin svg {width:16px;height:16px;flex:none}
+#flow-replay-pin-note {color:var(--muted);font-size:var(--type-help);line-height:var(--line-help);margin:6px 0 0;overflow-wrap:anywhere}
+#flow-set-dialog {width:min(39rem,calc(100vw - 40px));max-width:calc(100vw - 40px);max-height:90dvh;padding:0;background:var(--surface);color:var(--ink)}
+#flow-set-form {display:flex;flex-direction:column;max-height:88dvh}
+#flow-set-form .dialog-head {display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border);margin:0;padding:14px 20px;gap:14px}
+#flow-set-title {margin:0}
+#flow-set-form .dialog-body {padding:18px 22px;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere}
+#flow-set-form :is(p,small,.text-button) {font-size:var(--type-label);line-height:var(--line-body)}
+#flow-set-form p {margin:0}
+#flow-set-form #flow-set-error {margin-bottom:10px;color:var(--red)}
+#flow-set-form .field-help {color:var(--muted);font-size:var(--type-help);margin-top:16px}
+#flow-set-create {margin-top:16px}
+#flow-set-create label,#flow-set-library h3 {display:block;margin:0 0 7px;font-size:var(--type-label);color:var(--ink);font-weight:600}
+#flow-set-create>div,#flow-set-confirm>div,#flow-set-list li,.flow-set-actions {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#flow-set-create input {flex:1 1 12rem;min-width:0;margin:0;font-size:var(--type-label)}
+#flow-set-confirm>div {justify-content:flex-end;margin-top:20px}
+#flow-set-library {margin-top:22px}
+#flow-set-list {margin:0;padding:0;list-style:none}
+#flow-set-list li {padding:12px 0;border-bottom:1px solid var(--border)}
+#flow-set-list li>div:first-child {min-width:0;flex:1 1 12rem}
+#flow-set-list :is(strong,small) {display:block;font-size:var(--type-label)}
+#flow-set-list small {margin-top:4px;color:var(--muted);font-size:var(--type-help)}
+.flow-set-actions {gap:12px;margin-left:auto}
+#flow-set-list .text-button {padding:4px 0;min-height:36px}
+#flow-set-list [data-flow-set-action=delete] {color:var(--red)}
+.flow-set-actions span {color:var(--blue);font-size:var(--type-help);padding:4px 8px;border-radius:6px;background:var(--blue-soft);font-weight:600}

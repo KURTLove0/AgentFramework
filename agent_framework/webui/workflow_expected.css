@@ -1,0 +1,46 @@
+/* Output snapshots share the assertion dialog frame and typography. */
+#flow-expect-form .expect-target {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(18rem,100%),1fr));gap:12px}
+#flow-expect-form .expect-target label {min-width:0;font-size:var(--type-label)}
+#flow-expect-form .expect-target :is(input,select) {display:block;width:100%;min-width:0;margin-top:6px;text-overflow:ellipsis}
+#flow-expect-form [data-expect-hint] {margin-top:8px}
+.expect-tools {display:flex;align-items:center;flex-wrap:wrap;gap:6px 16px;margin-block:16px 8px}
+.expect-tools input {min-width:0;flex:1 1 12rem}
+#flow-expect-form :is(.button,.text-button,select,input) {font-size:var(--type-label)}
+#flow-expect-form .text-button {padding-inline:2px;min-height:38px}
+#flow-expect-form .expect-columns,.expect-row {
+  display:grid;grid-template-columns:minmax(0,43fr) minmax(0,57fr);gap:4px 16px;align-items:baseline;
+  padding:10px 12px;border-bottom:1px solid var(--border)
+}
+#flow-expect-form .expect-columns {
+  position:sticky;top:-16px;z-index:1;background:var(--subtle);color:var(--muted);
+  margin-top:12px;font-size:var(--type-help);border-top:1px solid var(--border)
+}
+.expect-row:hover,.expect-row:focus-within {background:var(--subtle)}
+.expect-row label {display:flex;align-items:baseline;gap:10px;cursor:pointer;min-width:0}
+.expect-row label span {min-width:0}
+#flow-expect-form input[type=checkbox] {flex:none;align-self:flex-start;margin-top:3px}
+.expect-row code {font:var(--type-help)/1.65 ui-monospace,SFMono-Regular,monospace;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
+.expect-row label code {font-weight:600}
+.expect-row details {min-width:0;overflow-wrap:anywhere}
+.expect-row summary {cursor:pointer;font:var(--type-help)/1.65 ui-monospace,SFMono-Regular,monospace}
+.expect-row details[open] code {display:block;max-height:24dvh;overflow:auto;background:var(--subtle);margin-top:6px;padding:8px}
+.expect-row:not(:has(:checked)) {color:var(--muted)}
+.expect-row small {display:inline-block;color:var(--muted);border:1px solid var(--border);border-radius:5px;padding:0 5px;margin-left:6px;font-size:var(--type-help)}
+.expect-row small[data-invalid] {color:var(--red)}
+#flow-expect-form [data-expect-fields]>p {padding:16px 12px}
+#flow-expect-form [data-expect-error] {padding:10px 22px;color:var(--red);background:var(--red-soft);overflow:auto;max-height:20dvh}
+[data-expect-count] {font-size:var(--type-help);color:var(--muted)}
+#flow-replay-pin [data-expect-open] {width:100%;min-height:38px;margin-bottom:4px}
+#flow-batch-dialog [data-batch-inspect] [data-expect-open] {padding-left:0}
+#flow-batch-dialog [data-expect-feedback] {color:var(--accent);font-size:var(--type-help)}
+@container (max-width:40rem) {
+  #flow-expect-form :is(.dialog-head,.dialog-foot,.dialog-body) {padding:12px}
+  #flow-expect-form .expect-columns {top:-12px}
+  #flow-expect-form .expect-row {padding-inline:6px}
+}
+@container (max-width:30rem) {
+  #flow-expect-form .expect-columns {display:none}
+  #flow-expect-form .expect-row {grid-template-columns:minmax(0,1fr)}
+  .expect-row>:is(details,code) {margin-left:22px}
+  [data-expect-count] {width:100%}
+}

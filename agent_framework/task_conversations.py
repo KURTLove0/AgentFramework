@@ -342,7 +342,9 @@ class TaskConversations:
             self.store.event(db,self.app.tenant,run['run_id'],'conversation.turn_created',{'task_id':root['run_id'],'turn':row['number']})
             if planner:self.store.event(db,self.app.tenant,run['run_id'],'model.sharing_consented',{'source':'task-message','scope':'frozen-agent-and-conversation-history'})
             db.execute("UPDATE task_conversation_turns SET state='RUNNING' WHERE tenant=? AND task_id=? AND number=?",(self.app.tenant,root['run_id'],row['number']))
-        return runtime.submit(task,grant=False,agent_profile=profile,run_id=row['run_id'],on_created=accept_turn)
+        sources=(root['snapshot'].get('context_policy') or {}).get('workflow_sources',[])
+        return runtime.submit(task,grant=False,agent_profile=profile,run_id=row['run_id'],on_created=accept_turn,
+                              workflow_sources=sources)
 
     def dispatch(self,identity):
         if self.app.closed:return False

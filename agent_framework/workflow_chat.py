@@ -12,17 +12,38 @@ from .structured import obj,parse_json,validate
 from .workflows import Workflows
 
 TEXT={'type':'string','minLength':1,'maxLength':2000}
-NODE=obj({'id':TEXT,'name':TEXT,'agent_id':TEXT,'agent_revision':{'type':'integer','minimum':1},'goal':TEXT,'depends_on':{'type':'array','items':TEXT,'maxItems':11}})
+# Structured output requires closed object keys. Pair a branch id with its port
+# inside depends_on and convert to the dynamic input_ports map at the boundary.
+DEPENDENCY={'anyOf':[TEXT,obj({'source':TEXT,'port':{'type':'string','enum':['true','false']}})]}
+RETRIEVAL=obj({'query':TEXT,'top_k':{'type':'integer','enum':list(range(1,9))}})
+JOIN={'type':'string','enum':['all','any']}
+NODE=obj({'id':TEXT,'name':TEXT,'agent_id':TEXT,'agent_revision':{'type':'integer','minimum':1},'goal':TEXT,'depends_on':{'type':'array','items':DEPENDENCY}})
+CONDITION=obj({'source':TEXT,'field':{'type':'string','enum':['risk_level','citations_count','answer','content']},
+    'operator':{'type':'string','enum':['eq','ne','gte','lte','contains','not_contains']},'value':{'anyOf':[TEXT,{'type':'integer','enum':list(range(9))}]}})
 EXTENDED_NODE=obj({**NODE['properties'],
-    'join':{'type':'string','enum':['all','any']},
-    'condition':{'anyOf':[{'type':'null'},obj({'source':TEXT,'field':{'type':'string','enum':['risk_level','citations_count','answer','content']},
-        'operator':{'type':'string','enum':['eq','ne','gte','lte','contains','not_contains']},'value':{'anyOf':[TEXT,{'type':'integer','enum':list(range(9))}]}})]},
-    'retrieval':{'anyOf':[{'type':'null'},obj({'query':TEXT,'top_k':{'type':'integer','enum':list(range(1,9))}})]}})
-NODE={'anyOf':[NODE,EXTENDED_NODE]}
-WORKFLOW=obj({'name':TEXT,'description':{'type':'string','maxLength':1000},'nodes':{'type':'array','minItems':1,'maxItems':12,'items':NODE}})
+    'join':JOIN,
+    'condition':{'anyOf':[{'type':'null'},CONDITION]},
+    'retrieval':{'anyOf':[{'type':'null'},RETRIEVAL]}})
+IF_NODE=obj({'id':TEXT,'name':TEXT,'type':{'type':'string','enum':['if']},'condition':CONDITION,
+             'depends_on':{'type':'array','items':DEPENDENCY,'minItems':1,'maxItems':1}})
+SEARCH_NODE=obj({'id':TEXT,'name':TEXT,'type':{'type':'string','enum':['retrieval']},
+                 'retrieval':RETRIEVAL,'depends_on':{'type':'array','items':DEPENDENCY}})
+MERGE_NODE=obj({'id':TEXT,'name':TEXT,'type':{'type':'string','enum':['merge']},'join':JOIN,
+                'depends_on':{'type':'array','items':DEPENDENCY,'minItems':1}})
+NODE={'anyOf':[NODE,EXTENDED_NODE,IF_NODE,SEARCH_NODE,obj({**SEARCH_NODE['properties'],'join':JOIN}),MERGE_NODE]}
+WORKFLOW=obj({'name':TEXT,'description':{'type':'string','maxLength':1000},'nodes':{'type':'array','minItems':1,'items':NODE}})
 AGENT_DRAFT=obj({'id':TEXT,'name':{'type':'string','minLength':1,'maxLength':80},'description':{'type':'string','minLength':1,'maxLength':500},'prompt':{'type':'string','minLength':1,'maxLength':8000}})
-WORKFLOW_WITH_AGENTS=obj({**WORKFLOW['properties'],'agent_drafts':{'type':'array','items':AGENT_DRAFT,'maxItems':12}})
+WORKFLOW_WITH_AGENTS=obj({**WORKFLOW['properties'],'agent_drafts':{'type':'array','items':AGENT_DRAFT}})
 RESPONSE=obj({'reply':TEXT,'workflow':{'anyOf':[WORKFLOW,WORKFLOW_WITH_AGENTS,{'type':'null'}]}})
+
+
+def normalize_nodes(nodes):
+    """Convert validated model dependencies to workflow graph edges in place."""
+    for node in nodes:
+        for index,edge in enumerate(node['depends_on']):
+            if isinstance(edge,dict):
+                node['depends_on'][index]=edge['source']
+                node.setdefault('input_ports',{})[edge['source']]=edge['port']
 
 
 class WorkflowChat:
@@ -93,9 +114,13 @@ class WorkflowChat:
 新智能体草案含 id（draft-agent- 开头且唯一）、name、description（职责）、prompt（完整执行指令与交付要求）。它们使用当前设计 Agent 的运行时与模型，采用通用任务交付能力；不能生成工具、MCP、权限或命令配置，不继承设计 Agent 的扩展权限。
 现有节点引用目录 Agent ID 和当前 revision；新智能体节点用草案 id 和 agent_revision=1，同一草案可用于多个节点。每个草案至少绑定一个节点。需要专业知识权限的节点应复用已有合适 Agent。节点 goal 应明确交付目标。
 支持有向无环依赖，depends_on 引用节点 id；上游验收成功后，其冻结产物会作为下游 workflow_inputs 数据传递。
-可使用扩展节点：retrieval 配置 query 和 top_k(1–8)，只检索该 Agent 已授权知识空间的已发布资料；无命中等待补充。
-condition 只能引用直接上游的已验收产物：risk_level(HIGH/MEDIUM/LOW)、citations_count(0–8)、answer。数值用 eq/ne/gte/lte，文本用 eq/ne/contains，风险只用 eq/ne。未满足条件的节点跳过，不创建任务。
-join=all 要求全部依赖成功；join=any 等待全部依赖成功或跳过，至少一条成功才执行，用于互斥分支汇合。普通节点可用旧字段；扩展节点的 condition/retrieval 不需要时填 null。
+知识检索使用 type=retrieval，填写 retrieval 的 query 和 top_k（1–8）。可作起点，只检索当前工作空间可读的已发布资料。无命中返回零条结果。
+分支汇合使用 type=merge，至少连接一个上游，用 join=any 汇合互斥路径、join=all 等待全部成功。检索、汇合均为独立节点，无需智能体、版本和目标，可单独构成工作流。
+条件分支使用独立 type=if 节点，只连接一个上游，不指定 Agent 或目标。condition.source 填该上游 id，判断其已验收产物的 risk_level(HIGH/MEDIUM/LOW)、citations_count(0–8)、answer 或 content。数值用 eq/ne/gte/lte，文本用 eq/ne/contains，风险只用 eq/ne。
+if 命中时从 true 端口透传上游结果，否则走 false。每个节点在 depends_on 中列出所有直接上游。普通上游填节点 id，if 上游必须填带输出端口的对象，例如 ["check",{"source":"gate","port":"false"}]。若已有提案含 input_ports 映射，请把端口按此格式合并到 depends_on 里。未选中路径跳过，不创建任务。
+在 Agent 的 goal、检索 query 或文本条件比较值中，可用 {{nodes.节点ID.字段}} 引用上游变量，例如“汇总 {{nodes.lookup.content}}”。只能引用连线可达且执行成功的祖先，不要引用可能跳过的路径，先汇合再引用汇合输出。禁止表达式和脚本。
+通用字段为 content（正文）、citations、citations_count。检索和汇合另有 items、count。智能体可按领域输出 answer 或 risk_level。if 透传上游字段并额外输出 matched。替换后的目标和查询限 2000 字，条件限 1000 字。
+join=all 要求全部依赖成功；join=any 等待全部依赖成功或跳过，至少一条成功才执行。保留旧提案中的 Agent 内置 condition/retrieval，不需要时填 null。
 资料不足时 workflow 为 null 并提问；有足够信息时返回完整提案，保留用户对已有提案的修改及新智能体草案。草案尚未创建；用户审查并保存工作流时才一起创建智能体，运行另行启动。
 '''+canonical({'designer':public_agent_context(p),'available_agents':catalog,'conversation':prior['messages'][-10:],'current_proposal':prior.get('proposal'),'message':message,'schema':RESPONSE,
                **({'activated_skills':skill_context['activated_skills']} if skill_context else {})})
@@ -103,6 +128,7 @@ join=all 要求全部依赖成功；join=any 等待全部依赖成功或跳过�
             if remaining<=0:raise ValueError('本轮工作流设计时间预算已耗尽')
             raw,usage=transport.generate(prompt,RESPONSE,config,remaining)
             output=parse_json(raw);validate(output,RESPONSE)
+            if output['workflow'] is not None:normalize_nodes(output['workflow']['nodes'])
         if output['workflow'] is not None:
             for draft in output['workflow'].get('agent_drafts',[]):
                 draft.update(source_agent_id=p['id'],source_agent_revision=p['revision'])

@@ -51,18 +51,19 @@ function flowStartBusy(editor,busy){
 }
 function flowStartMessage(error){return ['TypeError','SyntaxError','TimeoutError'].includes(error.name)?'暂时无法确认请求结果，请稍后核对。':error.message||String(error);}
 function flowStartRead(editor,path){return api(path,undefined,15000,true,{workspace:editor.workspace,payload:undefined});}
-function flowStartNodes(workflow,agents){
- const names=Object.fromEntries(workflow.nodes.map(node=>[node.id,node.name]));
+function flowStartNodes(workflow,agentsByID){
+ const routes=flowRouteLabels(workflow.nodes);
  return `<ol class="flow-start-nodes" aria-label="本次执行节点">${workflow.nodes.map((node,index)=>{
-  const agent=agents[index];
-  return `<li><div class="flow-start-node-heading"><span aria-hidden="true">${index+1}</span><h4>${esc(node.name)}</h4></div><p class="flow-start-node-agent">${esc(agent.name)} · 配置 v${node.agent_revision} · ${esc(agentRuntimeLabel(agent.runtime))}</p><details><summary id="flow-start-node-${esc(node.id)}">目标与输入</summary><p>${esc(node.name)}</p><p class="flow-start-node-goal">${esc(node.goal)}</p><p class="field-help">输入：${node.depends_on.length?node.depends_on.map(id=>esc(names[id]||id)).join('、')+' · '+(node.join==='any'?'任一上游成功后汇合':'全部上游成功后继续'):'流程输入'}</p>${node.join==='any'?'<p class="field-help">等待所有上游结束，被跳过的分支不创建任务。</p>':''}${node.condition?`<p class="field-help">${esc(flowConditionText(node,workflow.nodes))}</p>`:''}${node.retrieval?`<p class="field-help">知识检索 · 最多 ${node.retrieval.top_k} 条 · ${esc(node.retrieval.query)}</p>`:''}</details></li>`;
+  const agent=agentsByID.get(node.agent_id);
+  const binding=flowBuiltinLabel(node)||(agent.name+' · 配置 v'+node.agent_revision+' · '+agentRuntimeLabel(agent.runtime));
+  return `<li><div class="flow-start-node-heading"><span aria-hidden="true">${index+1}</span><h4>${esc(node.name)}</h4></div><p class="flow-start-node-agent">${esc(binding)}</p>${flowNodeReview(node,workflow.nodes,routes,'flow-start')}</li>`;
  }).join('')}</ol>`;
 }
 function flowStartExpansionState(){
  const toggle=$('#flow-start-expand');
  if(!toggle)return;
  const expanded=$$('.flow-start-nodes details').every(item=>item.open);
- toggle.textContent=expanded?'收起全部目标':'展开全部目标';
+ toggle.textContent=expanded?'收起全部节点':'展开全部节点';
  toggle.setAttribute('aria-expanded',String(expanded));
 }
 $('#flow-start-review').addEventListener('toggle',flowStartExpansionState,true);
@@ -103,23 +104,27 @@ async function openFlowStart(identity,options={}){
  $('#flow-start-title').textContent='运行工作流';$('#flow-start-summary').innerHTML='<p role="status">正在读取当前流程、智能体和运行准备信息…</p>';$('#flow-start-review').innerHTML='';$('#flow-start-options').hidden=true;$('#flow-start-error').hidden=true;
  $('#flow-start-dialog').showModal();renderFlowStart();$('#flow-start-title').tabIndex=-1;$('#flow-start-title').focus({preventScroll:true});
  try{
-  const [w,catalog]=await Promise.all([flowStartRead(editor,'/api/workflows/'+encodeURIComponent(identity)),flowStartRead(editor,'/api/agents?view=catalog')]);if(!flowStartCurrent(editor))return;
+  const w=await flowStartRead(editor,'/api/workflows/'+encodeURIComponent(identity));if(!flowStartCurrent(editor))return;
   editor.workflow=w;editor.name=w.name;
   if(w.id!==identity||w.archived)throw Error('此工作流已归档或不可用，请返回目录核对。');
-  const agents=w.nodes.map(n=>catalog.agents.find(a=>a.id===n.agent_id));
-  if(agents.some((a,i)=>!a||a.archived||a.revision!==w.nodes[i].agent_revision))throw Error('节点智能体已更新或停用，请先在流程编辑器重新选择并保存。');
-  let hub=null,hubError='';if(w.nodes.some(n=>n.retrieval)){try{hub=await flowStartRead(editor,'/api/knowledge-hub');}catch(error){hubError=flowStartMessage(error);}}
+  const executionNodes=w.nodes.filter(n=>!flowBuiltinLabel(n));
+  const catalog=executionNodes.length?await flowStartRead(editor,'/api/agents?view=catalog'):{agents:[]};
+  if(!flowStartCurrent(editor))return;
+  const agentsByID=new Map(catalog.agents.map(a=>[a.id,a]));
+  const agents=executionNodes.map(n=>agentsByID.get(n.agent_id));
+  if(agents.some((a,i)=>!a||a.archived||a.revision!==executionNodes[i].agent_revision))throw Error('节点智能体已更新或停用，请先在流程编辑器重新选择并保存。');
+  let hub=null,hubError='';if(executionNodes.some(n=>n.retrieval)){try{hub=await flowStartRead(editor,'/api/knowledge-hub');}catch(error){hubError=flowStartMessage(error);}}
   if(!flowStartCurrent(editor))return;
   const readiness=flowStartReadiness(w,agents,hub,hubError),direct=!flowUsesBusinessTools(agents);editor.ready=readiness.ready;
   f.dataset.revision=w.revision;f.dataset.executionMode=direct?'direct':'';flowStartOptions(direct);
   $('#flow-live-consent').hidden=direct||!agents.some(a=>a.runtime!=='mock');$('#flow-mcp-consent-label').hidden=direct||!agents.some(a=>a.definition?.native_read_refs?.length||a.mcp_servers?.some(s=>s.enabled));
-  flowStartApplyFields({change:options.change||'',consent:direct,mcp:direct});
+  flowStartApplyFields({change:options.change||'',consent:direct&&agents.length>0,mcp:direct&&agents.length>0});
   $('#flow-start-summary').innerHTML=`<h3 id="flow-start-workflow-name" tabindex="-1">${esc(w.name)}</h3>
    <p class="flow-start-context">流程 v${w.revision} · ${w.nodes.length} 个节点 · ${new Set(agents.map(a=>a.id)).size} 个智能体</p>
-   <p class="field-help"><strong>${direct?'直接执行':'包含业务操作'}</strong> ${direct?'按节点目标运行，使用已保存的模型、工作指令和读取能力。':'产生具体写入提案后，再确认是否执行。'}</p>`;
-  $('#flow-start-review').innerHTML=`<details><summary id="flow-start-nodes-toggle">检查 ${w.nodes.length} 个执行节点</summary>
-   ${w.nodes.length>1?'<button type="button" class="text-button" id="flow-start-expand" aria-expanded="false">展开全部目标</button>':''}
-   ${flowStartNodes(w,agents)}</details>${readiness.markup}`;
+   <p class="field-help"><strong>${direct?'直接执行':'包含业务操作'}</strong> ${!agents.length?'本流程只运行内置节点，不调用智能体或模型。':direct?'按节点目标运行，使用已保存的模型、工作指令和读取能力。':'产生具体写入提案后，再确认是否执行。'}</p>`;
+  $('#flow-start-review').innerHTML=`<details><summary id="flow-start-nodes-toggle">检查 ${w.nodes.length} 个节点</summary>
+   ${w.nodes.length>1?'<button type="button" class="text-button" id="flow-start-expand" aria-expanded="false">展开全部节点</button>':''}
+   ${flowStartNodes(w,agentsByID)}</details>${readiness.markup}`;
   flowStartExpansionState();
   if(!readiness.ready)editor.issue={message:'运行准备尚未完成。处理上方提示后，可重新检查；尚未创建运行。'};
  }catch(error){if(flowStartCurrent(editor)){editor.ready=false;editor.issue={message:'未能完成运行准备检查：'+flowStartMessage(error)};}}

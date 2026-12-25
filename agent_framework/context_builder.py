@@ -9,7 +9,7 @@ from uuid import uuid4
 
 from .contracts import canonical, digest
 from .knowledge import Access, Library, KnowledgeUnavailable
-from .memory import episodes
+from .memory import recall_episodes
 
 
 def context_query(text,source):
@@ -99,7 +99,7 @@ def build(store, state, phase, base):
         {'KNOWLEDGE':knowledge,'PREFERENCE':preferences,'EXPERIENCE':experience,'MEMORY':notes,'CAPABILITY':methods}[asset['kind']].append(item)
     # A private episode is historical evidence of one run, never a general rule.
     recalled=[]
-    for episode in episodes(store,access,memory_query,limit=3):
+    for episode in recall_episodes(store,access,memory_query):
         if episode['run_id']==state['run_id']:continue
         item={k:episode[k] for k in ('run_id','summary','outcome','domain_pack_ref','evidence_refs')}
         size=len(canonical(item).encode())
@@ -113,6 +113,11 @@ def build(store, state, phase, base):
               'selected':selected,'excluded':excluded,
               'evidence':[{'ref':key,'content_hash':value['content_hash']} for key,value in base['evidence'].items()],
               'budget':{'optional_bytes':used,'max_optional_bytes':binding['max_optional_bytes'],'mandatory_evidence_trimmed':False}}
+    if binding.get('workflow_sources'):
+        # Keep lineage for history and quotes separate from selected documents.
+        # Passing an excerpt does not authorize native reads of the full asset.
+        manifest['workflow_sources']=[{'asset_ref':s['ref'],'content_hash':s['content_hash']}
+                                      for s in binding['workflow_sources']]
     if conversation:
         from .history_dependencies import history_sources
         from .conversation_history import compact_citations

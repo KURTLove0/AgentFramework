@@ -953,6 +953,7 @@ def verify_browser_journeys(api,base,environment,output,*,journeys=BROWSER_JOURN
 
 
 UI_SUITES={
+    'workflows':('workflow_directory','workflow_editor','workflow_drag','workflow_chat','workflow_start','workflow_run'),
     'navigation':('page_recovery','desktop_access','navigation','help_guide','command_results','agent_directory',
                   'agent_instruction_history','agent_instruction_faults'),
     'reconnection':('service_recovery','runtime_settings','workflow_directory','conversation','conversation_search','task_export'),
@@ -1005,7 +1006,7 @@ def verify_installed_ui(root,python,suites):
     env.update(AGENT_TEST_PYTHON=str(python),PYTHONSAFEPATH='1',NODE_PATH=str(ROOT/'node_modules'),
                TMPDIR=str(work),TEMP=str(work),TMP=str(work))
     if os.environ.get('AGENT_TEST_BROWSER'):env['AGENT_TEST_BROWSER']=os.environ['AGENT_TEST_BROWSER']
-    names=[name for suite in dict.fromkeys(suites) for name in UI_SUITES[suite]]
+    names=list(dict.fromkeys(name for suite in suites for name in UI_SUITES[suite]))
     fixtures=['queued_message_fixture.cjs','reply_collection_fixture.cjs','evidence_fixture.cjs']
     if set(names).intersection({'task_relations','reminder_batch','reminder_batch_faults','inbox_marks','help_guide'}):
         fixtures.append('browser_wait.cjs')

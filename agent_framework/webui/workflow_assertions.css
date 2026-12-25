@@ -1,0 +1,61 @@
+/* Rules belong to a single named test set. */
+#flow-assert-dialog,#flow-expect-dialog {
+  width:min(54rem,calc(100vw - 40px));max-width:calc(100vw - 24px);max-height:90dvh;
+  padding:0;background:var(--surface);color:var(--ink);overflow:hidden;
+  font-size:var(--type-label);line-height:var(--line-body);overflow-wrap:anywhere;
+}
+:is(#flow-assert-form,#flow-expect-form) {display:flex;flex-direction:column;max-height:88dvh;container-type:inline-size}
+:is(#flow-assert-form,#flow-expect-form) :is(h2,p,label,input,select,textarea) {margin:0}
+:is(#flow-assert-form,#flow-expect-form) :is(.dialog-head,.dialog-foot,.assert-row-head) {display:flex;align-items:center;gap:10px;justify-content:space-between;flex:none;margin:0}
+:is(#flow-assert-form,#flow-expect-form) .dialog-head {padding:14px 22px;border-bottom:1px solid var(--border)}
+:is(#flow-assert-form,#flow-expect-form) .dialog-head>div {min-width:0}
+:is(#flow-assert-form,#flow-expect-form) h2 {font-size:var(--type-subheading)}
+#flow-assert-name,#flow-expect-source {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+:is(#flow-assert-form,#flow-expect-form) .dialog-foot {padding:14px 22px;border-top:1px solid var(--border);flex-wrap:wrap;justify-content:flex-end}
+#flow-assert-count,[data-expect-count] {margin-right:auto}
+:is(#flow-assert-form,#flow-expect-form) .icon-button {position:static;flex:none;width:40px;height:40px;display:grid;place-content:center}
+:is(#flow-assert-form,#flow-expect-form) .dialog-body {padding:16px 22px;min-height:0;overflow:auto;overscroll-behavior:contain}
+:is(#flow-assert-form,#flow-expect-form) :is(p,#flow-assert-count) {color:var(--muted);font-size:var(--type-help)}
+#flow-assert-list {margin-block:14px}
+#flow-assert-list [data-assert-row] {padding:10px 0 18px;border-top:1px solid var(--border)}
+#flow-assert-list [data-assert-row]:last-child {border-bottom:1px solid var(--border)}
+#flow-assert-form .assert-criteria {display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) minmax(0,.8fr);gap:12px;margin-top:6px}
+#flow-assert-form label {min-width:0;font-size:var(--type-label)}
+#flow-assert-form :is(input,select,textarea) {display:block;width:100%;min-width:0;margin-top:5px;font-size:var(--type-label)}
+#flow-assert-form select {text-overflow:ellipsis;overflow:hidden}
+#flow-assert-form .assert-expected:not([hidden]) {display:block;margin-top:12px}
+#flow-assert-form textarea {resize:vertical;min-height:4rem;max-height:40dvh;font:var(--type-help)/1.6 ui-monospace,SFMono-Regular,monospace}
+#flow-assert-form .field-help {margin-top:10px}
+#flow-assert-notice {padding:12px 22px;background:var(--red-soft);overflow:auto;max-height:20dvh}
+#flow-assert-notice #flow-assert-error {color:var(--red)}
+@container (max-width:40rem) {
+  #flow-assert-form .assert-criteria {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #flow-assert-form .assert-criteria label:first-child {grid-column:1/-1}
+  #flow-assert-form :is(.dialog-head,.dialog-foot,.dialog-body) {padding:12px}
+}
+@container (max-width:25rem) {
+  #flow-assert-form .assert-criteria {grid-template-columns:minmax(0,1fr)}
+  #flow-assert-count {width:100%}
+}
+
+#flow-batch-choices .batch-choice {display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--border)}
+#flow-batch-choices .batch-choice:last-child {border:0}
+#flow-batch-choices .batch-choice label {flex:1;min-width:0;border:0}
+#flow-batch-choices [data-assert-edit] {flex:none}
+.flow-verdict {display:block;font-size:var(--type-help);color:var(--muted);font-weight:600}
+#flow-batch-dialog [data-batch-group] .flow-verdict[data-result=PASSED],.flow-verdict[data-result=PASSED],
+.assert-report strong[data-ok=true] {color:var(--green)}
+#flow-batch-dialog [data-batch-group] .flow-verdict[data-result=FAILED],.flow-verdict[data-result=FAILED],
+#flow-batch-dialog [data-batch-node][data-assert-failed]>span:first-child small,
+.assert-report strong[data-ok=false],.assert-field {color:var(--red)}
+#flow-batch-dialog [data-batch-node][data-assert-failed] {background:var(--red-soft);box-shadow:inset 3px 0 var(--red)}
+#flow-replay-canvas .replay-card[data-assert-failed] {--accent:var(--red);border-color:var(--red);background:var(--red-soft)}
+.assert-report {margin:12px 0;font-size:var(--type-label);color:var(--ink);overflow-wrap:anywhere}
+.assert-report summary {cursor:pointer;padding:8px 0;color:var(--muted)}
+[data-assert-mismatch] {margin:10px 0;padding:10px 0;border-top:1px solid var(--border)}
+[data-assert-mismatch]>div {display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;align-items:baseline}
+[data-assert-mismatch] .assert-field {display:flex;align-items:baseline;gap:6px 12px;flex-wrap:wrap;margin-bottom:6px}
+[data-assert-mismatch] span {font-size:var(--type-help)}
+[data-assert-mismatch] code {white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;max-height:24dvh;font-size:var(--type-help)}
+:is(#flow-replay-data,[data-batch-inspect]) mark {color:var(--red);background:var(--red-soft);border-radius:3px;font-weight:600}
+.assert-field mark {padding:2px 5px;overflow-wrap:anywhere}

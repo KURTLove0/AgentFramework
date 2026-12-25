@@ -9,10 +9,18 @@ function flowDraftObject(value,required,optional=[]){return value&&typeof value=
 function flowDraftText(value,max){return typeof value==='string'&&value.length<=max;}
 function flowDraftID(value,empty=false){return empty&&value===''||typeof value==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/.test(value);}
 function validFlowDraftPayload(p){
- if(!flowDraftObject(p,['name','description','nodes','revision'],['agent_drafts'])||!flowDraftText(p.name,100)||!flowDraftText(p.description,1000)||!Number.isSafeInteger(p.revision)||p.revision<0||!Array.isArray(p.nodes)||!p.nodes.length||p.nodes.length>12)return false;
- const ids=new Set();
+ if(!flowDraftObject(p,['name','description','nodes','revision'],['agent_drafts'])||!flowDraftText(p.name,100)||!flowDraftText(p.description,1000)||!Number.isSafeInteger(p.revision)||p.revision<0||!Array.isArray(p.nodes)||!p.nodes.length)return false;
+ const ids=new Set(),branches=new Set();
  for(const n of p.nodes){
-  if(!flowDraftObject(n,['id','name','agent_id','agent_revision','goal','depends_on'],['condition','join','retrieval'])||!flowDraftID(n.id)||ids.has(n.id)||!flowDraftText(n.name,100)||!flowDraftText(n.goal,2000)||!flowDraftID(n.agent_id,true)||!Number.isSafeInteger(n.agent_revision)||n.agent_revision<0||!Array.isArray(n.depends_on)||n.depends_on.length>11||n.depends_on.some(id=>!flowDraftID(id)))return false;
+  if(!flowDraftID(n?.id)||ids.has(n.id)||!flowDraftText(n.name,100)||!Array.isArray(n.depends_on)||n.depends_on.some(id=>!flowDraftID(id)))return false;
+  if(n.type==='if'){
+   if(!flowDraftObject(n,['id','name','type','depends_on','condition'],['input_ports'])||!n.condition||n.depends_on.length>1)return false;
+   branches.add(n.id);
+  }else if(n.type==='retrieval'){
+   if(!flowDraftObject(n,['id','name','type','depends_on','retrieval'],['input_ports','join'])||!n.retrieval)return false;
+  }else if(n.type==='merge'){
+   if(!flowDraftObject(n,['id','name','type','depends_on','join'],['input_ports']))return false;
+  }else if(!flowDraftObject(n,['id','name','agent_id','agent_revision','goal','depends_on'],['condition','join','retrieval','input_ports'])||!flowDraftText(n.goal,2000)||!flowDraftID(n.agent_id,true)||!Number.isSafeInteger(n.agent_revision)||n.agent_revision<0)return false;
   ids.add(n.id);
   if(n.join!==undefined&&!['all','any'].includes(n.join))return false;
   if(n.retrieval!=null&&(!flowDraftObject(n.retrieval,['query','top_k'])||!flowDraftText(n.retrieval.query,2000)||!Number.isFinite(n.retrieval.top_k)))return false;
@@ -20,8 +28,12 @@ function validFlowDraftPayload(p){
  }
  // Incomplete fields and invalid graph rules remain editable, but references
  // must be safe to render; authoritative validation still runs when saving.
- if(p.nodes.some(n=>n.depends_on.some(id=>!ids.has(id))))return false;
- const drafts=p.agent_drafts||[];if(!Array.isArray(drafts)||drafts.length>12)return false;
+ for(const n of p.nodes){
+  if(n.depends_on.some(id=>!ids.has(id)))return false;
+  const ports=n.input_ports===undefined?{}:n.input_ports;
+  if(!flowDraftObject(ports,n.depends_on.filter(id=>branches.has(id)))||Object.values(ports).some(port=>port!=='true'&&port!=='false'))return false;
+ }
+ const drafts=p.agent_drafts||[];if(!Array.isArray(drafts))return false;
  const aliases=new Set();
  for(const d of drafts){
   if(!flowDraftObject(d,['id','name','description','prompt','source_agent_id','source_agent_revision'])||!flowDraftID(d.id)||!d.id.startsWith('draft-agent-')||aliases.has(d.id)||!flowDraftText(d.name,80)||!flowDraftText(d.description,500)||!flowDraftText(d.prompt,8000)||!flowDraftID(d.source_agent_id,true)||!Number.isSafeInteger(d.source_agent_revision)||d.source_agent_revision<0)return false;
@@ -30,11 +42,11 @@ function validFlowDraftPayload(p){
  return true;
 }
 function validFlowDraft(record,key){
- if(!flowDraftObject(record,['v','scope','stamp','at','identity','payload','positions','selected','zoom','metadataOpen','attempt'])||record.v!==1||flowDraftKey(record.scope)!==key||!flowDraftID(record.stamp)||!Number.isFinite(record.at)||!flowDraftID(record.identity,true)||!validFlowDraftPayload(record.payload)||(!record.identity&&record.payload.revision!==0)||(record.identity&&record.payload.revision<1))return false;
+ if(!flowDraftObject(record,['v','scope','stamp','at','identity','payload','positions','selected','zoom','metadataOpen','attempt'],['historyId'])||(record.historyId!==undefined&&!flowDraftID(record.historyId))||record.v!==1||flowDraftKey(record.scope)!==key||!flowDraftID(record.stamp)||!Number.isFinite(record.at)||!flowDraftID(record.identity,true)||!validFlowDraftPayload(record.payload)||(!record.identity&&record.payload.revision!==0)||(record.identity&&record.payload.revision<1))return false;
  const ids=new Set(record.payload.nodes.map(n=>n.id));
- if(!flowDraftObject(record.positions,[],[...ids])||Object.values(record.positions).some(p=>!flowDraftObject(p,['x','y'])||!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.x<0||p.y<0||p.x>8192||p.y>8192)||!ids.has(record.selected)||!Number.isFinite(record.zoom)||record.zoom<.35||record.zoom>1.75||typeof record.metadataOpen!=='boolean')return false;
+ if(!flowDraftObject(record.positions,[],[...ids])||Object.values(record.positions).some(p=>!flowDraftObject(p,['x','y'])||!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.x<0||p.y<0||p.x>flowCanvasLimits.coordinate||p.y>flowCanvasLimits.coordinate)||!ids.has(record.selected)||!Number.isFinite(record.zoom)||record.zoom<flowCanvasLimits.minZoom||record.zoom>flowCanvasLimits.maxZoom||typeof record.metadataOpen!=='boolean')return false;
  const a=record.attempt;
- return a===null||flowDraftObject(a,['key','identity','payload','snapshot','rejected'])&&flowDraftID(a.key)&&a.identity===record.identity&&validFlowDraftPayload(a.payload)&&a.payload.revision===record.payload.revision&&a.snapshot===JSON.stringify(a.payload)&&typeof a.rejected==='boolean';
+ return a===null||flowDraftObject(a,['key','identity','payload','snapshot','rejected'],['historyId'])&&(a.historyId===undefined||a.historyId===record.historyId&&a.identity==='')&&flowDraftID(a.key)&&a.identity===record.identity&&validFlowDraftPayload(a.payload)&&a.payload.revision===record.payload.revision&&a.snapshot===JSON.stringify(a.payload)&&typeof a.rejected==='boolean';
 }
 function readFlowDraft(scope=flowDraftScope()){
  const key=flowDraftKey(scope);if(!key)return null;const cached=flowDraftMemory.get(key);let raw=null,readable=true;
@@ -67,7 +79,7 @@ function persistFlowDraft(){
   flowDraftStatus(cleared?'编辑会保留在当前标签页，刷新后可从工作流目录继续；关闭标签页后可能丢失。':'未能清理已撤销编辑的恢复副本，请稍后核对。');return cleared;
  }
  try{
-  const a=editor.attempt,record={v:1,scope,stamp:'draft-'+crypto.randomUUID(),at:Date.now(),identity:$('#flow-editor-form').dataset.id,payload:flowSavePayload(false),positions:flowCleanPositions(flowDesign.positions),selected:flowDesign.selected,zoom:flowCanvasZoom(),metadataOpen:$('#flow-metadata').open,attempt:a?{key:a.key,identity:a.identity,payload:structuredClone(a.payload),snapshot:a.snapshot,rejected:Boolean(a.rejected&&!a.uncertain)}:null};
+  const a=editor.attempt,record={v:1,scope,...(flowDesign.hasHistory?{historyId:flowDesign.historyId}:{}),stamp:'draft-'+crypto.randomUUID(),at:Date.now(),identity:$('#flow-editor-form').dataset.id,payload:flowSavePayload(false),positions:flowCleanPositions(flowDesign.positions),selected:flowDesign.selected,zoom:flowCanvasZoom(),metadataOpen:$('#flow-metadata').open,attempt:a?{key:a.key,identity:a.identity,...(a.historyId?{historyId:a.historyId}:{}),payload:structuredClone(a.payload),snapshot:a.snapshot,rejected:Boolean(a.rejected&&!a.uncertain)}:null};
   const raw=JSON.stringify(record);if(raw.length>500000||!validFlowDraft(record,key))throw Error('invalid recovery data');
   let storedRaw;try{storedRaw=sessionStorage.getItem(key);}catch{storedRaw=flowDraftMemory.get(key)?.storedRaw??null;}
   editor.draftStamp=record.stamp;flowDraftMemory.set(key,{raw,storedRaw,persisted:false});
@@ -100,7 +112,7 @@ function flowDraftNotice(){
 function resumeFlowDraft(){
  const record=readFlowDraft();if(!record||record.invalid)return;
  if($('#flow-editor-dialog').open){toast('请先处理或关闭当前工作流编辑。');return;}
- openVisualFlowEditor({...structuredClone(record.payload),...(record.identity?{id:record.identity}:{})},{restoreDraft:true});
+ openVisualFlowEditor({...structuredClone(record.payload),...(record.identity?{id:record.identity}:{})},{restoreDraft:true,historyId:record.historyId});
  const editor=flowSaveEditor;editor.draftStamp=record.stamp;editor.draftRestored=true;
  flowDesign.positions=flowCleanPositions(record.positions);flowDesign.selected=record.selected;flowDesign.zoom=record.zoom;flowDesign.fit=false;$('#flow-metadata').open=record.metadataOpen;
  editor.attempt=record.attempt?{...structuredClone(record.attempt),uncertain:!record.attempt.rejected}:null;
